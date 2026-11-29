@@ -1,0 +1,503 @@
+{
+ "counts": {
+  "model_yes_linter_silent": 137,
+  "linter_flags_model_no": 252,
+  "test_jobs": 1256
+ },
+ "method": "This is an independent, simplified re-implementation of the conditions in the linter's source (not a copy of its code and not a hand label), so it can be wrong on edge cases; rules whose condition is too fuzzy to re-derive are reported as `unclear`.",
+ "model_yes_linter_silent": {
+  "tally": {
+   "model_error": 24,
+   "unclear": 5,
+   "linter_miss": 1
+  },
+  "rows": [
+   {
+    "rule": "PC007",
+    "file": "forem__forem__build-base-ruby-image.yml",
+    "job": "build-image",
+    "model_prob": 1.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC011",
+    "file": "earendil-works__pi__issue-analysis.yml",
+    "job": "analyze",
+    "model_prob": 1.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC006",
+    "file": "github__spec-kit__bug-fix.lock.yml",
+    "job": "activation",
+    "model_prob": 1.0,
+    "verdict": "unclear"
+   },
+   {
+    "rule": "PC011",
+    "file": "n8n-io__n8n__util-update-get-n8n-versions.yml",
+    "job": "update-versions",
+    "model_prob": 1.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC006",
+    "file": "github__spec-kit__bug-assess.lock.yml",
+    "job": "activation",
+    "model_prob": 0.999,
+    "verdict": "unclear"
+   },
+   {
+    "rule": "PC006",
+    "file": "github__spec-kit__feature-assess.lock.yml",
+    "job": "activation",
+    "model_prob": 0.999,
+    "verdict": "unclear"
+   },
+   {
+    "rule": "PC006",
+    "file": "github__spec-kit__bug-test.lock.yml",
+    "job": "activation",
+    "model_prob": 0.999,
+    "verdict": "unclear"
+   },
+   {
+    "rule": "PC006",
+    "file": "github__spec-kit__add-community-preset.lock.yml",
+    "job": "activation",
+    "model_prob": 0.999,
+    "verdict": "unclear"
+   },
+   {
+    "rule": "PC018",
+    "file": "n8n-io__n8n__jscpd.yml",
+    "job": "jscpd",
+    "model_prob": 0.999,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC007",
+    "file": "n8n-io__n8n__release-push-to-channel.yml",
+    "job": "release-to-github-container-registry",
+    "model_prob": 0.996,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC018",
+    "file": "langflow-ai__langflow__release-lfx.yml",
+    "job": "release-lfx",
+    "model_prob": 0.994,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC011",
+    "file": "n8n-io__n8n__util-refresh-starter-scaffold.yml",
+    "job": "refresh",
+    "model_prob": 0.992,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC014",
+    "file": "react__react__runtime_commit_artifacts.yml",
+    "job": "process_artifacts",
+    "model_prob": 0.988,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC007",
+    "file": "n8n-io__n8n__test-benchmark-nightly.yml",
+    "job": "build",
+    "model_prob": 0.988,
+    "verdict": "linter_miss"
+   },
+   {
+    "rule": "PC011",
+    "file": "n8n-io__n8n__release-push-to-channel.yml",
+    "job": "release-to-github-container-registry",
+    "model_prob": 0.985,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC011",
+    "file": "langflow-ai__langflow__db-migration-validation.yml",
+    "job": "migration-pip-venv",
+    "model_prob": 0.983,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC014",
+    "file": "react__react__devtools_regression_tests.yml",
+    "job": "run_devtools_tests_for_versions",
+    "model_prob": 0.983,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC014",
+    "file": "clash-verge-rev__clash-verge-rev__autobuild.yml",
+    "job": "autobuild-x86-windows-macos-linux",
+    "model_prob": 0.981,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC017",
+    "file": "bitcoin__bitcoin__ci.yml",
+    "job": "windows-cross",
+    "model_prob": 0.979,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC007",
+    "file": "n8n-io__n8n__docker-sbom-probe.yml",
+    "job": "format-matrix",
+    "model_prob": 0.975,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC007",
+    "file": "postalserver__postal__ci.yml",
+    "job": "release-please",
+    "model_prob": 0.967,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC014",
+    "file": "tensorflow__tensorflow__check_license.yml",
+    "job": "license-check",
+    "model_prob": 0.939,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC014",
+    "file": "react__react__devtools_regression_tests.yml",
+    "job": "run_devtools_e2e_tests_for_versions",
+    "model_prob": 0.931,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC016",
+    "file": "github__spec-kit__add-community-workflow-step.lock.yml",
+    "job": "agent",
+    "model_prob": 0.8,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC016",
+    "file": "github__spec-kit__add-community-extension.lock.yml",
+    "job": "agent",
+    "model_prob": 0.797,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC016",
+    "file": "github__spec-kit__add-community-bundle.lock.yml",
+    "job": "agent",
+    "model_prob": 0.797,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC016",
+    "file": "github__spec-kit__bug-fix.lock.yml",
+    "job": "agent",
+    "model_prob": 0.795,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC018",
+    "file": "langflow-ai__langflow__typescript_test.yml",
+    "job": "report-gate",
+    "model_prob": 0.781,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC017",
+    "file": "docusealco__docuseal__ci.yml",
+    "job": "rspec",
+    "model_prob": 0.733,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC017",
+    "file": "forem__forem__ci.yml",
+    "job": "rspec",
+    "model_prob": 0.713,
+    "verdict": "model_error"
+   }
+  ],
+  "by_rule": {
+   "PC006": {
+    "unclear": 5
+   },
+   "PC007": {
+    "model_error": 4,
+    "linter_miss": 1
+   },
+   "PC011": {
+    "model_error": 5
+   },
+   "PC014": {
+    "model_error": 5
+   },
+   "PC016": {
+    "model_error": 4
+   },
+   "PC017": {
+    "model_error": 3
+   },
+   "PC018": {
+    "model_error": 3
+   }
+  }
+ },
+ "linter_flags_model_no": {
+  "tally": {
+   "model_error": 26,
+   "unclear": 3,
+   "linter_false_positive": 1
+  },
+  "rows": [
+   {
+    "rule": "PC006",
+    "file": "langflow-ai__langflow__release.yml",
+    "job": "build-main",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC006",
+    "file": "langflow-ai__langflow__release.yml",
+    "job": "build-base",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC006",
+    "file": "langflow-ai__langflow__release_nightly.yml",
+    "job": "build-nightly-main",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC006",
+    "file": "langflow-ai__langflow__python_test.yml",
+    "job": "test-cli",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC006",
+    "file": "langflow-ai__langflow__cross-platform-test.yml",
+    "job": "test-installation-stable",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC007",
+    "file": "infiniflow__ragflow__sep-tests.yml",
+    "job": "ragflow_preflight",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC007",
+    "file": "nodejs__node__nix-changes-comment.yml",
+    "job": "aggregate-results",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC008",
+    "file": "x64dbg__x64dbg__build.yml",
+    "job": "package",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC007",
+    "file": "infiniflow__ragflow__release.yml",
+    "job": "publish_sdk",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC007",
+    "file": "iluwatar__java-design-patterns__presubmit.yml",
+    "job": "review",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC020",
+    "file": "keycloak__keycloak__ci.yml",
+    "job": "quarkus-integration-tests",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC008",
+    "file": "TeamNewPipe__NewPipe__backport-pr.yml",
+    "job": "backport",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC007",
+    "file": "morluto__rea__website-pages.yml",
+    "job": "deploy",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC016",
+    "file": "forem__forem__cd.yml",
+    "job": "deploy",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC018",
+    "file": "forem__forem__forem-native.yml",
+    "job": "rust-unit-and-lint",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC023",
+    "file": "keycloak__keycloak__translation-notify.yml",
+    "job": "notify-maintainers",
+    "model_prob": 0.0,
+    "verdict": "unclear"
+   },
+   {
+    "rule": "PC008",
+    "file": "github__spec-kit__release-trigger.yml",
+    "job": "bump-version",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC008",
+    "file": "rapid7__metasploit-framework__msfdb_startup.yml",
+    "job": "startup",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC020",
+    "file": "keycloak__keycloak__ci.yml",
+    "job": "external-infinispan-tests",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC020",
+    "file": "keycloak__keycloak__ci.yml",
+    "job": "forms-integration-tests",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC020",
+    "file": "n8n-io__n8n__build-node-pc-image.yml",
+    "job": "build",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC008",
+    "file": "fruitcake__laravel-debugbar__build-docs.yml",
+    "job": "deploy",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC020",
+    "file": "keycloak__keycloak__ci.yml",
+    "job": "store-integration-tests",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC023",
+    "file": "TeamNewPipe__NewPipe__linked-issue-check.yml",
+    "job": "check-linked-issue",
+    "model_prob": 0.0,
+    "verdict": "unclear"
+   },
+   {
+    "rule": "PC023",
+    "file": "tensorflow__tensorflow__pr_review.yml",
+    "job": "review",
+    "model_prob": 0.0,
+    "verdict": "unclear"
+   },
+   {
+    "rule": "PC014",
+    "file": "langflow-ai__langflow__release.yml",
+    "job": "build-main",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC016",
+    "file": "earendil-works__pi__issue-analysis.yml",
+    "job": "analyze",
+    "model_prob": 0.0,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC011",
+    "file": "bitcoin__bitcoin__ci.yml",
+    "job": "ci-matrix",
+    "model_prob": 0.0,
+    "verdict": "linter_false_positive"
+   },
+   {
+    "rule": "PC017",
+    "file": "fruitcake__laravel-debugbar__build-docs.yml",
+    "job": "deploy",
+    "model_prob": 0.001,
+    "verdict": "model_error"
+   },
+   {
+    "rule": "PC011",
+    "file": "langflow-ai__langflow__cross-platform-test.yml",
+    "job": "test-base-runtime",
+    "model_prob": 0.001,
+    "verdict": "model_error"
+   }
+  ],
+  "by_rule": {
+   "PC006": {
+    "model_error": 5
+   },
+   "PC007": {
+    "model_error": 5
+   },
+   "PC008": {
+    "model_error": 5
+   },
+   "PC011": {
+    "linter_false_positive": 1,
+    "model_error": 1
+   },
+   "PC014": {
+    "model_error": 1
+   },
+   "PC016": {
+    "model_error": 2
+   },
+   "PC017": {
+    "model_error": 1
+   },
+   "PC018": {
+    "model_error": 1
+   },
+   "PC020": {
+    "model_error": 5
+   },
+   "PC023": {
+    "unclear": 3
+   }
+  }
+ }
+}

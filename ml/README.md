@@ -115,11 +115,74 @@ Absolute scores are modest: hashed tokens are a weak encoding and the label is n
 5. **Graph models help exactly where the rule is relational** (Result 2), which is the argument for using a GNN
    on pipelines at all.
 
+## Round 2: getting the most out of the network (`ladder.py`, `audit.py`, `crossjob2.py`)
+
+PyTorch, same repository split for every row, 3 seeds, vocabulary, hyper-parameters and thresholds chosen on
+train/validation repositories only. Labels come from the corrected linter (reusable-workflow, local-action and
+PC008 fixes below). Macro F1 over rules with 10+ test positives (PC006, 007, 008, 011, 014, 016, 017, 018, 020).
+
+| rung | what changes | test macro F1 |
+|---|---|---|
+| R0 | hashed bag of tokens, 1 hidden layer of 64 | 0.559 ± 0.007 |
+| R1 | exact vocabulary instead of hashing | 0.540 ± 0.006 |
+| R2 | + `uses` name/ref split, character n-grams, run bigrams, numbers | 0.508 ± 0.008 |
+| R3 | + workflow-level tokens added to every job (global context) | 0.538 ± 0.010 |
+| R4/R5 | + keep only tokens seen in >= 30 different repositories (chosen on validation), 256 units, dropout 0.5 | **0.686 ± 0.005** |
+| R6 | R5 + GraphSAGE neighbour mean over `needs` | 0.627 ± 0.019 |
+| ref | a single linear layer on the R5 features | 0.614 ± 0.003 |
+
+What the ladder shows:
+
+1. **The big gain is not more features, it is fewer.** With 65k sparse inputs the network memorised
+   repository-specific tokens instead of learning rules that hold everywhere. PC014 ("no `permissions` at job or
+   workflow level") is exactly the NOR of two tokens that were in the input, yet it scored F1 0.48 even when trained
+   alone. Keeping only tokens seen in many different repositories took it to 0.82 and the macro F1 from 0.54 to 0.69.
+   This is shortcut learning under distribution shift across repositories; the repository-frequency filter is a
+   simple invariance constraint.
+2. **Subword n-grams only help where the rule is about string shape.** They lifted PC009 from 0.36 to 0.9+, but
+   PC009 turned out to be a linter false positive (below), so with the corrected linter that gain disappears.
+3. **Global workflow context fixes workflow-dependent rules** only once the feature space is regularised.
+4. **The nonlinear network earns its keep:** +0.07 macro F1 over a linear layer on identical features.
+5. **On the linter's own rules the graph still does not help** (SAGE 0.627 < MLP 0.686).
+6. **Relational rule (download-artifact without an uploader upstream), 5-fold CV by repository, F1:** MLP with
+   workflow context 0.36, GraphSAGE 1-hop 0.76, 2-hop 0.83. A global context vector does not replace ancestry.
+
+Round 1 numbers above (numpy, hashed features) are kept as the from-scratch baseline; the PyTorch hashed rung R0
+(0.559 here, 0.54 on the earlier label set) is within about 0.02 of the numpy MLP on the same labels (0.564 ± 0.012).
+
+### Linter bugs this work exposed (all fixed with regression tests, except the last)
+
+| bug | evidence | status |
+|---|---|---|
+| Reusable-workflow calls (job-level `uses:`) flagged PC003, PC011, PC013 | 946 jobs; the MLP reproduced it at F1 0.99 | fixed |
+| Local actions (`uses: ./path`) flagged PC009 | 1574 of 1578 PC009 hits | fixed (90 hits remain) |
+| PC008 depended on job order; env declared in one job hid undeclared use in another | same linter run twice gave different labels on 20 jobs | fixed |
+| PC023 treats any `ref:` as safe, including `head.sha` | read from source, not found by ML | not fixed |
+
+### Does a second opinion catch linter misses? (`audit.py`, `audit_judge.py`)
+
+The 30 most confident "model says yes, linter silent" and 30 most confident "linter flags, model says no" test
+jobs were judged by re-deriving each rule's documented condition from the raw YAML (a simplified independent
+re-implementation, so edge cases can be wrong). Of 60: **50 model errors, 8 unclear, 1 linter miss, 1 linter false
+positive.** Running the model next to the linter and trusting its disagreements would mostly send people to the
+model's mistakes. The bugs above were found by learnability diagnostics (a rule that is learned too well, too badly
+or inconsistently), not by confident disagreement.
+
+### Recommended integration
+
+- Keep the rule engine authoritative: rules are exact, explainable and deterministic.
+- Use the network as a development-time auditor of the linter: train per-rule models on public workflows and read
+  the per-rule learnability report. Suspiciously perfect, suspiciously poor or label-inconsistent rules point at
+  linter bugs, and this found four.
+- Use graph models where a check is relational and a rule is awkward to write; prototype the check in the network,
+  then decide whether it should become an exact rule (for the artifact rule it can, with a graph traversal).
+- Do not ship the network as a second opinion at lint time: at the confident tail its disagreements are mostly its own errors.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
   a symmetric adjacency cannot tell a directed cycle from a diamond DAG; direction-aware aggregation would be needed.
 - Graph-level labels (PC021 etc.) and a graph readout head. Only node labels are modelled.
-- Rust inference (`--ml-score`) from exported weights.
+- Rust inference (`--ml-score`) from exported weights (not worth it given the integration conclusion above).
 - Labels in Result 1 are PipeChecker's own output, false positives included; the model cannot beat the linter it imitates.
 - Seeds vary only initialisation; the splits are fixed (Result 1) so differences of a few F1 points are not significant.
