@@ -1,0 +1,18 @@
+{
+ "workflows": 334,
+ "near_limit": 45,
+ "near_conclusions": {
+  "success": 25,
+  "cancelled": 22,
+  "failure": 7
+ },
+ "with_p95": 226,
+ "ratio_buckets": {
+  "very_loose_10x": 52,
+  "loose_3_10x": 71,
+  "reasonable_1_3x": 38,
+  "cuts_runs": 65
+ },
+ "pc020_fires": 27,
+ "very_loose_not_flagged": 42
+}

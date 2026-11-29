@@ -203,6 +203,37 @@ Conclusion: bag-of-token anomaly detection measures size and rare words, not mis
 reliable addition to the linter as built. Features that capture structure (which steps follow which, which
 permissions go with which triggers), or a sequence model over steps, would be the next thing to try.
 
+## Predicting run time and fail-proneness from the config (`collect_runs.py`, `runtime.py`, `timeouts.py`)
+
+Data: up to 100 completed runs from the last 60 days for each of the 3,301 workflows (3,299 found), kept as
+compact rows (outcome, trigger, attempt, duration, date; no people, branches or commit text). Targets per workflow:
+median wall-clock minutes over first-attempt runs of at least 30 s (so all-skipped runs do not count), and the share
+of `push`/`schedule` runs that failed (pull-request runs excluded: their failures mostly reflect the code under
+review), binarised at 20 %. Needs 20 qualifying runs. Wall-clock time is not CPU time, includes queueing, and a matrix
+of parallel jobs looks short. Held-out repositories, same split as before.
+
+| target | model | held-out score | within-repository ranking |
+|---|---|---|---|
+| duration (204 test workflows) | global median | Spearman -0.04 | 0.04 |
+| | jobs + steps only | 0.15 | 0.38 |
+| | linear on tokens | 0.48 | 0.38 |
+| | MLP on tokens (3 seeds) | 0.41 | 0.35 |
+| fail-prone (125 test workflows, 14 % base rate) | jobs + steps only | AUC 0.69 | 0.14 |
+| | linear on tokens | 0.71 | 0.15 |
+| | MLP on tokens | 0.72 | 0.28 |
+
+Reading: the config ranks workflows by run time better than size alone across projects (0.4-0.5 against 0.15), but
+typical absolute error is about 4x (log error 1.44), and inside one repository simple size does as well as the tokens.
+The neural network did not beat a linear model (about 1,000 training workflows is small). Fail-proneness is barely
+predictable from config (AUC 0.72 against 0.69 for size alone), as expected: failures come from code and tests.
+Removing the `timeout-minutes` feature changed nothing.
+
+Timeouts (334 single-job workflows with a timeout and 20+ runs): runs that hit the limit are reported as `cancelled`
+(22 workflows have cancelled runs ending at 0.95-1.15x the limit), so they must not be dropped. Wall-clock p95 is an
+upper bound on job time, and 52 of 226 workflows (23 %) have a timeout at least 10x their p95; the handwritten
+PC020 (timeout over 60 min) fires on 27 workflows and misses 42 of those very loose ones. The opposite reading,
+"timeout shorter than p95" (65 workflows), is not reliable: wall-clock includes queue time and approvals.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
