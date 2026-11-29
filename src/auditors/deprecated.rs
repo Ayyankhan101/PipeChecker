@@ -172,6 +172,7 @@ mod tests {
         container: Option<String>,
     ) -> crate::models::Job {
         crate::models::Job {
+            reusable_workflow: None,
             id: id.to_string(),
             name: None,
             depends_on: vec![],

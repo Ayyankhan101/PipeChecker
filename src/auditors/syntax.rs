@@ -52,7 +52,8 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         }
 
         // Check for empty steps
-        if job.steps.is_empty() {
+        // Jobs that call a reusable workflow have no steps by design.
+        if job.steps.is_empty() && job.reusable_workflow.is_none() {
             let (line, col) = pipeline.find_job_line(&job.id, "runs-on");
             issues.push(Issue::for_job_with_code(
                 Severity::Warning,

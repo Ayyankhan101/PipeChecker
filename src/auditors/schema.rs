@@ -95,8 +95,11 @@ fn validate_github_actions(
                     let has_runs_on = job_map.contains_key("runs-on");
                     let has_container = job_map.contains_key("container");
                     let has_steps = job_map.contains_key("steps");
+                    // A job-level `uses:` calls a reusable workflow, which takes
+                    // neither `runs-on` nor `steps`.
+                    let calls_reusable = job_map.contains_key("uses");
 
-                    if !has_runs_on && !has_container {
+                    if !has_runs_on && !has_container && !calls_reusable {
                         issues.push(Issue::for_job_with_code(
                             Severity::Error,
                             &format!("Job '{}' missing 'runs-on' or 'container'", job_name),
@@ -108,7 +111,7 @@ fn validate_github_actions(
                         ));
                     }
 
-                    if !has_steps {
+                    if !has_steps && !calls_reusable {
                         issues.push(Issue::for_job(
                             Severity::Warning,
                             &format!("Job '{}' missing 'steps'", job_name),

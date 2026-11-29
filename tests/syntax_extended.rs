@@ -15,6 +15,7 @@ fn create_test_step(name: &str, run: &str) -> Step {
 
 fn create_test_job(id: &str, needs: Vec<String>) -> Job {
     Job {
+        reusable_workflow: None,
         id: id.to_string(),
         name: Some(format!("Job {}", id)),
         depends_on: needs,

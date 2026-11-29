@@ -294,6 +294,9 @@ pub struct Job {
     pub timeout_minutes: Option<u64>,
     /// GitLab CI `rules:` conditions
     pub rules: Vec<RuleCondition>,
+    /// Reusable workflow called by this job (GitHub Actions job-level `uses:`).
+    /// Such jobs have no `steps`, `runs-on` or `timeout-minutes` by design.
+    pub reusable_workflow: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -613,6 +616,7 @@ mod tests {
     #[test]
     fn test_job_with_dependencies() {
         let job = Job {
+            reusable_workflow: None,
             id: "deploy".to_string(),
             name: Some("Deploy".to_string()),
             depends_on: vec!["build".to_string(), "test".to_string()],
@@ -632,6 +636,7 @@ mod tests {
     #[test]
     fn test_job_with_container_and_services() {
         let job = Job {
+            reusable_workflow: None,
             id: "ci".to_string(),
             name: None,
             depends_on: vec![],

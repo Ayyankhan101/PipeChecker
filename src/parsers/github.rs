@@ -187,7 +187,13 @@ pub fn parse(content: &str) -> Result<Pipeline> {
 
         let job_env = parse_env_map(job_map.get(Value::String("env".into())));
 
+        let reusable_workflow = job_map
+            .get(Value::String("uses".into()))
+            .and_then(|v| v.as_str())
+            .map(String::from);
+
         jobs.push(Job {
+            reusable_workflow,
             id: job_id,
             name: job_name,
             depends_on,

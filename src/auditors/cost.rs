@@ -90,6 +90,7 @@ mod tests {
         let pipeline = make_pipeline(
             source,
             vec![crate::models::Job {
+                reusable_workflow: None,
                 id: "build".to_string(),
                 name: None,
                 depends_on: vec![],
@@ -113,6 +114,7 @@ mod tests {
         let pipeline = make_pipeline(
             source,
             vec![crate::models::Job {
+                reusable_workflow: None,
                 id: "build".to_string(),
                 name: None,
                 depends_on: vec![],

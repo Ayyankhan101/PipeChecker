@@ -263,6 +263,7 @@ fn parse_job(
     let timeout_minutes = map.get("max_time").and_then(|v| v.as_u64());
 
     Ok(Job {
+        reusable_workflow: None,
         id: id.to_string(),
         name: None,
         depends_on,

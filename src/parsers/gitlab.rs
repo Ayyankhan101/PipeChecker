@@ -470,6 +470,7 @@ fn parse_job(id: &str, map: &serde_yaml::Mapping) -> Result<Job> {
     let rules = parse_rules(map);
 
     Ok(Job {
+        reusable_workflow: None,
         id: id.to_string(),
         name: None,
         depends_on,
