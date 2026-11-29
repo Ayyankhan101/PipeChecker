@@ -27,6 +27,7 @@ pub mod auditors;
 pub mod config;
 pub mod error;
 pub mod fix;
+pub mod graph_dump;
 pub mod models;
 pub mod parsers;
 pub mod tui;
