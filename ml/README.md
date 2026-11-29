@@ -228,6 +228,13 @@ The neural network did not beat a linear model (about 1,000 training workflows i
 predictable from config (AUC 0.72 against 0.69 for size alone), as expected: failures come from code and tests.
 Removing the `timeout-minutes` feature changed nothing.
 
+**Shipped as rule PC025** (opt-in `--run-history`; see the root README and `pipechecker --explain PC025`). The shipped
+rule is stricter than the exploration below (ignores timeouts under 15 minutes, uses the longest run as the reference for
+anything but a single unconditional job, and stays silent if any run reached half the timeout). It flags 100 jobs
+in the 2,152 workflows with 20+ runs (15 judged by p95, 85 by the longest run); `validate_pc025.py` checks the Rust rule
+against an independent Python recount and they agree on every workflow. Exploration (the 23 % / 42 figures come from
+it, not from the shipped rule):
+
 Timeouts (334 single-job workflows with a timeout and 20+ runs): runs that hit the limit are reported as `cancelled`
 (22 workflows have cancelled runs ending at 0.95-1.15x the limit), so they must not be dropped. Wall-clock p95 is an
 upper bound on job time, and 52 of 226 workflows (23 %) have a timeout at least 10x their p95; the handwritten

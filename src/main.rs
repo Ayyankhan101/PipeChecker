@@ -1,10 +1,27 @@
 use clap::Parser;
 use clap_complete::{generate, Shell};
 use pipechecker::{
-    audit_file, discover_workflows, load_config, load_from, rule_codes, AuditOptions,
-    DiscoveryOptions,
+    audit_file, audit_file_with_history, discover_workflows, load_config, load_from, rule_codes,
+    AuditOptions, DiscoveryOptions, RunHistory,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::{fs, io, path::Path, process, time::Instant};
+
+/// Run history given with `--run-history`, shared by every audit in this process.
+static RUN_HISTORY: OnceLock<RunHistory> = OnceLock::new();
+/// True when exactly one file is audited, so a bare-array history may be applied to it.
+static SINGLE_FILE: AtomicBool = AtomicBool::new(true);
+
+/// Audit one file, adding the opt-in run-history check (PC025) when a history was supplied for it.
+fn audit_one(file: &str, options: AuditOptions) -> pipechecker::Result<pipechecker::AuditResult> {
+    if let Some(history) = RUN_HISTORY.get() {
+        if let Some(runs) = history.for_file(file, SINGLE_FILE.load(Ordering::Relaxed)) {
+            return audit_file_with_history(file, options, runs);
+        }
+    }
+    audit_file(file, options)
+}
 
 fn init_from_template(template: Option<String>, force: bool) {
     let tmpl = template.unwrap_or_else(|| {
@@ -406,6 +423,19 @@ fn explain_rule(code: &str) {
              ref: to a fixed branch.",
         ),
         (
+            rule_codes::TIMEOUT_TOO_LOOSE,
+            "Timeout far longer than observed run times",
+            "Opt-in (needs --run-history). The job's timeout-minutes is at least 10x longer than \
+             how long this workflow actually runs, so a hung run would waste up to that many runner \
+             minutes before stopping. The reference is the 95th-percentile run time for a single \
+             unconditional job, and the longest observed run otherwise (a job that runs only on some \
+             triggers would look short). Nothing is flagged if any run, cancelled ones included, lasted \
+             at least half the timeout. A data-driven check derived from run-history analysis, not a \
+             learned model. Produce the history with: gh api -X GET repos/OWNER/REPO/actions/workflows/FILE/runs \
+             -f status=completed -f per_page=100 --jq '[.workflow_runs[] | {conclusion, event, \
+             attempt: .run_attempt, duration_seconds: ((.updated_at|fromdate) - (.run_started_at|fromdate))}]'",
+        ),
+        (
             rule_codes::REUSABLE_WORKFLOW_MISSING_INPUTS,
             "Reusable workflow missing inputs",
             "A reusable workflow call is missing required inputs. Ensure all required \
@@ -422,7 +452,7 @@ fn explain_rule(code: &str) {
         }
         None => {
             eprintln!("Unknown rule code: '{}'", code);
-            eprintln!("Known codes: PC001-PC024");
+            eprintln!("Known codes: PC001-PC025");
             process::exit(1);
         }
     }
@@ -432,7 +462,7 @@ fn explain_rule(code: &str) {
 fn run_audits_on_files(files: &[String], options: AuditOptions, quiet: bool, strict: bool) -> bool {
     let mut has_error = false;
     for file in files {
-        match audit_file(file, options) {
+        match audit_one(file, options) {
             Ok(result) => {
                 let file_has_errors = result
                     .issues
@@ -547,6 +577,11 @@ struct Cli {
     /// Path to a custom config file (overrides auto-detection)
     #[arg(long, value_name = "PATH")]
     config: Option<String>,
+
+    /// JSON file of recent run durations; enables PC025 (timeout far longer than real run times).
+    /// An object of workflow file name to runs, or a bare array when auditing a single file.
+    #[arg(long, value_name = "PATH")]
+    run_history: Option<String>,
 
     /// Subcommand
     #[command(subcommand)]
@@ -676,6 +711,30 @@ fn main() {
         rules: Some(rules),
     };
 
+    if let Some(path) = &cli.run_history {
+        let history = fs::read_to_string(path)
+            .map_err(|e| format!("cannot read {path}: {e}"))
+            .and_then(|text| RunHistory::from_json(&text).map_err(|e| e.to_string()));
+        match history {
+            Ok(h) => {
+                let multi = cli.all || cli.diff;
+                if h.is_bare_array() && multi {
+                    eprintln!(
+                        "--run-history: a bare array applies to one file only. With --all or --diff \
+                         use an object of workflow file name to runs."
+                    );
+                    process::exit(2);
+                }
+                SINGLE_FILE.store(!multi, Ordering::Relaxed);
+                let _ = RUN_HISTORY.set(h);
+            }
+            Err(e) => {
+                eprintln!("--run-history: {e}");
+                process::exit(2);
+            }
+        }
+    }
+
     if cli.diff {
         let changed_files = get_changed_workflows(&cli.diff_branch);
         if changed_files.is_empty() {
@@ -717,7 +776,7 @@ fn main() {
         eprintln!("📄 Auditing: {}", file);
     }
 
-    match audit_file(&file, options) {
+    match audit_one(&file, options) {
         Ok(result) => {
             if cli.verbose {
                 eprintln!("🔍 Auditors ran: syntax, dag, secrets, timeout, permissions, schema, concurrency, artifacts, pinning");
@@ -977,7 +1036,7 @@ fn audit_all_workflows(
             strict_mode: options.strict_mode,
             rules: options.rules,
         };
-        match audit_file(file, opts) {
+        match audit_one(file, opts) {
             Ok(result) => {
                 if format == "json" {
                     println!("{}", serde_json::to_string_pretty(&result).unwrap());
@@ -1158,6 +1217,7 @@ mod tests {
     #[test]
     fn test_cli_effective_quiet_default() {
         let cli = Cli {
+            run_history: None,
             file: None,
             all: false,
             install_hook: false,
@@ -1190,6 +1250,7 @@ mod tests {
     #[test]
     fn test_cli_effective_ci_mode() {
         let cli = Cli {
+            run_history: None,
             file: None,
             all: false,
             install_hook: false,
@@ -1222,6 +1283,7 @@ mod tests {
     #[test]
     fn test_cli_effective_quiet_flag() {
         let cli = Cli {
+            run_history: None,
             file: None,
             all: false,
             install_hook: false,
@@ -1254,6 +1316,7 @@ mod tests {
     #[test]
     fn test_cli_effective_strict_flag() {
         let cli = Cli {
+            run_history: None,
             file: None,
             all: false,
             install_hook: false,
@@ -1288,6 +1351,7 @@ mod tests {
     #[test]
     fn test_load_config_rules_defaults() {
         let cli = Cli {
+            run_history: None,
             file: None,
             all: false,
             install_hook: false,
@@ -1320,6 +1384,7 @@ mod tests {
     #[test]
     fn test_load_config_rules_no_permissions() {
         let cli = Cli {
+            run_history: None,
             file: None,
             all: false,
             install_hook: false,
@@ -1352,6 +1417,7 @@ mod tests {
     #[test]
     fn test_load_config_rules_no_schema() {
         let cli = Cli {
+            run_history: None,
             file: None,
             all: false,
             install_hook: false,
@@ -1394,6 +1460,7 @@ mod tests {
         .unwrap();
 
         let cli = Cli {
+            run_history: None,
             file: None,
             all: false,
             install_hook: false,
