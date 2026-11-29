@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- PC006 no longer flags `${{ github.token }}`-style references, hashes under hash keys, versions or numbers, and now also inspects `with:` inputs (set `ml_secret_detection: false` for the previous behaviour).
+
 ### Fixed
 - **Reusable workflow calls no longer raise false positives** — GitHub Actions jobs that call a reusable workflow with a job-level `uses:` have no `steps`, `runs-on` or `timeout-minutes` by design. They were wrongly flagged PC003, PC011 and PC013. Found while training a neural network on PipeChecker's output (see `ml/README.md`).
 
@@ -14,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **PC008 no longer depends on job order** — environment variables declared in one job were treated as declared in every job visited after it, so results changed between runs. Each job now starts from the workflow-level `env` only.
 
 ### Added
+- **Learned secret detector for PC006.** A small neural network (multilayer perceptron over hashed character n-grams, embedded in the binary, forward pass in plain Rust) scores `env:` values and, new, `with:` action inputs; exact rules first skip references, numbers, versions and hashes under hash-like keys. Checked against Python for identical scores (`tests/data/secret_golden.json`). On 31,667 real values the heuristic flagged 1,349 and the new policy 6. Disable with `ml_secret_detection: false`. See docs/ML_SECRET_DETECTOR.md.
 - **PC025: timeout far longer than observed run times** (opt-in). `--run-history <file.json>` supplies recent run durations; a job is flagged when its `timeout-minutes` (15 or more) is at least 10x the workflow's 95th-percentile run time (single unconditional job) or its longest observed run (otherwise), and no run reached half the timeout. On 2,152 public workflows with 20+ runs it flags 100 jobs. New library functions `audit_file_with_history` and `audit_content_with_history`.
 - `graph_dump` module and `dump_graph` example: export a workflow as a labelled job graph (JSON lines) for machine-learning experiments.
 

@@ -63,6 +63,7 @@ fn test_should_ignore_no_wildcard_is_literal() {
 #[test]
 fn test_rules_all_disabled() {
     let rules = Rules {
+        ml_secret_detection: true,
         circular_dependencies: false,
         missing_secrets: false,
         docker_latest_tag: false,

@@ -75,7 +75,12 @@ pub fn audit_content(content: &str, options: AuditOptions) -> Result<AuditResult
         .map(|r| r.missing_secrets)
         .unwrap_or(true)
     {
-        issues.extend(auditors::secrets::audit(&pipeline)?);
+        let use_ml = options
+            .rules
+            .as_ref()
+            .map(|r| r.ml_secret_detection)
+            .unwrap_or(true);
+        issues.extend(auditors::secrets::audit_with(&pipeline, use_ml)?);
     }
 
     // Timeout auditor — respect config toggle

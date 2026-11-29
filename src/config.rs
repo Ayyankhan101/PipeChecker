@@ -59,6 +59,10 @@ pub struct Rules {
 
     #[serde(default = "default_true")]
     pub cost_efficiency_check: bool,
+
+    /// Use the learned secret detector for PC006 (see docs/ML_SECRET_DETECTOR.md).
+    #[serde(default = "default_true")]
+    pub ml_secret_detection: bool,
 }
 
 fn default_true() -> bool {
@@ -78,6 +82,7 @@ impl Default for Rules {
             artifacts_check: true,
             deprecated_feature_check: true,
             cost_efficiency_check: true,
+            ml_secret_detection: true,
         }
     }
 }
