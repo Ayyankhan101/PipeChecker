@@ -178,6 +178,31 @@ or inconsistently), not by confident disagreement.
   then decide whether it should become an exact rule (for the artifact rule it can, with a graph traversal).
 - Do not ship the network as a second opinion at lint time: at the confident tail its disagreements are mostly its own errors.
 
+## Anomaly detection (`anomaly.py`): a mostly negative result
+
+Question: can an unsupervised model (no labels) flag unusual workflows that no rule covers? Models fit on training
+repositories only: Isolation Forest on an SVD of token counts, and a neural autoencoder that rebuilds the tokens of
+normal workflows (a workflow is anomalous when its tokens are rebuilt badly). Evaluated on 548 held-out workflows.
+
+- **Injection test** (add a remote-script step, write-all permissions, a cloud deploy, remove the checkout, echo a
+  secret, swap in a risky trigger; does the mutated copy score higher than its original?): the autoencoder scored
+  0.75, 0.14, 1.00, 0.06, 0.53, 0.83 (0.5 is chance). The trivial baselines did as well or better on the additive
+  cases (workflow size 1.00, fraction of never-seen tokens 0.98-1.00), because the injected words never occur in
+  training. So this test mostly rewards size and novelty, and it exposes that the autoencoder fails on removal
+  (checkout removed 0.06) and on adding common tokens (write-all 0.14).
+- **Fairer transplant test** (replace a job's steps with a real job from another repository versus from the same
+  repository; sizes 763 vs 771 tokens, no new words): Isolation Forest 0.48, autoencoder 0.53, size 0.50. **No
+  detector notices a job that does not belong in its context.**
+- **Linter overlap is uninformative:** 97% of held-out workflows have at least one linter finding, so "top 5% with
+  findings" is about 1.0 for every score. Isolation Forest scores correlate 0.81 with workflow size.
+- **What the top of the ranking looks like:** release and pull-request automation heavy on shell scripts and
+  free-text comments. A few are worth a look (a script writing `x-access-token:$GITHUB_TOKEN` to a file in
+  tensorflow's `pr_review.yml`; scripts reading `pr_head_sha`), many are unusual but valid.
+
+Conclusion: bag-of-token anomaly detection measures size and rare words, not misconfiguration. It is not a
+reliable addition to the linter as built. Features that capture structure (which steps follow which, which
+permissions go with which triggers), or a sequence model over steps, would be the next thing to try.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
