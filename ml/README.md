@@ -241,6 +241,21 @@ upper bound on job time, and 52 of 226 workflows (23 %) have a timeout at least 
 PC020 (timeout over 60 min) fires on 27 workflows and misses 42 of those very loose ones. The opposite reading,
 "timeout shorter than p95" (65 workflows), is not reliable: wall-clock includes queue time and approvals.
 
+## Learned secret detector inside the Rust product (`ml/secrets/`)
+
+The one place a trained model ships in the linter: PC006 now uses a small neural network. Full description, data,
+results and limits are in `docs/ML_SECRET_DETECTOR.md`. Pipeline: `extract_real.py` (31,667 real key/value pairs from
+the scraped workflows) -> `gen_data.py` (generated credentials under real key names, hard negatives, six token formats
+held out) -> `train.py` (MLP, key-only and value-only leakage checks, exports `src/ml/secret_model.json` and golden
+vectors) -> Rust `src/auditors/secret_model.rs` (forward pass, checked against the golden vectors) ->
+`evaluate.py` (policies scored by the real Rust code).
+
+Held-out synthetic test: F1 0.61 (original heuristic), 0.65 (with exact rules), 0.93 (shipped policy); false alarms per
+1,000 real values 37.9, 24.3, 0.35. On all 31,667 real values the original heuristic flags 1,349 values and the shipped
+policy 6 (3 credential-looking, 2 false alarms, 1 unclear). Lessons from the first version: it flagged commit SHAs and
+JSON lists because the generator put secrets under hash-like keys and had no such hard negatives; fixing the data, not
+the model, removed 90 % of the false alarms. Positives are generated from public token formats, not leaked secrets.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with

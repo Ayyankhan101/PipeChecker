@@ -414,7 +414,7 @@ Remove one of the edges in the cycle to break it.
 | `PC003` | Empty job steps |
 | `PC004` | Missing dependency |
 | `PC005` | Circular dependency |
-| `PC006` | Hardcoded secret |
+| `PC006` | Hardcoded secret (learned detector, see below) |
 | `PC007` | Secret reference |
 | `PC008` | Undeclared env var |
 | `PC009` | Unpinned action |
@@ -434,6 +434,8 @@ Remove one of the edges in the cycle to break it.
 | `PC023` | Insecure pull_request_target |
 | `PC024` | Reusable workflow missing inputs |
 | `PC025` | Timeout far longer than observed run times (opt-in, needs `--run-history`) |
+
+**PC006 uses a small neural network.** Besides the original name-based heuristic, a multilayer perceptron (about 58,000 weights, embedded in the binary, pure Rust, no runtime dependencies) scores how much each `env:` value and each `with:` input looks like a credential. Exact rules first skip values that cannot be secrets (references such as `${{ github.token }}`, numbers, versions, hashes under hash-like keys). On 31,667 real values from 220 public repositories the original heuristic flagged 1,349 values and the final policy flagged 6; on held-out synthetic credentials its F1 rose from 0.61 to 0.93. Turn it off with `ml_secret_detection: false` in `.pipecheckerrc.yml`. Limits and training data: [docs/ML_SECRET_DETECTOR.md](docs/ML_SECRET_DETECTOR.md).
 
 **PC025 (opt-in).** Pass recent run durations with `--run-history runs.json` to flag a job whose `timeout-minutes` is at least 10x longer than its workflow ever runs. Create the file with the GitHub CLI:
 

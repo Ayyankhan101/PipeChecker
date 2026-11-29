@@ -1,0 +1,279 @@
+//! Learned secret scorer for PC006.
+//!
+//! A small neural network (a multilayer perceptron) scores how much a `(key, value)` pair from an `env:` or `with:`
+//! block looks like a hardcoded credential. Its weights are trained offline (`ml/secrets/train.py`) and embedded
+//! in the binary; this file only runs the network forward, in plain Rust with no dependencies.
+//!
+//! The features must match `ml/secrets/features.py` exactly (ASCII-only case folding and character classes,
+//! FNV-1a hashing of UTF-8 token text); `tests/data/secret_golden.json` pins the two together.
+//!
+//! Input: hashed character 1-3-grams of the value, hashed 2-4-grams of its "shape" (A upper, a lower, 0 digit),
+//! hashed words of the key and the context, and 14 numbers (length, entropy, character-class shares, ...).
+//! Network: input -> 24 ReLU units -> 1 sigmoid output.
+
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use serde::Deserialize;
+
+const V_BUCKETS: u64 = 1024;
+const S_BUCKETS: u64 = 512;
+const K_BUCKETS: u64 = 256;
+const N_SPARSE: usize = (V_BUCKETS + S_BUCKETS + K_BUCKETS) as usize;
+const N_DENSE: usize = 14;
+const MAX_CHARS: usize = 128;
+
+#[derive(Deserialize)]
+struct Model {
+    hidden: usize,
+    threshold: f32,
+    /// Row `i` holds the `hidden` weights of input `i` (sparse inputs first, then the dense ones).
+    w1: Vec<f32>,
+    b1: Vec<f32>,
+    w2: Vec<f32>,
+    b2: f32,
+}
+
+static MODEL: OnceLock<Model> = OnceLock::new();
+
+fn model() -> &'static Model {
+    MODEL.get_or_init(|| {
+        let m: Model = serde_json::from_str(include_str!("../ml/secret_model.json"))
+            .expect("embedded secret model is valid JSON");
+        assert_eq!(m.w1.len(), (N_SPARSE + N_DENSE) * m.hidden);
+        m
+    })
+}
+
+/// Score at or above this is "looks like a credential" (chosen on validation data).
+pub fn threshold() -> f32 {
+    model().threshold
+}
+
+/// A value the hand-written heuristic already suspects is confirmed when the network scores it at least this high.
+pub const CONFIRM_THRESHOLD: f32 = 0.2;
+/// A value the heuristic does not suspect is still flagged when the network is at least this sure.
+pub const SURE_THRESHOLD: f32 = 0.5;
+
+fn fnv1a(text: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in text.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn shape_of(value: &[char]) -> Vec<char> {
+    value
+        .iter()
+        .map(|&c| match c {
+            'A'..='Z' => 'A',
+            'a'..='z' => 'a',
+            '0'..='9' => '0',
+            c if c.is_ascii() => c,
+            _ => 'x',
+        })
+        .collect()
+}
+
+fn key_tokens(key: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut cur = String::new();
+    let mut prev = '\0';
+    for c in key.chars() {
+        if !c.is_ascii_alphanumeric() {
+            if !cur.is_empty() {
+                words.push(std::mem::take(&mut cur));
+            }
+        } else {
+            if !cur.is_empty()
+                && (prev.is_ascii_lowercase() || prev.is_ascii_digit())
+                && c.is_ascii_uppercase()
+            {
+                words.push(std::mem::take(&mut cur));
+            }
+            cur.push(c);
+        }
+        prev = c;
+    }
+    if !cur.is_empty() {
+        words.push(cur);
+    }
+    words.into_iter().map(|w| w.to_ascii_lowercase()).collect()
+}
+
+fn add_ngrams(
+    chars: &[char],
+    range: (usize, usize),
+    prefix: &str,
+    offset: usize,
+    buckets: u64,
+    out: &mut BTreeMap<usize, f64>,
+) {
+    let mut padded = Vec::with_capacity(chars.len() + 2);
+    padded.push('^');
+    padded.extend_from_slice(chars);
+    padded.push('$');
+    for n in range.0..=range.1 {
+        if padded.len() < n {
+            continue;
+        }
+        for w in padded.windows(n) {
+            let gram: String = w.iter().collect();
+            let idx = offset + (fnv1a(&format!("{prefix}{n}:{gram}")) % buckets) as usize;
+            *out.entry(idx).or_insert(0.0) += 1.0;
+        }
+    }
+}
+
+fn dense_features(value: &[char]) -> [f32; N_DENSE] {
+    let n = value.len();
+    if n == 0 {
+        return [0.0; N_DENSE];
+    }
+    let nf = n as f64;
+    let up = value.iter().filter(|c| c.is_ascii_uppercase()).count();
+    let lo = value.iter().filter(|c| c.is_ascii_lowercase()).count();
+    let dg = value.iter().filter(|c| c.is_ascii_digit()).count();
+    let other = n - up - lo - dg;
+    let mut counts: BTreeMap<char, usize> = BTreeMap::new();
+    for &c in value {
+        *counts.entry(c).or_insert(0) += 1;
+    }
+    let entropy: f64 = -counts
+        .values()
+        .map(|&k| {
+            let p = k as f64 / nf;
+            p * p.log2()
+        })
+        .sum::<f64>();
+    let text: String = value.iter().collect();
+    let hexchars = value.iter().all(|c| c.is_ascii_hexdigit());
+    let b64 = value
+        .iter()
+        .all(|c| c.is_ascii_alphanumeric() || "+/=_-".contains(*c));
+    let has_scheme = text.contains("://");
+    let at_in_url = has_scheme
+        && text
+            .split_once("://")
+            .is_some_and(|(_, rest)| rest.contains('@'));
+    let b = |x: bool| if x { 1.0 } else { 0.0 };
+    [
+        ((1.0 + nf).ln() / 5.0) as f32,
+        (entropy / 6.0) as f32,
+        (up as f64 / nf) as f32,
+        (lo as f64 / nf) as f32,
+        (dg as f64 / nf) as f32,
+        (other as f64 / nf) as f32,
+        b(hexchars && n >= 16),
+        b(b64 && n >= 16),
+        b(text.contains("${{")),
+        b(has_scheme),
+        b(value.iter().any(|c| matches!(c, ' ' | '\t' | '\n'))),
+        b(at_in_url),
+        (counts.len() as f64 / nf) as f32,
+        b(n >= 32),
+    ]
+}
+
+/// Probability-like score in 0..1 that `value` (under `key`, in an `env`-style or `with` block) is a credential.
+/// `where_` is `"with"` for action inputs and anything else for `env:`.
+pub fn score(key: &str, value: &str, where_: &str) -> f32 {
+    let m = model();
+    let chars: Vec<char> = value.chars().take(MAX_CHARS).collect();
+    let mut counts: BTreeMap<usize, f64> = BTreeMap::new();
+    add_ngrams(&chars, (1, 3), "v", 0, V_BUCKETS, &mut counts);
+    add_ngrams(
+        &shape_of(&chars),
+        (2, 4),
+        "s",
+        V_BUCKETS as usize,
+        S_BUCKETS,
+        &mut counts,
+    );
+    let base = (V_BUCKETS + S_BUCKETS) as usize;
+    let mut key_hit = |token: String| {
+        *counts
+            .entry(base + (fnv1a(&token) % K_BUCKETS) as usize)
+            .or_insert(0.0) += 1.0;
+    };
+    for w in key_tokens(key) {
+        key_hit(format!("k:{w}"));
+    }
+    key_hit(format!("kf:{}", key.to_ascii_lowercase()));
+    key_hit(format!(
+        "w:{}",
+        if where_ == "with" { "with" } else { "env" }
+    ));
+
+    let h = m.hidden;
+    let mut hidden = m.b1.clone();
+    let mut add_row = |i: usize, w: f32| {
+        let row = &m.w1[i * h..(i + 1) * h];
+        for (acc, r) in hidden.iter_mut().zip(row) {
+            *acc += w * r;
+        }
+    };
+    for (&i, &c) in &counts {
+        add_row(i, c.ln_1p() as f32);
+    }
+    for (j, d) in dense_features(&chars).iter().enumerate() {
+        add_row(N_SPARSE + j, *d);
+    }
+    let z: f32 = hidden
+        .iter()
+        .zip(&m.w2)
+        .map(|(a, w)| a.max(0.0) * w)
+        .sum::<f32>()
+        + m.b2;
+    1.0 / (1.0 + (-z).exp())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct Golden {
+        key: String,
+        value: String,
+        #[serde(rename = "where")]
+        where_: String,
+        score: f32,
+    }
+
+    #[test]
+    fn rust_scores_match_the_python_export() {
+        let golden: Vec<Golden> =
+            serde_json::from_str(include_str!("../../tests/data/secret_golden.json")).unwrap();
+        assert!(golden.len() >= 30);
+        for g in &golden {
+            let got = score(&g.key, &g.value, &g.where_);
+            assert!(
+                (got - g.score).abs() < 2e-3,
+                "key {:?} value len {}: rust {} vs python {}",
+                g.key,
+                g.value.chars().count(),
+                got,
+                g.score
+            );
+        }
+    }
+
+    #[test]
+    fn obvious_cases_score_sensibly() {
+        assert!(score("GITHUB_TOKEN", "${{ github.token }}", "env-step") < threshold());
+        assert!(score("NODE_VERSION", "20.11.1", "env-step") < threshold());
+        let token = format!("ghp_{}", "aB3dE9xYz1".repeat(4));
+        assert!(score("DEPLOY", &token[..40], "env-step") > threshold());
+    }
+
+    #[test]
+    fn handles_empty_long_and_non_ascii_input() {
+        for v in ["", "é値🙂", &"z".repeat(5000)] {
+            let s = score("", v, "with");
+            assert!((0.0..=1.0).contains(&s));
+        }
+    }
+}

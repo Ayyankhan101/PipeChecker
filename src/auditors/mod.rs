@@ -22,6 +22,7 @@ pub mod matrix;
 pub mod permissions;
 pub mod runtime;
 pub mod schema;
+pub mod secret_model;
 pub mod secrets;
 pub mod syntax;
 pub mod timeout;

@@ -70,6 +70,23 @@ bugs = [
 ]
 json.dump(bugs, open(OUT / "bugs.json", "w"), indent=1)
 
+
+# --- learned secret detector (PC006) and the run-history rule (PC025)
+pol = json.load(open(R / "secret_policies.json"))
+policy_names = {"P0": "Original heuristic", "P1": "Heuristic + exact rules", "P3": "Shipped policy (network)"}
+secret = [dict(policy=policy_names[k], f1=round(pol["synthetic_test"][k]["f1"], 3),
+               false_alarms_per_1000=round(pol["synthetic_test"][k]["false_alarms_per_1000_real"], 2),
+               real_flags=pol["real_values"][k], total_real=pol["real_values"]["total"]) for k in ("P0", "P1", "P3")]
+json.dump(secret, open(OUT / "secret.json", "w"), indent=1)
+val = json.load(open(R / "pc025_validation.json"))
+pc025 = [dict(measure="Workflows with 20+ runs checked", value=val["workflows"]),
+         dict(measure="Of those with a job timeout", value=val["with_timeout"]),
+         dict(measure="Jobs flagged by PC025", value=val["flagged_rust"]),
+         dict(measure="Judged by the 95th percentile", value=val["single_p95"]),
+         dict(measure="Judged by the longest run", value=val["multi_max"]),
+         dict(measure="Disagreements with an independent recount", value=val["disagree"])]
+json.dump(pc025, open(OUT / "pc025.json", "w"), indent=1)
+
 kpis = [dict(
     baseline_f1=rows[0]["macro_f1"], best_f1=rows[-1]["macro_f1"],
     linear_f1=round(ladder["ref: linear layer on best features"]["macro_f1"], 3),

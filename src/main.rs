@@ -292,7 +292,13 @@ fn explain_rule(code: &str) {
             "An environment variable name or value looks like it contains a secret \
              (API key, token, password). Hardcoded secrets are committed to version \
              control and are a serious security risk. Use '${{ secrets.YOUR_SECRET }}' \
-             instead and store the value in your repository's secret settings.",
+             instead and store the value in your repository's secret settings. \
+             Detection uses a small neural network embedded in pipechecker (a multilayer \
+             perceptron over character patterns of the value, trained offline) together with \
+             exact rules that skip references, numbers, versions and hashes. It also checks \
+             action inputs (with:). The score is shown in the message. Turn it off with \
+             'ml_secret_detection: false' in .pipecheckerrc.yml to use the original heuristic. \
+             See docs/ML_SECRET_DETECTOR.md.",
         ),
         (
             rule_codes::SECRET_REFERENCE,

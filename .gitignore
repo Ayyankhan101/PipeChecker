@@ -67,3 +67,7 @@ agents/
 # ML project: scraped third-party workflows and artifacts
 ml/data/
 ml/__pycache__/
+
+# secret detector: extracted third-party values and generated data
+ml/data/secrets/
+ml/secrets/__pycache__/

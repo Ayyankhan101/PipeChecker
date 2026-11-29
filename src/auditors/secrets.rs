@@ -40,8 +40,51 @@ const SECRET_VALUE_PATTERNS: &[&str] = &[
     "token",
 ];
 
-/// Audit a pipeline for secret-related issues
+/// How a value was judged by [`hardcoded_secret_verdict`].
+pub struct Verdict {
+    /// Learned detector score, when it took part in the decision.
+    pub ml_score: Option<f32>,
+}
+
+/// Decide whether `key: value` is a hardcoded secret.
+///
+/// With `use_ml == false` this is the original hand-written heuristic. With `use_ml == true`:
+/// exact rules first rule out values that cannot be credentials (references, numbers, versions, hashes under hash
+/// keys, ...); then the learned scorer confirms the heuristic's suspicion or adds a flag when it is sure.
+pub fn hardcoded_secret_verdict(
+    key: &str,
+    value: &str,
+    where_: &str,
+    use_ml: bool,
+) -> Option<Verdict> {
+    if !use_ml {
+        return is_potential_secret(key, value).then_some(Verdict { ml_score: None });
+    }
+    if clearly_not_secret(key, value) {
+        return None;
+    }
+    let score = super::secret_model::score(key, value, where_);
+    let heuristic = is_potential_secret(key, value);
+    let flagged = (heuristic && score >= super::secret_model::CONFIRM_THRESHOLD)
+        || score >= super::secret_model::SURE_THRESHOLD;
+    flagged.then_some(Verdict {
+        ml_score: Some(score),
+    })
+}
+
+fn score_note(v: &Verdict) -> String {
+    v.ml_score
+        .map(|s| format!(" (learned detector score {s:.2})"))
+        .unwrap_or_default()
+}
+
+/// Audit a pipeline for secret-related issues with the original hand-written heuristic only.
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
+    audit_with(pipeline, false)
+}
+
+/// Audit a pipeline for secret-related issues; `use_ml` adds the learned detector to PC006.
+pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
 
     let secret_pattern =
@@ -57,13 +100,16 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
 
     // Check pipeline-level env vars for hardcoded secrets
     for env_var in &pipeline.env {
-        if is_potential_secret(&env_var.key, &env_var.value) {
+        if let Some(verdict) =
+            hardcoded_secret_verdict(&env_var.key, &env_var.value, "env-workflow", use_ml)
+        {
             let (line, col) = pipeline.find_line(&format!("  {}", env_var.key));
             issues.push(Issue::for_job_with_code(
                 Severity::Warning,
                 &format!(
-                    "Pipeline env '{}' may contain a hardcoded secret",
-                    env_var.key
+                    "Pipeline env '{}' may contain a hardcoded secret{}",
+                    env_var.key,
+                    score_note(&verdict)
                 ),
                 "",
                 line,
@@ -87,13 +133,17 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
 
         // Check job-level env vars for hardcoded secrets
         for env_var in &job.env {
-            if is_potential_secret(&env_var.key, &env_var.value) {
+            if let Some(verdict) =
+                hardcoded_secret_verdict(&env_var.key, &env_var.value, "env-job", use_ml)
+            {
                 let (line, col) = pipeline.find_job_line(&job.id, "env");
                 issues.push(Issue::for_job_with_code(
                     Severity::Warning,
                     &format!(
-                        "Job '{}' env '{}' may contain a hardcoded secret",
-                        job.id, env_var.key
+                        "Job '{}' env '{}' may contain a hardcoded secret{}",
+                        job.id,
+                        env_var.key,
+                        score_note(&verdict)
                     ),
                     &job.id,
                     line,
@@ -107,13 +157,17 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         for step in &job.steps {
             // Check step-level env vars for hardcoded secrets
             for env_var in &step.env {
-                if is_potential_secret(&env_var.key, &env_var.value) {
+                if let Some(verdict) =
+                    hardcoded_secret_verdict(&env_var.key, &env_var.value, "env-step", use_ml)
+                {
                     let (line, col) = pipeline.find_job_line(&job.id, "env");
                     issues.push(Issue::for_job_with_code(
                         Severity::Warning,
                         &format!(
-                            "Job '{}' step env '{}' may contain a hardcoded secret",
-                            job.id, env_var.key
+                            "Job '{}' step env '{}' may contain a hardcoded secret{}",
+                            job.id,
+                            env_var.key,
+                            score_note(&verdict)
                         ),
                         &job.id,
                         line,
@@ -157,6 +211,35 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                             Some(format!("Declare '{}' in env section", env_name)),
                             rule_codes::UNDECLARED_ENV_VAR,
                         ));
+                    }
+                }
+            }
+
+            // Action inputs (`with:`) often hold credentials, e.g. `password:` of a login action. Only the
+            // learned policy looks at them: the old heuristic would flag far too many ordinary inputs.
+            if use_ml {
+                if let Some(serde_yaml::Value::Mapping(inputs)) = &step.with_inputs {
+                    for (k, v) in inputs {
+                        let (Some(k), Some(v)) = (k.as_str(), v.as_str()) else {
+                            continue;
+                        };
+                        if let Some(verdict) = hardcoded_secret_verdict(k, v, "with", true) {
+                            let (line, col) = pipeline.find_job_line(&job.id, "with");
+                            issues.push(Issue::for_job_with_code(
+                                Severity::Warning,
+                                &format!(
+                                    "Job '{}' step input '{}' may contain a hardcoded secret{}",
+                                    job.id,
+                                    k,
+                                    score_note(&verdict)
+                                ),
+                                &job.id,
+                                line,
+                                col,
+                                Some("Pass credentials with ${{ secrets.NAME }} instead of writing them in the workflow".to_string()),
+                                rule_codes::HARDCODED_SECRET,
+                            ));
+                        }
                     }
                 }
             }
@@ -254,7 +337,68 @@ fn scan_yaml_for_secrets(
 }
 
 /// Check if a key-value pair looks like it might be a hardcoded secret
-fn is_potential_secret(key: &str, value: &str) -> bool {
+/// Values that cannot be a hardcoded credential, decided by exact rules: empty, a `${{ ... }}` reference,
+/// a boolean/null word, a number, a version such as `v1.2.3` or `20.11-rc1`, or a relative path.
+/// Applied before the learned scorer so the network only judges values that could really be secrets.
+pub fn clearly_not_secret(key: &str, value: &str) -> bool {
+    let v = value.trim();
+    if v.is_empty() || v.contains("${{") {
+        return true;
+    }
+    if matches!(
+        v.to_ascii_lowercase().as_str(),
+        "true" | "false" | "yes" | "no" | "on" | "off" | "null" | "none" | "~"
+    ) {
+        return true;
+    }
+    if v.parse::<f64>().is_ok() || is_version(v) {
+        return true;
+    }
+    if v.starts_with("./") || v.starts_with("../") || v.starts_with("~/") {
+        return true;
+    }
+    is_digest_under_digest_key(key, v)
+}
+
+/// A git object id or checksum (all hex, 32/40/56/64/96/128 chars) under a key that names a hash, such as
+/// `COMMIT`, `GITLEAKS_SHA256` or `rev`. Such values identify content; they do not grant access.
+fn is_digest_under_digest_key(key: &str, v: &str) -> bool {
+    let hashy_key = key
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| {
+            w.starts_with("sha")
+                || w.starts_with("commit")
+                || w.starts_with("hash")
+                || w.starts_with("digest")
+                || w.starts_with("checksum")
+                || w == "ref"
+                || w == "rev"
+                || w == "revision"
+                || w == "tree"
+        });
+    hashy_key
+        && matches!(v.len(), 32 | 40 | 56 | 64 | 96 | 128)
+        && v.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn is_version(v: &str) -> bool {
+    let v = v.strip_prefix('v').unwrap_or(v);
+    let (core, rest) = match v.find(['-', '+']) {
+        Some(i) => v.split_at(i),
+        None => (v, ""),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    parts.len() >= 2
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+}
+
+pub fn is_potential_secret(key: &str, value: &str) -> bool {
     // Skip GitHub Actions secret references — these are the correct way to use secrets
     if value.contains("${{ secrets.") || value.contains("${{secrets.") {
         return false;
