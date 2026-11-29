@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Reusable workflow calls no longer raise false positives** — GitHub Actions jobs that call a reusable workflow with a job-level `uses:` have no `steps`, `runs-on` or `timeout-minutes` by design. They were wrongly flagged PC003, PC011 and PC013. Found while training a neural network on PipeChecker's output (see `ml/README.md`).
 
+- **Local actions are no longer flagged PC009** — `uses: ./path` refers to an action in the same repository and cannot carry a version.
+- **PC008 no longer depends on job order** — environment variables declared in one job were treated as declared in every job visited after it, so results changed between runs. Each job now starts from the workflow-level `env` only.
+
 ### Added
 - `graph_dump` module and `dump_graph` example: export a workflow as a labelled job graph (JSON lines) for machine-learning experiments.
 

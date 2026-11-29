@@ -102,7 +102,9 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                 }
 
                 // Check for missing version in action references
-                if !uses.contains('@') && !uses.contains(':') {
+                // Local actions (`./path`) live in the repository and cannot carry a version.
+                let is_local = uses.starts_with("./") || uses.contains("${{");
+                if !uses.contains('@') && !uses.contains(':') && !is_local {
                     issues.push(Issue::for_job_with_code(
                         Severity::Warning,
                         &format!("Job '{}' uses action without version: {}", job.id, uses),

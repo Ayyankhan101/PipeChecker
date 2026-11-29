@@ -25,17 +25,45 @@ pub struct SparseFeatures {
     pub val: Vec<f32>,
 }
 
+/// Exact (unhashed) token counts. Keys starting with `#` are raw numeric values.
+pub type Tokens = BTreeMap<String, f32>;
+
 #[derive(Debug, Serialize)]
 pub struct NodeDump {
     pub id: String,
     pub features: SparseFeatures,
+    pub tokens: Tokens,
     pub labels: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct GraphLevel {
     pub features: SparseFeatures,
+    pub tokens: Tokens,
     pub labels: Vec<String>,
+}
+
+/// Token accumulator: `legacy` tokens feed both the hashed vector and the exact map,
+/// `extra` tokens only the exact map, so the original hashed features stay unchanged.
+#[derive(Default)]
+struct Bag {
+    hashed: BTreeMap<usize, f32>,
+    exact: Tokens,
+}
+
+impl Bag {
+    fn legacy(&mut self, token: &str) {
+        add(&mut self.hashed, token);
+        *self.exact.entry(token.to_string()).or_insert(0.0) += 1.0;
+    }
+
+    fn extra(&mut self, token: String) {
+        *self.exact.entry(token).or_insert(0.0) += 1.0;
+    }
+
+    fn numeric(&mut self, name: &str, value: f32) {
+        self.exact.insert(format!("#{name}"), value);
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -79,28 +107,69 @@ fn words(text: &str) -> impl Iterator<Item = String> + '_ {
 /// Keys whose string values are kept whole because their exact text matters.
 const WHOLE_VALUE_KEYS: [&str; 5] = ["uses", "runs-on", "image", "node-version", "ref"];
 
-fn walk(value: &Value, key: &str, counts: &mut BTreeMap<usize, f32>) {
+/// Character n-grams (3 to 5) with boundary markers, fastText style.
+fn char_ngrams(text: &str) -> Vec<String> {
+    let chars: Vec<char> = format!("<{}>", text.to_lowercase()).chars().collect();
+    let mut out = Vec::new();
+    for n in 3..=5 {
+        for w in chars.windows(n) {
+            out.push(w.iter().collect());
+        }
+    }
+    out
+}
+
+fn walk(value: &Value, key: &str, bag: &mut Bag) {
     match value {
         Value::Mapping(m) => {
             for (k, v) in m {
                 let k = k.as_str().unwrap_or("?");
-                add(counts, &format!("k:{k}"));
-                walk(v, k, counts);
+                bag.legacy(&format!("k:{k}"));
+                walk(v, k, bag);
             }
         }
-        Value::Sequence(s) => s.iter().for_each(|v| walk(v, key, counts)),
+        Value::Sequence(s) => s.iter().for_each(|v| walk(v, key, bag)),
         Value::String(s) => {
             if WHOLE_VALUE_KEYS.contains(&key) {
-                add(counts, &format!("v:{key}={}", s.to_lowercase()));
+                bag.legacy(&format!("v:{key}={}", s.to_lowercase()));
             }
             let prefix = if key == "run" { "r" } else { "s" };
-            for w in words(s) {
-                add(counts, &format!("{prefix}:{w}"));
+            let ws: Vec<String> = words(s).collect();
+            for w in &ws {
+                bag.legacy(&format!("{prefix}:{w}"));
+            }
+            if key == "run" {
+                for pair in ws.windows(2) {
+                    bag.extra(format!("r2:{}_{}", pair[0], pair[1]));
+                }
+            }
+            if key == "uses" && s.len() <= 120 {
+                // Raw pieces of the reference: name and ref split at `@`, plus subword n-grams.
+                let lower = s.to_lowercase();
+                let (name, git_ref) = lower.split_once('@').unwrap_or((lower.as_str(), ""));
+                bag.extra(format!("un:{name}"));
+                bag.extra(format!("ur:{git_ref}"));
+                for g in char_ngrams(s) {
+                    bag.extra(format!("cg:{g}"));
+                }
             }
         }
-        Value::Bool(b) => add(counts, &format!("b:{key}={b}")),
-        Value::Number(n) => add(counts, &format!("n:{key}={n}")),
+        Value::Bool(b) => bag.legacy(&format!("b:{key}={b}")),
+        Value::Number(n) => bag.legacy(&format!("n:{key}={n}")),
         _ => {}
+    }
+}
+
+/// Raw scalar facts about a job, log-scaled later by the consumer.
+fn job_numerics(job: &Value, bag: &mut Bag) {
+    let steps = job.get("steps").and_then(Value::as_sequence);
+    let count =
+        |k: &str| steps.map_or(0, |s| s.iter().filter(|st| st.get(k).is_some()).count()) as f32;
+    bag.numeric("steps", steps.map_or(0, Vec::len) as f32);
+    bag.numeric("uses", count("uses"));
+    bag.numeric("runs", count("run"));
+    if let Some(t) = job.get("timeout-minutes").and_then(Value::as_f64) {
+        bag.numeric("timeout-minutes", t as f32);
     }
 }
 
@@ -121,9 +190,10 @@ pub fn dump_graph(content: &str, options: AuditOptions) -> Result<GraphDump> {
 
     let mut nodes = Vec::new();
     for id in &ids {
-        let mut counts = BTreeMap::new();
+        let mut bag = Bag::default();
         if let Some(job) = doc.get("jobs").and_then(|j| j.get(*id)) {
-            walk(job, "", &mut counts);
+            walk(job, "", &mut bag);
+            job_numerics(job, &mut bag);
         }
         let mut labels: Vec<String> = result
             .issues
@@ -135,7 +205,8 @@ pub fn dump_graph(content: &str, options: AuditOptions) -> Result<GraphDump> {
         labels.dedup();
         nodes.push(NodeDump {
             id: (*id).to_string(),
-            features: finish(counts),
+            features: finish(bag.hashed),
+            tokens: bag.exact,
             labels,
         });
     }
@@ -153,15 +224,15 @@ pub fn dump_graph(content: &str, options: AuditOptions) -> Result<GraphDump> {
     edges.sort_unstable();
 
     // Workflow-level tokens: everything except the `jobs` subtree.
-    let mut counts = BTreeMap::new();
+    let mut bag = Bag::default();
     if let Value::Mapping(m) = &doc {
         for (k, v) in m {
             let k = k.as_str().unwrap_or("?");
             if k == "jobs" {
                 continue;
             }
-            add(&mut counts, &format!("k:{k}"));
-            walk(v, k, &mut counts);
+            bag.legacy(&format!("k:{k}"));
+            walk(v, k, &mut bag);
         }
     }
     let mut graph_labels: Vec<String> = result
@@ -179,7 +250,8 @@ pub fn dump_graph(content: &str, options: AuditOptions) -> Result<GraphDump> {
         edges,
         dangling_needs,
         graph: GraphLevel {
-            features: finish(counts),
+            features: finish(bag.hashed),
+            tokens: bag.exact,
             labels: graph_labels,
         },
     })
@@ -226,6 +298,22 @@ jobs:
         assert_eq!(a.nodes[0].features, b.nodes[0].features);
         assert!(a.nodes[0].features.idx.iter().all(|i| *i < FEATURE_DIM));
         assert!(!a.nodes[0].features.idx.is_empty());
+    }
+
+    #[test]
+    fn exact_tokens_split_uses_and_keep_numbers() {
+        let d = dump_graph(WF, AuditOptions::default()).unwrap();
+        let build = &d.nodes[0].tokens;
+        assert_eq!(build.get("un:actions/checkout"), Some(&1.0));
+        assert_eq!(build.get("ur:v2"), Some(&1.0));
+        assert!(build.contains_key("cg:<ac"));
+        assert!(build.contains_key("r2:cargo_build"));
+        assert_eq!(build.get("#steps"), Some(&2.0));
+        assert!(!build.contains_key("#timeout-minutes"));
+        assert_eq!(d.nodes[1].tokens.get("#timeout-minutes"), Some(&10.0));
+        // workflow-level tokens exclude the jobs subtree
+        assert!(d.graph.tokens.contains_key("k:on"));
+        assert!(!d.graph.tokens.contains_key("k:jobs"));
     }
 
     #[test]
