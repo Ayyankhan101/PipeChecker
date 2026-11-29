@@ -7,17 +7,18 @@ import numpy as np
 import torch
 
 
-def to_torch_sparse(m):
+def to_torch_sparse(m, dtype=torch.float32):
     m = m.tocoo()
     idx = torch.tensor(np.vstack([m.row, m.col]), dtype=torch.long)
-    return torch.sparse_coo_tensor(idx, torch.tensor(m.data, dtype=torch.float32), m.shape).coalesce()
+    return torch.sparse_coo_tensor(idx, torch.tensor(m.data, dtype=dtype), m.shape).coalesce()
 
 
 def train_torch(init_params, prop, X, A, Y, pos_w, epochs, lr, l2, optimizer="adam"):
     n_layers = len(prop)
+    dt = torch.float64 if next(iter(init_params.values())).dtype == np.float64 else torch.float32
     P = {k: torch.tensor(v.copy(), requires_grad=True) for k, v in init_params.items()}
-    Xt, At = to_torch_sparse(X), to_torch_sparse(A)
-    Yt, pw = torch.tensor(Y), torch.tensor(pos_w, dtype=torch.float32)
+    Xt, At = to_torch_sparse(X, dt), to_torch_sparse(A, dt)
+    Yt, pw = torch.tensor(Y), torch.tensor(pos_w, dtype=dt)
     opt = (torch.optim.Adam if optimizer == "adam" else torch.optim.SGD)(P.values(), lr=lr)
     N = X.shape[0]
     history = []

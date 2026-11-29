@@ -33,4 +33,4 @@ print(f"median jobs={sorted(jobs_n)[n//2]} median steps={sorted(steps_n)[n//2]} 
 fig, ax = plt.subplots(1, 3, figsize=(13, 3.5))
 for a, d, t in zip(ax, (jobs_n, edges_n, steps_n), ("jobs / workflow", "needs edges / workflow", "steps / workflow")):
     a.hist(d, bins=range(0, min(max(d), 30) + 2)); a.set_title(t)
-plt.tight_layout(); plt.savefig("ml/data/pilot_hist.png", dpi=120)
+plt.tight_layout(); plt.savefig("ml/results/pilot_hist.png", dpi=120)

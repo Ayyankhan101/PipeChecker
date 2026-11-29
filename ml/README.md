@@ -4,6 +4,11 @@ Course project (ML theory). Question: can a neural network that sees only raw to
 of each job, plus the `needs:` graph between jobs, learn which jobs PipeChecker flags,
 and does message passing over the graph help?
 
+**Short answer.** On PipeChecker's own rules the graph adds nothing, because almost every rule
+looks at one job at a time. On a rule that does depend on other jobs (`download-artifact`
+with no `upload-artifact` upstream) a GNN roughly doubles the F1 of a no-edge MLP. Along the
+way the network reproduced a PipeChecker false positive (reusable-workflow jobs).
+
 ## Pipeline
 
 ```
@@ -13,25 +18,28 @@ ml/dataset.py           dedupe, split by repository, batch into sparse matrices
 ml/gcn_numpy.py         GCN and GraphSAGE layers with hand-derived backprop, Adam
 ml/gradcheck.py         finite-difference check of the backprop
 ml/gcn_torch.py         PyTorch twin for validation
-ml/train.py             train MLP / GCN / SAGE, per-rule F1 -> ml/data/results.json
-ml/plots.py             figures
-ml/pilot_stats.py       jobs / edges / steps histograms
+ml/train.py             train MLP / GCN / SAGE on PipeChecker labels -> ml/results/results.json
+ml/crossjob.py          5-fold repo CV on the cross-job artifact rule -> ml/results/crossjob.json
+ml/plots.py             figures (ml/results/results.png)
+ml/pilot_stats.py       jobs / edges / steps histograms (ml/results/pilot_hist.png)
 ```
 
-Reproduce:
+Reproduce (from the repo root):
 
 ```
 python3 ml/scrape.py --repos 250
 cargo build --release --example dump_graph
 ./target/release/examples/dump_graph ml/data/raw/*.yml > ml/data/all.jsonl
-cd ml && python3 gradcheck.py && python3 train.py data/all.jsonl && python3 plots.py
+python3 ml/pilot_stats.py ml/data/raw
+cd ml && python3 gradcheck.py && python3 train.py data/all.jsonl && python3 plots.py && cd ..
+python3 ml/crossjob.py ml/data/all.jsonl
 ```
 
 ## Data
 
 - 3413 workflow files from 223 public repositories (top-starred per language), GitHub Actions only.
   3286 graphs after dropping exact duplicates. Split by repository: 2364 / 374 / 548 graphs.
-- 879 graphs have at least one `needs` edge. Median workflow has 1 job, so most graphs are edgeless.
+- Only 26% of workflows (901) have a `needs` edge; the median workflow has one job.
 - Node = job. Edge = `needs`. Node features: hashed bag (2048 buckets) of raw tokens from the job's YAML
   (keys, `uses` strings, runner, words of `run:` commands). No rule outcome is precomputed.
 - Labels: the PipeChecker rule codes raised for that job. Only rules with 40+ positive training jobs are modelled (14 rules).
@@ -39,7 +47,7 @@ cd ml && python3 gradcheck.py && python3 train.py data/all.jsonl && python3 plot
 ## Models
 
 All trained full-batch with Adam, weighted binary cross-entropy (positive weights
-`sqrt(neg/pos)`, capped at 10), L2 1e-4, hidden size 64, 300 epochs, 3 seeds, early model
+`sqrt(neg/pos)`, capped at 10), L2 1e-4, hidden size 64, 300 epochs, 3 seeds, model
 selection on validation mean AP, per-rule thresholds tuned on validation.
 
 | name | layer |
@@ -50,42 +58,63 @@ selection on validation mean AP, per-rule thresholds tuned on validation.
 
 ## Correctness checks
 
-- `gradcheck.py`: analytic vs central-difference gradients, float64, all variants. Max relative error below 7e-7.
-- Gradients equal PyTorch autograd's at init to about 1e-7 (float32 precision).
-- Gradient-descent loss curves of numpy and PyTorch from the same init stay within 2e-2 over 300 epochs
-  (loss about 2.6). Adam curves diverge more because Adam turns float round-off into different steps, so the
-  curve comparison uses plain gradient descent.
+- `gradcheck.py`: analytic vs central-difference gradients, float64, GCN and SAGE, 0/1/2 hops. Max relative error below 7e-7.
+- Plain gradient descent in float64 from the same init: numpy and PyTorch loss curves agree to 2e-9 over 300 epochs.
+  (Adam curves drift apart at float32 because Adam amplifies round-off; that is why the check uses gradient descent.)
 
-## Results (test F1, rules with 10+ positives, mean of 3 seeds)
+## Result 1: predicting PipeChecker's rules (test F1, mean of 3 seeds, rules with 10+ positives)
 
-| model | all test graphs | graphs with `needs` edges |
-|---|---|---|
-| MLP (no edges) | 0.640 | 0.649 |
-| GCN 1-hop | 0.445 | 0.420 |
-| GCN 2-hop | 0.479 | 0.438 |
-| SAGE 1-hop | 0.616 | 0.616 |
-| SAGE 2-hop | 0.611 | 0.606 |
+| model | all test nodes | nodes in graphs with edges | nodes in edgeless graphs | final train loss |
+|---|---|---|---|---|
+| MLP (no edges) | 0.640 | 0.649 | 0.658 | 0.12 |
+| GCN 1-hop | 0.445 | 0.420 | 0.579 | 0.76 |
+| GCN 2-hop | 0.479 | 0.438 | 0.632 | 1.02 |
+| SAGE 1-hop | 0.616 | 0.616 | 0.646 | 0.13 |
+| SAGE 2-hop | 0.611 | 0.606 | 0.650 | 0.14 |
 
-Per-rule table: `python3 train.py` output, or `ml/data/results.json`.
+PC003 and PC013 are the same 946 jobs, so the macro mean double counts them. Without PC013 the
+column "all test nodes" is 0.608 / 0.433 / 0.461 / 0.582 / 0.578; without both 0.570 / 0.419 / 0.440 / 0.542 / 0.538.
+The ranking does not change. Per-rule numbers: `ml/results/results.json`.
+
+## Result 2: a rule that needs the graph (5-fold CV by repository, all 317 positives scored out of fold)
+
+Label, computed from the raw YAML and not by PipeChecker: a job uses `actions/download-artifact` and no job in its
+transitive `needs` ancestry uses `actions/upload-artifact`. 317 positive jobs; 754 download jobs have an uploading
+parent, 23 only a more distant uploading ancestor.
+
+| model | F1 all | F1 in graphs with edges | F1 in edgeless graphs | precision / recall |
+|---|---|---|---|---|
+| MLP (no edges) | 0.219 | 0.155 | 0.289 | 0.281 / 0.180 |
+| GCN 2-hop | 0.177 | 0.108 | 0.232 | 0.283 / 0.129 |
+| SAGE 1-hop | 0.350 | 0.272 | 0.408 | 0.590 / 0.249 |
+| SAGE 2-hop | 0.435 | 0.302 | 0.527 | 0.600 / 0.341 |
+
+The no-edge MLP cannot see upstream jobs, so it cannot decide this rule; SAGE can, and the second hop helps.
+Absolute scores are modest: hashed tokens are a weak encoding and the label is noisy
+(`download-artifact` can legitimately fetch artifacts from another workflow run).
 
 ## Findings
 
-1. **Graph structure did not help.** The no-edge MLP is as good as or better than every graph model. The
-   rules PipeChecker implements are almost all local to one job (timeout, pinning, permissions, ...), so the
-   neighbours carry no extra signal. This is a result, not a failure of the method.
-2. **Plain GCN hurts.** Its layer shares one weight between a node and its neighbours and averages them, so
-   a job's own tokens are blurred with its neighbours' (oversmoothing). F1 drops from 0.99 to 0.57 on PC003.
-   SAGE, with a separate self weight, recovers the MLP result because it can learn to ignore neighbours.
-3. **The network found a PipeChecker bug.** All 946 jobs flagged PC003 ("job has no steps") in the data are
-   jobs that call a reusable workflow with a job-level `uses:`, which is valid GitHub syntax. PC013
-   (missing `runs-on`) fires on the same jobs. The MLP predicts them at F1 0.99 because it learned that
-   pattern, i.e. it reproduced the linter's false positive.
+1. **For PipeChecker's rules the graph does not help.** The no-edge MLP is as good as or better than every graph
+   model. The implemented rules are almost all local to one job (timeout, pinning, permissions, ...).
+2. **Plain GCN underfits.** Its train loss is 6-8x the MLP's. It is also worse on nodes in edgeless graphs, where
+   its layer is mathematically the MLP layer (`A_hat = I`), so the cause is not blurring on those nodes but
+   interference: one weight matrix must serve both unmixed rows and rows averaged with neighbours, in a
+   problem where the exact tokens of a single job decide the label. Two-hop was not worse than one-hop, so this is
+   not classic oversmoothing. SAGE, with a separate self weight, matches the MLP because it can ignore neighbours.
+3. **The network found a PipeChecker bug.** All 946 jobs flagged PC003 ("job has no steps") are jobs that call a
+   reusable workflow with a job-level `uses:`, which is valid GitHub syntax. PC013 (missing `runs-on`) fires on
+   exactly the same jobs. The MLP predicts them at F1 0.99: it learned the linter's false positive.
 4. **Semantic rules are hard from hashed tokens.** PC009 (unpinned action), PC014 and PC020 stay below 0.4 F1;
-   they depend on exact strings or numbers that bag-of-hashed-tokens blurs.
+   they depend on exact strings or numbers that a hashed bag of tokens blurs.
+5. **Graph models help exactly where the rule is relational** (Result 2), which is the argument for using a GNN
+   on pipelines at all.
 
 ## Not done
 
-- Synthetic cycle / dangling-`needs` injection experiment (PC004, PC005 have almost no real positives).
+- Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
+  a symmetric adjacency cannot tell a directed cycle from a diamond DAG; direction-aware aggregation would be needed.
 - Graph-level labels (PC021 etc.) and a graph readout head. Only node labels are modelled.
 - Rust inference (`--ml-score`) from exported weights.
-- Labels are PipeChecker's own output, including its known false positives; the model cannot be better than the linter it imitates.
+- Labels in Result 1 are PipeChecker's own output, false positives included; the model cannot beat the linter it imitates.
+- Seeds vary only initialisation; the splits are fixed (Result 1) so differences of a few F1 points are not significant.
