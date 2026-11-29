@@ -1,0 +1,393 @@
+{
+ "injection": {
+  "remote script piped to shell": {
+   "n": 534,
+   "isolation_forest": 0.49250936329588013,
+   "autoencoder_mean": 0.7509363295880149,
+   "autoencoder_max": 0.4700374531835206,
+   "baseline_unseen_tokens": 0.9775280898876404,
+   "baseline_size": 1.0
+  },
+  "write-all permissions": {
+   "n": 546,
+   "isolation_forest": 0.38461538461538464,
+   "autoencoder_mean": 0.1446886446886447,
+   "autoencoder_max": 0.1446886446886447,
+   "baseline_unseen_tokens": 0.9853479853479854,
+   "baseline_size": 0.42124542124542125
+  },
+  "cloud deploy step added": {
+   "n": 534,
+   "isolation_forest": 0.44569288389513106,
+   "autoencoder_mean": 1.0,
+   "autoencoder_max": 0.9363295880149812,
+   "baseline_unseen_tokens": 0.9831460674157303,
+   "baseline_size": 1.0
+  },
+  "checkout step removed": {
+   "n": 546,
+   "isolation_forest": 0.2673992673992674,
+   "autoencoder_mean": 0.06227106227106227,
+   "autoencoder_max": 0.0018315018315018315,
+   "baseline_unseen_tokens": 0.7289377289377289,
+   "baseline_size": 0.0018315018315018315
+  },
+  "secret echoed to a file": {
+   "n": 534,
+   "isolation_forest": 0.4681647940074906,
+   "autoencoder_mean": 0.5262172284644194,
+   "autoencoder_max": 0.649812734082397,
+   "baseline_unseen_tokens": 1.0,
+   "baseline_size": 1.0
+  },
+  "risky trigger swapped in": {
+   "n": 546,
+   "isolation_forest": 0.3626373626373626,
+   "autoencoder_mean": 0.8278388278388278,
+   "autoencoder_max": 0.7692307692307693,
+   "baseline_unseen_tokens": 0.3424908424908425,
+   "baseline_size": 0.4816849816849817
+  }
+ },
+ "transplant": {
+  "pairs": 527,
+  "isolation_forest": 0.476280834914611,
+  "autoencoder_mean": 0.5275142314990512,
+  "autoencoder_max": 0.5104364326375712,
+  "baseline_unseen_tokens": 0.476280834914611,
+  "baseline_size": 0.4952561669829222,
+  "mean_size_other_repo": 763.4060721062618,
+  "mean_size_same_repo": 770.8462998102467
+ },
+ "overlap": {
+  "isolation_forest": {
+   "top5pct_with_linter_findings": 1.0,
+   "corr_with_size": 0.8119856197939728,
+   "corr_with_linter_findings": 0.6309895831404851
+  },
+  "autoencoder_mean": {
+   "top5pct_with_linter_findings": 1.0,
+   "corr_with_size": -0.2846799818855317,
+   "corr_with_linter_findings": 0.0317290210379515
+  },
+  "autoencoder_max": {
+   "top5pct_with_linter_findings": 0.9629629629629629,
+   "corr_with_size": 0.41404391373651683,
+   "corr_with_linter_findings": 0.30996125977213995
+  },
+  "baseline_unseen_tokens": {
+   "top5pct_with_linter_findings": 0.9629629629629629,
+   "corr_with_size": 0.021741348468182705,
+   "corr_with_linter_findings": 0.1069053746632936
+  },
+  "baseline_size": {
+   "top5pct_with_linter_findings": 1.0,
+   "corr_with_size": 1.0,
+   "corr_with_linter_findings": 0.5491924581643127
+  }
+ },
+ "top_anomalies": [
+  {
+   "file": "clash-verge-rev__clash-verge-rev__release.yml",
+   "score": 4.667,
+   "jobs": 10,
+   "size": 2721,
+   "surprising_tokens": [
+    "r2:eof_sudo",
+    "s:later.",
+    "s:x",
+    "s:will"
+   ]
+  },
+  {
+   "file": "tensorflow__tensorflow__pr_review.yml",
+   "score": 4.585,
+   "jobs": 1,
+   "size": 164,
+   "surprising_tokens": [
+    "r:pr_head_sha",
+    "r2:s_github_token",
+    "r2:printf_x-access-token:",
+    "r2:x-access-token:_s"
+   ]
+  },
+  {
+   "file": "n8n-io__n8n__ci-owners-required-reviews.yml",
+   "score": 4.387,
+   "jobs": 2,
+   "size": 190,
+   "surprising_tokens": [
+    "r2:-x_get",
+    "r:/pulls",
+    "r2:get_repos/",
+    "s:reviews"
+   ]
+  },
+  {
+   "file": "langflow-ai__langflow__ci.yml",
+   "score": 4.385,
+   "jobs": 16,
+   "size": 2826,
+   "surprising_tokens": [
+    "s:titles",
+    "r2:your_code",
+    "r2:job_logs",
+    "r2:._use"
+   ]
+  },
+  {
+   "file": "morluto__rea__ci.yml",
+   "score": 4.38,
+   "jobs": 36,
+   "size": 4801,
+   "surprising_tokens": [
+    "r2:const_p",
+    "k:ACTIONLINT_VERSION",
+    "r2:run_can",
+    "s:1024"
+   ]
+  },
+  {
+   "file": "n8n-io__n8n__ci-pr-quality.yml",
+   "score": 4.304,
+   "jobs": 8,
+   "size": 495,
+   "surprising_tokens": [
+    "s:github.event.merge_group.base_ref",
+    "r:prs.",
+    "r2:required_for",
+    "r2:--no-tags_--depth"
+   ]
+  },
+  {
+   "file": "matomo-org__matomo__buildvue.yml",
+   "score": 4.192,
+   "jobs": 1,
+   "size": 718,
+   "surprising_tokens": [
+    "r:closed.",
+    "r2:-r_.head.repo.full_name",
+    "r2:adding_a",
+    "r2:1_eof"
+   ]
+  },
+  {
+   "file": "caddyserver__caddy__lint.yml",
+   "score": 4.177,
+   "jobs": 3,
+   "size": 172,
+   "surprising_tokens": [
+    "s:calls",
+    "v:uses=golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a",
+    "s:2.",
+    "ur:ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a"
+   ]
+  },
+  {
+   "file": "TeamNewPipe__NewPipe__ci.yml",
+   "score": 4.031,
+   "jobs": 3,
+   "size": 320,
+   "surprising_tokens": [
+    "un:gradle/actions/wrapper-validation",
+    "s:kvm",
+    "r:kernel",
+    "r:0666"
+   ]
+  },
+  {
+   "file": "langflow-ai__langflow__release-lfx.yml",
+   "score": 4.007,
+   "jobs": 7,
+   "size": 1802,
+   "surprising_tokens": [
+    "n:retention-days=5",
+    "r2:make_test",
+    "s:executor",
+    "r2:exists_on"
+   ]
+  },
+  {
+   "file": "caddyserver__caddy__release-proposal.yml",
+   "score": 3.948,
+   "jobs": 1,
+   "size": 1412,
+   "surprising_tokens": [
+    "s:github.rest.issues.addlabels",
+    "r2:--allow-empty_-m",
+    "r2:branch_e.g.",
+    "s:url:"
+   ]
+  },
+  {
+   "file": "caddyserver__caddy__release.yml",
+   "score": 3.856,
+   "jobs": 2,
+   "size": 2322,
+   "surprising_tokens": [
+    "s:commentbody",
+    "s:github.rest.issues.addlabels",
+    "r:signature:",
+    "s:github.rest.pulls.update"
+   ]
+  },
+  {
+   "file": "n8n-io__n8n__ci-pull-requests.yml",
+   "score": 3.808,
+   "jobs": 23,
+   "size": 2067,
+   "surprising_tokens": [
+    "s:lives",
+    "s:.devcontainer/",
+    "r2:sha_in",
+    "s:becomes"
+   ]
+  },
+  {
+   "file": "matomo-org__matomo__update-intl.yml",
+   "score": 3.804,
+   "jobs": 1,
+   "size": 520,
+   "surprising_tokens": [
+    "r2:.prerelease_false",
+    "r2:1_eof",
+    "r2:cd_github_workspace",
+    "r:/pulls"
+   ]
+  },
+  {
+   "file": "react__react__runtime_commit_artifacts.yml",
+   "score": 3.781,
+   "jobs": 4,
+   "size": 2573,
+   "surprising_tokens": [
+    "r:scheduler",
+    "r2:ls_-r",
+    "r2:move_the",
+    "r2:include_the"
+   ]
+  },
+  {
+   "file": "TeamNewPipe__NewPipe__template-label.yml",
+   "score": 3.763,
+   "jobs": 1,
+   "size": 98,
+   "surprising_tokens": [
+    "r2:eof_github_env",
+    "r2:pipefail_echo",
+    "r2:echo_eof",
+    "r:--no-save"
+   ]
+  },
+  {
+   "file": "clash-verge-rev__clash-verge-rev__prepare-release.yml",
+   "score": 3.742,
+   "jobs": 1,
+   "size": 226,
+   "surprising_tokens": [
+    "s:x",
+    "k:SOURCE_REF",
+    "r2:release_from",
+    "r:source_ref"
+   ]
+  },
+  {
+   "file": "rapid7__metasploit-framework__command_shell_acceptance.yml",
+   "score": 3.74,
+   "jobs": 2,
+   "size": 667,
+   "surprising_tokens": [
+    "r2:expected_throw",
+    "r2:mismatch:_expected",
+    "s:gemfile",
+    "r2:if_actual"
+   ]
+  },
+  {
+   "file": "earendil-works__pi__p2-cloud-bundle.yml",
+   "score": 3.684,
+   "jobs": 1,
+   "size": 220,
+   "surprising_tokens": [
+    "r:manifest.json",
+    "r:immutable",
+    "r:r2",
+    "r:--cache-control"
+   ]
+  },
+  {
+   "file": "langflow-ai__langflow__gp-download.yml",
+   "score": 3.684,
+   "jobs": 2,
+   "size": 793,
+   "surprising_tokens": [
+    "r2:the_download",
+    "r2:step_above",
+    "r2:may_be",
+    "s:auto-merge"
+   ]
+  },
+  {
+   "file": "rapid7__metasploit-framework__ssh_acceptance.yml",
+   "score": 3.657,
+   "jobs": 2,
+   "size": 395,
+   "surprising_tokens": [
+    "r2:-c_.",
+    "r2:ls_-la",
+    "r:-la",
+    "r:--wait"
+   ]
+  },
+  {
+   "file": "earendil-works__pi__nix.yml",
+   "score": 3.647,
+   "jobs": 4,
+   "size": 632,
+   "surprising_tokens": [
+    "r2:this_build",
+    "r2:pull_--rebase",
+    "r2:it_cannot",
+    "r2:main_is"
+   ]
+  },
+  {
+   "file": "rapid7__metasploit-framework__ldap_acceptance.yml",
+   "score": 3.646,
+   "jobs": 2,
+   "size": 392,
+   "surprising_tokens": [
+    "r2:-c_.",
+    "r2:ls_-la",
+    "r:-la",
+    "r:--wait"
+   ]
+  },
+  {
+   "file": "tensorflow__tensorflow__gemini.yml",
+   "score": 3.636,
+   "jobs": 1,
+   "size": 75,
+   "surprising_tokens": [
+    "r2:echo_using",
+    "r:enterprise",
+    "r:successfully.",
+    "r:gemini"
+   ]
+  },
+  {
+   "file": "TeamNewPipe__NewPipe__backport-pr.yml",
+   "score": 3.605,
+   "jobs": 1,
+   "size": 127,
+   "surprising_tokens": [
+    "r2::space:_then",
+    "r2:if_line",
+    "r2:line_if",
+    "r2:1_github_env"
+   ]
+  }
+ ],
+ "share_with_findings": 0.9744525547445255,
+ "vocabulary": 22678
+}

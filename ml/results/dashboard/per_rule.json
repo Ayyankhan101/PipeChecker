@@ -1,0 +1,65 @@
+[
+ {
+  "rule": "PC006",
+  "meaning": "Hardcoded secret in env",
+  "before": 0.613,
+  "after": 0.693,
+  "support": 158
+ },
+ {
+  "rule": "PC007",
+  "meaning": "Secret used in a step",
+  "before": 0.649,
+  "after": 0.744,
+  "support": 230
+ },
+ {
+  "rule": "PC008",
+  "meaning": "Undeclared env variable",
+  "before": 0.273,
+  "after": 0.336,
+  "support": 36
+ },
+ {
+  "rule": "PC011",
+  "meaning": "No job timeout",
+  "before": 0.874,
+  "after": 0.967,
+  "support": 784
+ },
+ {
+  "rule": "PC014",
+  "meaning": "No permissions block",
+  "before": 0.384,
+  "after": 0.824,
+  "support": 296
+ },
+ {
+  "rule": "PC016",
+  "meaning": "Concurrency without cancel",
+  "before": 0.735,
+  "after": 0.709,
+  "support": 25
+ },
+ {
+  "rule": "PC017",
+  "meaning": "Cache key without hashFiles",
+  "before": 0.694,
+  "after": 0.846,
+  "support": 47
+ },
+ {
+  "rule": "PC018",
+  "meaning": "Artifact without retention",
+  "before": 0.729,
+  "after": 0.909,
+  "support": 142
+ },
+ {
+  "rule": "PC020",
+  "meaning": "Timeout over 60 minutes",
+  "before": 0.077,
+  "after": 0.15,
+  "support": 24
+ }
+]

@@ -27,10 +27,12 @@ pub mod auditors;
 pub mod config;
 pub mod error;
 pub mod fix;
+pub mod graph_dump;
 pub mod models;
 pub mod parsers;
 pub mod tui;
 
+pub use auditors::runtime::{RunHistory, RunRecord};
 pub use config::load as load_config;
 pub use config::{load_from, Config, Rules};
 pub use error::{PipecheckError, Result};
@@ -188,6 +190,35 @@ pub fn audit_content(content: &str, options: AuditOptions) -> Result<AuditResult
         summary,
         elapsed,
     })
+}
+
+/// Like [`audit_file`], plus the opt-in run-history check (PC025) against recent runs of this workflow.
+#[must_use = "audit results should be handled"]
+pub fn audit_file_with_history(
+    path: &str,
+    options: AuditOptions,
+    runs: &[RunRecord],
+) -> Result<AuditResult> {
+    let content = std::fs::read_to_string(path)?;
+    audit_content_with_history(&content, options, runs)
+}
+
+/// Like [`audit_content`], plus the opt-in run-history check (PC025).
+#[must_use = "audit results should be handled"]
+pub fn audit_content_with_history(
+    content: &str,
+    options: AuditOptions,
+    runs: &[RunRecord],
+) -> Result<AuditResult> {
+    let mut result = audit_content(content, options)?;
+    let pipeline = parsers::parse(content, result.provider)?;
+    if pipeline.provider == crate::models::Provider::GitHubActions {
+        result
+            .issues
+            .extend(auditors::runtime::audit(&pipeline, runs));
+        result.summary = generate_summary(&result.issues);
+    }
+    Ok(result)
 }
 
 fn generate_summary(issues: &[Issue]) -> String {

@@ -63,3 +63,7 @@ agents/
 !.git/
 !.github/
 !.gitignore
+
+# ML project: scraped third-party workflows and artifacts
+ml/data/
+ml/__pycache__/

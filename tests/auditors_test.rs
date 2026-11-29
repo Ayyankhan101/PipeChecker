@@ -17,6 +17,7 @@ fn create_test_step(name: &str, uses: Option<&str>, run: Option<&str>) -> Step {
 
 fn create_test_job(id: &str, needs: Vec<String>, steps: Vec<Step>) -> Job {
     Job {
+        reusable_workflow: None,
         id: id.to_string(),
         name: Some(format!("Job {}", id)),
         depends_on: needs,
@@ -186,6 +187,7 @@ fn test_secrets_ignores_declared_env() {
         Some("echo ${{ env.KNOWN }}"),
     )];
     let jobs = vec![Job {
+        reusable_workflow: None,
         id: "test-job".to_string(),
         name: Some("Test".to_string()),
         depends_on: vec![],
@@ -268,6 +270,7 @@ fn test_pinning_detects_unpinned_action() {
 #[cfg(feature = "network")]
 fn test_pinning_detects_docker_container_latest() {
     let jobs = vec![Job {
+        reusable_workflow: None,
         id: "web".to_string(),
         name: None,
         depends_on: vec![],
@@ -288,6 +291,7 @@ fn test_pinning_detects_docker_container_latest() {
 #[cfg(feature = "network")]
 fn test_pinning_detects_docker_container_no_tag() {
     let jobs = vec![Job {
+        reusable_workflow: None,
         id: "web".to_string(),
         name: None,
         depends_on: vec![],
@@ -310,6 +314,7 @@ fn test_pinning_detects_docker_container_no_tag() {
 #[cfg(feature = "network")]
 fn test_pinning_detects_service_image_latest() {
     let jobs = vec![Job {
+        reusable_workflow: None,
         id: "web".to_string(),
         name: None,
         depends_on: vec![],
@@ -332,6 +337,7 @@ fn test_pinning_detects_service_image_latest() {
 #[cfg(feature = "network")]
 fn test_pinning_detects_service_image_no_tag() {
     let jobs = vec![Job {
+        reusable_workflow: None,
         id: "web".to_string(),
         name: None,
         depends_on: vec![],
@@ -353,6 +359,7 @@ fn test_pinning_detects_service_image_no_tag() {
 fn test_pinning_detects_multiple_issues_in_one_job() {
     let steps = vec![create_test_step("checkout", Some("actions/checkout"), None)];
     let jobs = vec![Job {
+        reusable_workflow: None,
         id: "web".to_string(),
         name: None,
         depends_on: vec![],
@@ -390,6 +397,7 @@ fn test_secrets_catches_with_inputs() {
 #[test]
 fn test_secrets_catches_hardcoded_env_value() {
     let jobs = vec![Job {
+        reusable_workflow: None,
         id: "build".to_string(),
         name: None,
         depends_on: vec![],

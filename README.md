@@ -433,6 +433,17 @@ Remove one of the edges in the cycle to break it.
 | `PC022` | Large matrix without fail-fast |
 | `PC023` | Insecure pull_request_target |
 | `PC024` | Reusable workflow missing inputs |
+| `PC025` | Timeout far longer than observed run times (opt-in, needs `--run-history`) |
+
+**PC025 (opt-in).** Pass recent run durations with `--run-history runs.json` to flag a job whose `timeout-minutes` is at least 10x longer than its workflow ever runs. Create the file with the GitHub CLI:
+
+```bash
+gh api -X GET repos/OWNER/REPO/actions/workflows/ci.yml/runs -f status=completed -f per_page=100 \
+  --jq '[.workflow_runs[] | {conclusion, event, attempt: .run_attempt, duration_seconds: ((.updated_at|fromdate) - (.run_started_at|fromdate))}]' > runs.json
+pipechecker .github/workflows/ci.yml --run-history runs.json
+```
+
+With `--all` or `--diff`, use an object of workflow file name to runs instead of a bare array. It needs at least 20 runs, never flags timeouts under 15 minutes, and stays silent if any run (cancelled ones included) lasted at least half the timeout. It is a data-driven check derived from an analysis of public run histories, not a learned model; see `pipechecker --explain PC025`.
 
 ### 📢 Verbose Mode
 See exactly what PipeChecker is doing — which files it found, which auditors ran, and per-severity breakdowns:

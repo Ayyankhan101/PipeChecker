@@ -1,0 +1,85 @@
+{
+ "duration": {
+  "n": [
+   1067,
+   142,
+   204
+  ],
+  "metrics": {
+   "global median": {
+    "spearman": -0.039725125063447324,
+    "mae_log": 1.515673047227915,
+    "within_repo": 0.04326388288998083
+   },
+   "jobs+steps only": {
+    "spearman": 0.14685374635809909,
+    "mae_log": 1.4915902123986808,
+    "within_repo": 0.38095347598994334
+   },
+   "linter finding count": {
+    "spearman": 0.1391967872644836,
+    "mae_log": 1.5295450800082235,
+    "within_repo": 0.3029737703121655
+   },
+   "linear on tokens": {
+    "spearman": 0.47545581057867126,
+    "mae_log": 1.4492872852481908,
+    "within_repo": 0.3821864563852046
+   },
+   "MLP on tokens": {
+    "spearman": 0.40818801652519854,
+    "mae_log": 1.4407988731923689,
+    "within_repo": 0.35347865531497963
+   },
+   "linear on tokens, no timeout": {
+    "spearman": 0.4723750209521954,
+    "mae_log": 1.44623056008978,
+    "within_repo": 0.36139918999870346
+   },
+   "MLP on tokens, no timeout": {
+    "spearman": 0.400657668615076,
+    "mae_log": 1.4379441590275979,
+    "within_repo": 0.37096150749303436
+   }
+  },
+  "base_rate": null
+ },
+ "fail-prone": {
+  "n": [
+   602,
+   72,
+   125
+  ],
+  "metrics": {
+   "global median": {
+    "auc": 0.4395424836601307,
+    "within_repo": -0.1484710959711976
+   },
+   "jobs+steps only": {
+    "auc": 0.6851851851851852,
+    "within_repo": 0.14437640026465962
+   },
+   "linter finding count": {
+    "auc": 0.6266339869281046,
+    "within_repo": 0.13399871614602876
+   },
+   "linear on tokens": {
+    "auc": 0.7135076252723311,
+    "within_repo": 0.15367133018760504
+   },
+   "MLP on tokens": {
+    "auc": 0.7158678286129266,
+    "within_repo": 0.2760735440010082
+   },
+   "linear on tokens, no timeout": {
+    "auc": 0.7167755991285404,
+    "within_repo": 0.15906979038104282
+   },
+   "MLP on tokens, no timeout": {
+    "auc": 0.7120551924473494,
+    "within_repo": 0.2845663430347419
+   }
+  },
+  "base_rate": 0.136
+ }
+}

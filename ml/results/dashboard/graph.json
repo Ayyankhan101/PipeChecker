@@ -1,0 +1,27 @@
+[
+ {
+  "task": "Linter's own rules (job-local)",
+  "model": "No graph (MLP)",
+  "f1": 0.686
+ },
+ {
+  "task": "Linter's own rules (job-local)",
+  "model": "Graph (GraphSAGE)",
+  "f1": 0.627
+ },
+ {
+  "task": "Relational rule (needs the graph)",
+  "model": "No graph (MLP + context)",
+  "f1": 0.359
+ },
+ {
+  "task": "Relational rule (needs the graph)",
+  "model": "Graph, 1 hop",
+  "f1": 0.757
+ },
+ {
+  "task": "Relational rule (needs the graph)",
+  "model": "Graph, 2 hops",
+  "f1": 0.825
+ }
+]

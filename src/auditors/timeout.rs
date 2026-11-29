@@ -16,7 +16,8 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
 
     for job in &pipeline.jobs {
-        if job.timeout_minutes.is_none() {
+        // `timeout-minutes` is not allowed on jobs that call a reusable workflow.
+        if job.timeout_minutes.is_none() && job.reusable_workflow.is_none() {
             let (line, col) = pipeline.find_job_line(&job.id, "steps");
             let keyword = match pipeline.provider {
                 crate::models::Provider::GitHubActions => "timeout-minutes",
@@ -54,6 +55,7 @@ mod tests {
         let pipeline = Pipeline {
             provider: Provider::GitHubActions,
             jobs: vec![crate::models::Job {
+                reusable_workflow: None,
                 id: "build".to_string(),
                 name: None,
                 depends_on: vec![],
@@ -83,6 +85,7 @@ mod tests {
         let pipeline = Pipeline {
             provider: Provider::GitHubActions,
             jobs: vec![crate::models::Job {
+                reusable_workflow: None,
                 id: "build".to_string(),
                 name: None,
                 depends_on: vec![],
@@ -111,6 +114,7 @@ mod tests {
             provider: Provider::GitHubActions,
             jobs: vec![
                 crate::models::Job {
+                    reusable_workflow: None,
                     id: "build".to_string(),
                     name: None,
                     depends_on: vec![],
@@ -122,6 +126,7 @@ mod tests {
                     rules: vec![],
                 },
                 crate::models::Job {
+                    reusable_workflow: None,
                     id: "deploy".to_string(),
                     name: None,
                     depends_on: vec!["build".to_string()],

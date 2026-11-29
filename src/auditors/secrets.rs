@@ -53,7 +53,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         check_pull_request_target(pipeline, &mut issues);
     }
 
-    let mut declared_env: HashSet<String> = pipeline.env.iter().map(|e| e.key.clone()).collect();
+    let workflow_env: HashSet<String> = pipeline.env.iter().map(|e| e.key.clone()).collect();
 
     // Check pipeline-level env vars for hardcoded secrets
     for env_var in &pipeline.env {
@@ -78,6 +78,8 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     }
 
     for job in &pipeline.jobs {
+        // Env declared in one job is not visible in another: start each job from the workflow's env.
+        let mut declared_env = workflow_env.clone();
         // Add job-level env vars to declared set
         for env_var in &job.env {
             declared_env.insert(env_var.key.clone());
@@ -447,6 +449,7 @@ mod tests {
         let pipeline = Pipeline {
             provider: Provider::GitHubActions,
             jobs: vec![crate::models::Job {
+                reusable_workflow: None,
                 id: "build".to_string(),
                 name: None,
                 depends_on: vec![],
@@ -482,6 +485,7 @@ mod tests {
         let pipeline = Pipeline {
             provider: Provider::GitHubActions,
             jobs: vec![crate::models::Job {
+                reusable_workflow: None,
                 id: "build".to_string(),
                 name: None,
                 depends_on: vec![],
@@ -520,6 +524,7 @@ mod tests {
         let pipeline = Pipeline {
             provider: Provider::GitHubActions,
             jobs: vec![crate::models::Job {
+                reusable_workflow: None,
                 id: "build".to_string(),
                 name: None,
                 depends_on: vec![],
@@ -555,6 +560,7 @@ mod tests {
         let pipeline = Pipeline {
             provider: Provider::GitHubActions,
             jobs: vec![crate::models::Job {
+                reusable_workflow: None,
                 id: "build".to_string(),
                 name: None,
                 depends_on: vec![],

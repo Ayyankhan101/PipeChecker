@@ -1,0 +1,251 @@
+# Graph neural networks on CI/CD job graphs
+
+Course project (ML theory). Question: can a neural network that sees only raw tokens
+of each job, plus the `needs:` graph between jobs, learn which jobs PipeChecker flags,
+and does message passing over the graph help?
+
+**Short answer.** On PipeChecker's own rules the graph adds nothing, because almost every rule
+looks at one job at a time. On a rule that does depend on other jobs (`download-artifact`
+with no `upload-artifact` upstream) a GNN roughly doubles the F1 of a no-edge MLP. Along the
+way the network reproduced a PipeChecker false positive (reusable-workflow jobs).
+
+## Pipeline
+
+```
+ml/scrape.py            gh CLI -> ml/data/raw/*.yml   (public repos, gitignored)
+examples/dump_graph.rs  Rust: parse + audit each file -> JSONL graph (nodes, edges, labels)
+ml/dataset.py           dedupe, split by repository, batch into sparse matrices
+ml/gcn_numpy.py         GCN and GraphSAGE layers with hand-derived backprop, Adam
+ml/gradcheck.py         finite-difference check of the backprop
+ml/gcn_torch.py         PyTorch twin for validation
+ml/train.py             train MLP / GCN / SAGE on PipeChecker labels -> ml/results/results.json
+ml/crossjob.py          5-fold repo CV on the cross-job artifact rule -> ml/results/crossjob.json
+ml/plots.py             figures (ml/results/results.png)
+ml/pilot_stats.py       jobs / edges / steps histograms (ml/results/pilot_hist.png)
+```
+
+Reproduce (from the repo root):
+
+```
+python3 ml/scrape.py --repos 250
+cargo build --release --example dump_graph
+./target/release/examples/dump_graph ml/data/raw/*.yml > ml/data/all.jsonl
+python3 ml/pilot_stats.py ml/data/raw
+cd ml && python3 gradcheck.py && python3 train.py data/all.jsonl && python3 plots.py && cd ..
+python3 ml/crossjob.py ml/data/all.jsonl
+```
+
+## Data
+
+- 3413 workflow files from 223 public repositories (top-starred per language), GitHub Actions only.
+  3286 graphs after dropping exact duplicates. Split by repository: 2364 / 374 / 548 graphs.
+- Only 26% of workflows (901) have a `needs` edge; the median workflow has one job.
+- Node = job. Edge = `needs`. Node features: hashed bag (2048 buckets) of raw tokens from the job's YAML
+  (keys, `uses` strings, runner, words of `run:` commands). No rule outcome is precomputed.
+- Labels: the PipeChecker rule codes raised for that job. Only rules with 40+ positive training jobs are modelled.
+
+## Models
+
+All trained full-batch with Adam, weighted binary cross-entropy (positive weights
+`sqrt(neg/pos)`, capped at 10), L2 1e-4, hidden size 64, 300 epochs, 3 seeds, model
+selection on validation mean AP, per-rule thresholds tuned on validation.
+
+| name | layer |
+|---|---|
+| MLP | `H' = relu(H W)` |
+| GCN | `H' = relu(A_hat H W)`, `A_hat = D^-1/2 (A+I) D^-1/2` |
+| SAGE | `H' = relu(H Ws + (M H) Wn)`, `M` = neighbour mean without self loop |
+
+## Correctness checks
+
+- `gradcheck.py`: analytic vs central-difference gradients, float64, GCN and SAGE, 0/1/2 hops. Max relative error below 7e-7.
+- Plain gradient descent in float64 from the same init: numpy and PyTorch loss curves agree to 7e-9 over 300 epochs.
+  (Adam curves drift apart at float32 because Adam amplifies round-off; that is why the check uses gradient descent.)
+
+## Result 1: predicting PipeChecker's rules (test F1, mean of 3 seeds, rules with 10+ positives)
+
+| model | all test nodes | nodes in graphs with edges | nodes in edgeless graphs | final train loss |
+|---|---|---|---|---|
+| MLP (no edges) | 0.569 | 0.576 | 0.574 | 0.12 |
+| GCN 1-hop | 0.416 | 0.394 | 0.520 | 0.65 |
+| GCN 2-hop | 0.421 | 0.379 | 0.534 | 0.90 |
+| SAGE 1-hop | 0.552 | 0.552 | 0.559 | 0.13 |
+| SAGE 2-hop | 0.531 | 0.528 | 0.543 | 0.13 |
+
+12 rules are modelled. Per-rule numbers: `ml/results/results.json`. These numbers use the linter
+*after* the reusable-workflow fix (Finding 3). Before it, PC003 and PC013 were the same 946 jobs, the MLP scored
+F1 0.99 on both, and the macro mean was 0.640 for MLP, 0.445 GCN 1-hop, 0.479 GCN 2-hop, 0.616 SAGE 1-hop,
+0.611 SAGE 2-hop; the ranking is the same.
+
+## Result 2: a rule that needs the graph (5-fold CV by repository, all 317 positives scored out of fold)
+
+Label, computed from the raw YAML and not by PipeChecker: a job uses `actions/download-artifact` and no job in its
+transitive `needs` ancestry uses `actions/upload-artifact`. 317 positive jobs; 754 download jobs have an uploading
+parent, 23 only a more distant uploading ancestor.
+
+| model | F1 all | F1 in graphs with edges | F1 in edgeless graphs | precision / recall |
+|---|---|---|---|---|
+| MLP (no edges) | 0.219 | 0.155 | 0.289 | 0.281 / 0.180 |
+| GCN 2-hop | 0.177 | 0.108 | 0.232 | 0.283 / 0.129 |
+| SAGE 1-hop | 0.350 | 0.272 | 0.408 | 0.590 / 0.249 |
+| SAGE 2-hop | 0.435 | 0.302 | 0.527 | 0.600 / 0.341 |
+
+The no-edge MLP cannot see upstream jobs, so it cannot decide this rule; SAGE can, and the second hop helps.
+Absolute scores are modest: hashed tokens are a weak encoding and the label is noisy
+(`download-artifact` can legitimately fetch artifacts from another workflow run).
+
+## Findings
+
+1. **For PipeChecker's rules the graph does not help.** The no-edge MLP is as good as or better than every graph
+   model. The implemented rules are almost all local to one job (timeout, pinning, permissions, ...).
+2. **Plain GCN underfits.** Its train loss is 5-8x the MLP's. It is also worse on nodes in edgeless graphs, where
+   its layer is mathematically the MLP layer (`A_hat = I`), so the cause is not blurring on those nodes but
+   interference: one weight matrix must serve both unmixed rows and rows averaged with neighbours, in a
+   problem where the exact tokens of a single job decide the label. Two-hop was not worse than one-hop, so this is
+   not classic oversmoothing. SAGE, with a separate self weight, nearly matches the MLP because it can ignore neighbours.
+3. **The network found a PipeChecker bug, and it is fixed.** Before the fix, all 946 jobs flagged PC003 ("job has no
+   steps") were jobs that call a reusable workflow with a job-level `uses:`, which is valid GitHub syntax. PC013
+   (missing `runs-on`) and PC011 (missing `timeout-minutes`, not allowed on such jobs) fired on exactly the same
+   jobs. The MLP predicted PC003/PC013 at F1 0.99: it had learned the linter's false positive. The parser now
+   records `Job::reusable_workflow` and the syntax, schema and timeout auditors skip those checks
+   (`tests/reusable_workflow_test.rs`). After re-labelling, PC003 and PC013 have no positives left in the data
+   and PC011 drops from 6143 to 5197 jobs.
+4. **Semantic rules are hard from hashed tokens.** PC009 (unpinned action), PC014 and PC020 stay below 0.4 F1;
+   they depend on exact strings or numbers that a hashed bag of tokens blurs.
+5. **Graph models help exactly where the rule is relational** (Result 2), which is the argument for using a GNN
+   on pipelines at all.
+
+## Round 2: getting the most out of the network (`ladder.py`, `audit.py`, `crossjob2.py`)
+
+PyTorch, same repository split for every row, 3 seeds, vocabulary, hyper-parameters and thresholds chosen on
+train/validation repositories only. Labels come from the corrected linter (reusable-workflow, local-action and
+PC008 fixes below). Macro F1 over rules with 10+ test positives (PC006, 007, 008, 011, 014, 016, 017, 018, 020).
+
+| rung | what changes | test macro F1 |
+|---|---|---|
+| R0 | hashed bag of tokens, 1 hidden layer of 64 | 0.559 ± 0.007 |
+| R1 | exact vocabulary instead of hashing | 0.540 ± 0.006 |
+| R2 | + `uses` name/ref split, character n-grams, run bigrams, numbers | 0.508 ± 0.008 |
+| R3 | + workflow-level tokens added to every job (global context) | 0.538 ± 0.010 |
+| R4/R5 | + keep only tokens seen in >= 30 different repositories (chosen on validation), 256 units, dropout 0.5 | **0.686 ± 0.005** |
+| R6 | R5 + GraphSAGE neighbour mean over `needs` | 0.627 ± 0.019 |
+| ref | a single linear layer on the R5 features | 0.614 ± 0.003 |
+
+What the ladder shows:
+
+1. **The big gain is not more features, it is fewer.** With 65k sparse inputs the network memorised
+   repository-specific tokens instead of learning rules that hold everywhere. PC014 ("no `permissions` at job or
+   workflow level") is exactly the NOR of two tokens that were in the input, yet it scored F1 0.48 even when trained
+   alone. Keeping only tokens seen in many different repositories took it to 0.82 and the macro F1 from 0.54 to 0.69.
+   This is shortcut learning under distribution shift across repositories; the repository-frequency filter is a
+   simple invariance constraint.
+2. **Subword n-grams only help where the rule is about string shape.** They lifted PC009 from 0.36 to 0.9+, but
+   PC009 turned out to be a linter false positive (below), so with the corrected linter that gain disappears.
+3. **Global workflow context fixes workflow-dependent rules** only once the feature space is regularised.
+4. **The nonlinear network earns its keep:** +0.07 macro F1 over a linear layer on identical features.
+5. **On the linter's own rules the graph still does not help** (SAGE 0.627 < MLP 0.686).
+6. **Relational rule (download-artifact without an uploader upstream), 5-fold CV by repository, F1:** MLP with
+   workflow context 0.36, GraphSAGE 1-hop 0.76, 2-hop 0.83. A global context vector does not replace ancestry.
+
+Round 1 numbers above (numpy, hashed features) are kept as the from-scratch baseline; the PyTorch hashed rung R0
+(0.559 here, 0.54 on the earlier label set) is within about 0.02 of the numpy MLP on the same labels (0.564 ± 0.012).
+
+### Linter bugs this work exposed (all fixed with regression tests, except the last)
+
+| bug | evidence | status |
+|---|---|---|
+| Reusable-workflow calls (job-level `uses:`) flagged PC003, PC011, PC013 | 946 jobs; the MLP reproduced it at F1 0.99 | fixed |
+| Local actions (`uses: ./path`) flagged PC009 | 1574 of 1578 PC009 hits | fixed (90 hits remain) |
+| PC008 depended on job order; env declared in one job hid undeclared use in another | same linter run twice gave different labels on 20 jobs | fixed |
+| PC023 treats any `ref:` as safe, including `head.sha` | read from source, not found by ML | not fixed |
+
+### Does a second opinion catch linter misses? (`audit.py`, `audit_judge.py`)
+
+The 30 most confident "model says yes, linter silent" and 30 most confident "linter flags, model says no" test
+jobs were judged by re-deriving each rule's documented condition from the raw YAML (a simplified independent
+re-implementation, so edge cases can be wrong). Of 60: **50 model errors, 8 unclear, 1 linter miss, 1 linter false
+positive.** Running the model next to the linter and trusting its disagreements would mostly send people to the
+model's mistakes. The bugs above were found by learnability diagnostics (a rule that is learned too well, too badly
+or inconsistently), not by confident disagreement.
+
+### Recommended integration
+
+- Keep the rule engine authoritative: rules are exact, explainable and deterministic.
+- Use the network as a development-time auditor of the linter: train per-rule models on public workflows and read
+  the per-rule learnability report. Suspiciously perfect, suspiciously poor or label-inconsistent rules point at
+  linter bugs, and this found four.
+- Use graph models where a check is relational and a rule is awkward to write; prototype the check in the network,
+  then decide whether it should become an exact rule (for the artifact rule it can, with a graph traversal).
+- Do not ship the network as a second opinion at lint time: at the confident tail its disagreements are mostly its own errors.
+
+## Anomaly detection (`anomaly.py`): a mostly negative result
+
+Question: can an unsupervised model (no labels) flag unusual workflows that no rule covers? Models fit on training
+repositories only: Isolation Forest on an SVD of token counts, and a neural autoencoder that rebuilds the tokens of
+normal workflows (a workflow is anomalous when its tokens are rebuilt badly). Evaluated on 548 held-out workflows.
+
+- **Injection test** (add a remote-script step, write-all permissions, a cloud deploy, remove the checkout, echo a
+  secret, swap in a risky trigger; does the mutated copy score higher than its original?): the autoencoder scored
+  0.75, 0.14, 1.00, 0.06, 0.53, 0.83 (0.5 is chance). The trivial baselines did as well or better on the additive
+  cases (workflow size 1.00, fraction of never-seen tokens 0.98-1.00), because the injected words never occur in
+  training. So this test mostly rewards size and novelty, and it exposes that the autoencoder fails on removal
+  (checkout removed 0.06) and on adding common tokens (write-all 0.14).
+- **Fairer transplant test** (replace a job's steps with a real job from another repository versus from the same
+  repository; sizes 763 vs 771 tokens, no new words): Isolation Forest 0.48, autoencoder 0.53, size 0.50. **No
+  detector notices a job that does not belong in its context.**
+- **Linter overlap is uninformative:** 97% of held-out workflows have at least one linter finding, so "top 5% with
+  findings" is about 1.0 for every score. Isolation Forest scores correlate 0.81 with workflow size.
+- **What the top of the ranking looks like:** release and pull-request automation heavy on shell scripts and
+  free-text comments. A few are worth a look (a script writing `x-access-token:$GITHUB_TOKEN` to a file in
+  tensorflow's `pr_review.yml`; scripts reading `pr_head_sha`), many are unusual but valid.
+
+Conclusion: bag-of-token anomaly detection measures size and rare words, not misconfiguration. It is not a
+reliable addition to the linter as built. Features that capture structure (which steps follow which, which
+permissions go with which triggers), or a sequence model over steps, would be the next thing to try.
+
+## Predicting run time and fail-proneness from the config (`collect_runs.py`, `runtime.py`, `timeouts.py`)
+
+Data: up to 100 completed runs from the last 60 days for each of the 3,301 workflows (3,299 found), kept as
+compact rows (outcome, trigger, attempt, duration, date; no people, branches or commit text). Targets per workflow:
+median wall-clock minutes over first-attempt runs of at least 30 s (so all-skipped runs do not count), and the share
+of `push`/`schedule` runs that failed (pull-request runs excluded: their failures mostly reflect the code under
+review), binarised at 20 %. Needs 20 qualifying runs. Wall-clock time is not CPU time, includes queueing, and a matrix
+of parallel jobs looks short. Held-out repositories, same split as before.
+
+| target | model | held-out score | within-repository ranking |
+|---|---|---|---|
+| duration (204 test workflows) | global median | Spearman -0.04 | 0.04 |
+| | jobs + steps only | 0.15 | 0.38 |
+| | linear on tokens | 0.48 | 0.38 |
+| | MLP on tokens (3 seeds) | 0.41 | 0.35 |
+| fail-prone (125 test workflows, 14 % base rate) | jobs + steps only | AUC 0.69 | 0.14 |
+| | linear on tokens | 0.71 | 0.15 |
+| | MLP on tokens | 0.72 | 0.28 |
+
+Reading: the config ranks workflows by run time better than size alone across projects (0.4-0.5 against 0.15), but
+typical absolute error is about 4x (log error 1.44), and inside one repository simple size does as well as the tokens.
+The neural network did not beat a linear model (about 1,000 training workflows is small). Fail-proneness is barely
+predictable from config (AUC 0.72 against 0.69 for size alone), as expected: failures come from code and tests.
+Removing the `timeout-minutes` feature changed nothing.
+
+**Shipped as rule PC025** (opt-in `--run-history`; see the root README and `pipechecker --explain PC025`). The shipped
+rule is stricter than the exploration below (ignores timeouts under 15 minutes, uses the longest run as the reference for
+anything but a single unconditional job, and stays silent if any run reached half the timeout). It flags 100 jobs
+in the 2,152 workflows with 20+ runs (15 judged by p95, 85 by the longest run); `validate_pc025.py` checks the Rust rule
+against an independent Python recount and they agree on every workflow. Exploration (the 23 % / 42 figures come from
+it, not from the shipped rule):
+
+Timeouts (334 single-job workflows with a timeout and 20+ runs): runs that hit the limit are reported as `cancelled`
+(22 workflows have cancelled runs ending at 0.95-1.15x the limit), so they must not be dropped. Wall-clock p95 is an
+upper bound on job time, and 52 of 226 workflows (23 %) have a timeout at least 10x their p95; the handwritten
+PC020 (timeout over 60 min) fires on 27 workflows and misses 42 of those very loose ones. The opposite reading,
+"timeout shorter than p95" (65 workflows), is not reliable: wall-clock includes queue time and approvals.
+
+## Not done
+
+- Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
+  a symmetric adjacency cannot tell a directed cycle from a diamond DAG; direction-aware aggregation would be needed.
+- Graph-level labels (PC021 etc.) and a graph readout head. Only node labels are modelled.
+- Rust inference (`--ml-score`) from exported weights (not worth it given the integration conclusion above).
+- Labels in Result 1 are PipeChecker's own output, false positives included; the model cannot beat the linter it imitates.
+- Seeds vary only initialisation; the splits are fixed (Result 1) so differences of a few F1 points are not significant.

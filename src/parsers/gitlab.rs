@@ -280,14 +280,11 @@ pub fn parse_includes(content: &str) -> Result<IncludeInfo> {
     let yaml: Value = serde_yaml::from_str(content)?;
     let mapping = yaml.as_mapping().ok_or_else(|| {
         crate::error::PipecheckError::InvalidPipeline("Expected YAML mapping".to_string())
-    });
+    })?;
 
     let mut info = IncludeInfo::default();
 
-    let include_val = match mapping {
-        Ok(m) => m.get("include"),
-        Err(e) => return Err(e),
-    };
+    let include_val = mapping.get("include");
 
     let Some(include_block) = include_val else {
         return Ok(info);
@@ -470,6 +467,7 @@ fn parse_job(id: &str, map: &serde_yaml::Mapping) -> Result<Job> {
     let rules = parse_rules(map);
 
     Ok(Job {
+        reusable_workflow: None,
         id: id.to_string(),
         name: None,
         depends_on,
