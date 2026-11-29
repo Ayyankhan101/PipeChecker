@@ -1,0 +1,42 @@
+[
+ {
+  "direction": "Model says yes, linter silent",
+  "verdict": "Linter miss",
+  "count": 1
+ },
+ {
+  "direction": "Model says yes, linter silent",
+  "verdict": "Linter false positive",
+  "count": 0
+ },
+ {
+  "direction": "Model says yes, linter silent",
+  "verdict": "Model error",
+  "count": 24
+ },
+ {
+  "direction": "Model says yes, linter silent",
+  "verdict": "Unclear",
+  "count": 5
+ },
+ {
+  "direction": "Linter flags, model says no",
+  "verdict": "Linter miss",
+  "count": 0
+ },
+ {
+  "direction": "Linter flags, model says no",
+  "verdict": "Linter false positive",
+  "count": 1
+ },
+ {
+  "direction": "Linter flags, model says no",
+  "verdict": "Model error",
+  "count": 26
+ },
+ {
+  "direction": "Linter flags, model says no",
+  "verdict": "Unclear",
+  "count": 3
+ }
+]

@@ -1,0 +1,32 @@
+[
+ {
+  "step": "R0",
+  "label": "Hashed tokens, 1 layer",
+  "macro_f1": 0.559,
+  "std": 0.007
+ },
+ {
+  "step": "R1",
+  "label": "Exact vocabulary",
+  "macro_f1": 0.54,
+  "std": 0.006
+ },
+ {
+  "step": "R2",
+  "label": "+ uses n-grams, bigrams, numbers",
+  "macro_f1": 0.508,
+  "std": 0.008
+ },
+ {
+  "step": "R3",
+  "label": "+ workflow context",
+  "macro_f1": 0.538,
+  "std": 0.01
+ },
+ {
+  "step": "R5",
+  "label": "+ repository filter, dropout, tuned",
+  "macro_f1": 0.686,
+  "std": 0.005
+ }
+]

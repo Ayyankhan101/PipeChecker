@@ -1,0 +1,26 @@
+[
+ {
+  "bug": "Reusable-workflow calls flagged as having no steps, runner or timeout",
+  "rules": "PC003, PC011, PC013",
+  "evidence": "946 jobs. The network predicted them at F1 0.99, so it had learned a false positive.",
+  "status": "Fixed"
+ },
+ {
+  "bug": "Local actions (uses: ./path) flagged as unversioned",
+  "rules": "PC009",
+  "evidence": "1,574 of 1,578 hits. Poor learnability pointed at it; inspection confirmed.",
+  "status": "Fixed"
+ },
+ {
+  "bug": "Results depended on job order; env declared in one job hid misuse in another",
+  "rules": "PC008",
+  "evidence": "The same linter run twice gave different labels on 20 jobs.",
+  "status": "Fixed"
+ },
+ {
+  "bug": "Any ref: treated as safe, including the PR head SHA",
+  "rules": "PC023",
+  "evidence": "Found by reading the source, not by the network.",
+  "status": "Open"
+ }
+]
