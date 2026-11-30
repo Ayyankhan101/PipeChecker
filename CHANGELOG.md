@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-30
+
+### Fixed
+- **Release packaging.** GitHub release assets had colliding file names (only `pipechecker` and `pipechecker.exe` were kept); every binary now has a unique name. The npm package now ships each platform binary at the path its launcher expects, and the installer no longer saves an HTTP error page as the binary when a download fails; its fallback is now `cargo install pipechecker`.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added
