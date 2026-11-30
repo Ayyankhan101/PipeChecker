@@ -31,6 +31,7 @@ pub mod graph_dump;
 pub mod gui;
 pub mod gui_proof;
 pub mod gui_report;
+pub mod hack;
 pub mod models;
 pub mod parsers;
 pub mod tui;

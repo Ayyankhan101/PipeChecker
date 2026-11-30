@@ -602,6 +602,11 @@ enum Commands {
         #[arg(short, long)]
         shell: Shell,
     },
+    /// Animated hacker-style terminal dashboard: watch the scan, the job graph and the neural core live
+    Hack {
+        /// Workflow file to scan (default: workflows found in this folder, then built-in demos)
+        file: Option<String>,
+    },
     /// Open the visual dashboard: run PipeChecker on any workflow in your browser, with animations
     Gui {
         /// Port to listen on (0 picks a free one)
@@ -644,6 +649,13 @@ fn main() {
     let cli = Cli::parse();
 
     // Handle subcommands first
+    if let Some(Commands::Hack { file }) = &cli.command {
+        if let Err(e) = pipechecker::hack::run(file.as_deref()) {
+            eprintln!("hack mode error: {e}");
+            process::exit(1);
+        }
+        return;
+    }
     if let Some(Commands::Gui {
         port,
         dir,

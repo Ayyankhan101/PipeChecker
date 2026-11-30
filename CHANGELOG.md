@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
 ### Added
+- **`pipechecker hack`** — an animated, hacker-style terminal dashboard: a beam sweeps the source, the job graph builds (dependency loops in red), check tiles flip one by one, and the secret detector's 64 neurons fire for each value, with a live event log. `space` pause, `←/→` file, `r` replay, `s` skip, `+/-` speed, `[ ]` value. Needs a 100x34 terminal. `cargo run --example hack_snapshot` prints any frame as text.
+- README rewritten: shorter, with diagrams that render on GitHub, crates.io and npm.
 - **`pipechecker gui --library DIR`** — a clickable library of the workflows the detector was trained and tested on (`ml/dashboard/make_library.py` builds the folder, with train/val/test marking per repository and per-file alarms of the old rule vs the brain). Only files listed in the folder's INDEX.json are served.
 - **Proof page is now a six-step walk-through** (problem, brain, training, results, exam, code). The brain step shows the network's real internals for any value (`secret_model::trace`: the 64 neurons, each one's vote, the sum and the score); the training step plots the real per-epoch history (`ml/secrets/training_curve.py`, which reproduces the shipped weights to 5e-5) and the training-data mix; the code step shows the actual Rust forward pass and Python training code.
 - **Proof page in `pipechecker gui`** — held-out and real-workflow results (read from `ml/results/secret_policies.json` via `ml/dashboard/make_proof.py`), a live 31-case exam where the original rule and the learned detector judge the same labelled values (22/31 vs 30/31 at release; the brain's one miss is a 64-character hex key), a speed measurement (~20 µs per value), and a box to judge any value. The exam is a small demonstration, not the evaluation.

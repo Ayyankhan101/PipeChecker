@@ -5,7 +5,7 @@ const path = require('path');
 const https = require('https');
 const { execSync } = require('child_process');
 
-const REPO = 'Ayyankhan101/PipeCheck';
+const REPO = 'Ayyankhan101/PipeChecker';
 const VERSION = require('../package.json').version.replace(/^v/, '');
 
 function getBinaryName() {
