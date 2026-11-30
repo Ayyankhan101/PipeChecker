@@ -61,7 +61,7 @@ code for the heuristic and the exact rules (`examples/secret_eval.rs`, `ml/secre
 | held-out synthetic test | F1 | precision | recall | unseen-provider recall | false alarms per 1,000 generated look-alikes |
 |---|---|---|---|---|---|
 | original heuristic | 0.63 | 0.50 | 0.85 | 0.85 | 458 |
-| heuristic + exact rules | 0.66 | 0.55 | 0.85 | 0.84 | 386 |
+| heuristic + exact rules | 0.69 | 0.58 | 0.85 | 0.84 | 335 |
 | previous model | 0.81 | 0.78 | 0.85 | 0.88 | 137 |
 | **new model (this version)** | **0.94** | **0.94** | **0.95** | **0.93** | **35** |
 

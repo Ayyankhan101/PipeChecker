@@ -263,6 +263,16 @@ whitespace gave the best real-value result. Higher synthetic scores do not guara
 values are reported by repository split. (3) Positives are generated from public formats (gitleaks, MIT licence), not
 leaked secrets.
 
+## Interactive dashboard (`ml/dashboard/`)
+
+A single page that explains the package and the secret detector in plain language and runs the real model in the browser:
+a checkpoint where any value passes exact rules and then the network, a character-by-character view of what pushed the
+score, how the network learned, results on held-out repositories, a rule map and an interactive PC025 demo.
+`engine.js` is a JavaScript port of the Rust scorer, heuristic, exact rules and PC025; `check_engine.mjs` compares it
+with the compiled Rust code (35 golden vectors plus 5,196 real and generated values: zero mismatches, largest score
+difference 2e-7); `build.py` inlines the engine, weights and numbers read from `ml/results/` into
+`ml/dashboard/dist/inside-pipechecker.html`. The page re-checks the golden vectors every time it loads.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
