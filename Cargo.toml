@@ -1,12 +1,12 @@
 [package]
 name = "pipechecker"
-version = "0.3.2"
+version = "0.4.0"
 edition = "2021"
 authors = ["Pipecheck Contributors"]
 description = "CI/CD Pipeline Auditor - Catch errors before you push"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/Ayyankhan101/PipeCheck"
-homepage = "https://github.com/Ayyankhan101/PipeCheck"
+repository = "https://github.com/Ayyankhan101/PipeChecker"
+homepage = "https://github.com/Ayyankhan101/PipeChecker"
 documentation = "https://docs.rs/pipechecker"
 readme = "README.md"
 keywords = ["ci", "cd", "pipeline", "audit", "yaml"]

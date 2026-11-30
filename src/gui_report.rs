@@ -224,44 +224,64 @@ fn provider_name(p: Provider) -> &'static str {
     }
 }
 
-fn collect_values(pipeline: &Pipeline, use_ml: bool) -> Vec<ValueInfo> {
+/// Every `env:` / `with:` string value the secret check looks at, in the order the report lists them:
+/// `(job, key, value, place)`.
+pub(crate) fn raw_values(
+    pipeline: &Pipeline,
+) -> Vec<(Option<String>, String, String, &'static str)> {
     let mut out = Vec::new();
-    let mut add = |job: Option<&str>, key: &str, value: &str, place: &'static str| {
-        let e = explain_value(key, value, place, use_ml);
-        out.push(ValueInfo {
-            job: job.map(str::to_string),
-            key: key.to_string(),
-            place,
-            preview: mask(value),
-            length: value.chars().count(),
-            skip_reason: e.skip_reason,
-            heuristic: e.heuristic,
-            score: e.score,
-            flagged: e.flagged,
-            path: e.path,
-        });
-    };
     for e in &pipeline.env {
-        add(None, &e.key, &e.value, "env-workflow");
+        out.push((None, e.key.clone(), e.value.clone(), "env-workflow"));
     }
     for job in &pipeline.jobs {
         for e in &job.env {
-            add(Some(&job.id), &e.key, &e.value, "env-job");
+            out.push((
+                Some(job.id.clone()),
+                e.key.clone(),
+                e.value.clone(),
+                "env-job",
+            ));
         }
         for step in &job.steps {
             for e in &step.env {
-                add(Some(&job.id), &e.key, &e.value, "env-step");
+                out.push((
+                    Some(job.id.clone()),
+                    e.key.clone(),
+                    e.value.clone(),
+                    "env-step",
+                ));
             }
             if let Some(serde_yaml::Value::Mapping(inputs)) = &step.with_inputs {
                 for (k, v) in inputs {
                     if let (Some(k), Some(v)) = (k.as_str(), v.as_str()) {
-                        add(Some(&job.id), k, v, "with");
+                        out.push((Some(job.id.clone()), k.to_string(), v.to_string(), "with"));
                     }
                 }
             }
         }
     }
     out
+}
+
+fn collect_values(pipeline: &Pipeline, use_ml: bool) -> Vec<ValueInfo> {
+    raw_values(pipeline)
+        .into_iter()
+        .map(|(job, key, value, place)| {
+            let e = explain_value(&key, &value, place, use_ml);
+            ValueInfo {
+                job,
+                preview: mask(&value),
+                length: value.chars().count(),
+                skip_reason: e.skip_reason,
+                heuristic: e.heuristic,
+                score: e.score,
+                flagged: e.flagged,
+                path: e.path,
+                key,
+                place,
+            }
+        })
+        .collect()
 }
 
 /// Audit `content` with the real auditors and describe everything the dashboard shows.
