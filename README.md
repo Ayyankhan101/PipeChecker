@@ -43,6 +43,10 @@ Every developer has been here:
 
 ---
 
+## Dashboard
+
+`pipechecker gui` opens a local web dashboard (default `http://127.0.0.1:7878`): choose an example, a file found in the current folder, or paste your own, press Run, and watch the real checks run, with findings explained in plain language. It only listens on your computer. Options: `--port`, `--dir`, `--no-open`.
+
 ## Visual Overview
 
 ```

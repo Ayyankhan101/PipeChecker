@@ -7,10 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`pipechecker gui`** — a local dashboard (std-only server on 127.0.0.1, no new dependencies). Pick or paste any workflow and watch the real auditors run: a scan beam over the file, the job graph, which groups of checks ran / do not apply / are switched off, findings explained in plain words with a fix, and every `env:` / `with:` value with the secret-detector's reasoning (values shown masked). Safety: Host and Origin checks, 1 MB body cap, only discovered workflow files are served (symlinks and `..` cannot escape). `ml/dashboard/build_gui.py` builds a replay-only hosted copy.
+
 ### Changed
 - PC006 no longer flags `${{ github.token }}`-style references, hashes under hash keys, versions or numbers, and now also inspects `with:` inputs (set `ml_secret_detection: false` for the previous behaviour).
 
 ### Fixed
+- **Number and boolean variables reached the checks as Rust debug text** (`NODE_VERSION: 20` became `Number(20)`), so the secret check's number and boolean rules never applied. `variables` / `env` values are now plain text in the GitHub, GitLab and CircleCI parsers. Found by the dashboard's value table.
+- **"Unknown top-level key" false alarms** — `permissions` is a valid GitHub Actions key, GitLab job names are not unknown settings (any top-level mapping is a job), and CircleCI `setup` / `parameters` are valid. Found by running the new dashboard on sample files.
 - **Reusable workflow calls no longer raise false positives** — GitHub Actions jobs that call a reusable workflow with a job-level `uses:` have no `steps`, `runs-on` or `timeout-minutes` by design. They were wrongly flagged PC003, PC011 and PC013. Found while training a neural network on PipeChecker's output (see `ml/README.md`).
 
 - **Local actions are no longer flagged PC009** — `uses: ./path` refers to an action in the same repository and cannot carry a version.

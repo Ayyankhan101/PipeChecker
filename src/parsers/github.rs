@@ -234,10 +234,7 @@ fn parse_env_map(val: Option<&Value>) -> Vec<EnvVar> {
     map.iter()
         .filter_map(|(k, v)| {
             let key = k.as_str()?.to_string();
-            let value_str = match v {
-                Value::String(s) => s.clone(),
-                _ => format!("{:?}", v),
-            };
+            let value_str = super::scalar_text(v);
             let is_secret = value_str.contains("secrets.");
             Some(EnvVar {
                 key,

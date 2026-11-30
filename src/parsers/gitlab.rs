@@ -183,10 +183,7 @@ pub fn parse(content: &str) -> Result<Pipeline> {
         if let Some(env_map) = env_val.as_mapping() {
             for (k, v) in env_map {
                 if let Some(key) = k.as_str() {
-                    let value = match v {
-                        Value::String(s) => s.clone(),
-                        other => format!("{:?}", other),
-                    };
+                    let value = super::scalar_text(v);
                     env.push(EnvVar {
                         key: key.to_string(),
                         value,
@@ -378,10 +375,7 @@ fn parse_job(id: &str, map: &serde_yaml::Mapping) -> Result<Job> {
         if let Some(vars_map) = vars_val.as_mapping() {
             for (k, v) in vars_map {
                 if let Some(key) = k.as_str() {
-                    let value = match v {
-                        Value::String(s) => s.clone(),
-                        other => format!("{:?}", other),
-                    };
+                    let value = super::scalar_text(v);
                     env.push(EnvVar {
                         key: key.to_string(),
                         value,

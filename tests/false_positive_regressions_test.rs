@@ -68,3 +68,59 @@ jobs:
         assert!(!codes(yaml, "producer").contains(&"PC008"));
     }
 }
+
+fn infos(yaml: &str) -> Vec<String> {
+    audit_content(yaml, AuditOptions::default())
+        .unwrap()
+        .issues
+        .into_iter()
+        .map(|i| i.message)
+        .collect()
+}
+
+#[test]
+fn github_permissions_is_a_known_top_level_key() {
+    let yaml = "on: push\npermissions:\n  contents: read\njobs:\n  a:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n";
+    assert!(
+        !infos(yaml)
+            .iter()
+            .any(|m| m.contains("Unknown top-level key")),
+        "{:?}",
+        infos(yaml)
+    );
+}
+
+#[test]
+fn gitlab_jobs_are_not_unknown_top_level_keys() {
+    let yaml =
+        "stages:\n  - build\nbuild:\n  stage: build\n  script:\n    - echo hi\nbogus_setting: 1\n";
+    let messages = infos(yaml);
+    assert!(
+        !messages
+            .iter()
+            .any(|m| m.contains("Unknown top-level key") && m.contains("'build'")),
+        "a job was reported as an unknown key: {messages:?}"
+    );
+    assert!(
+        messages.iter().any(|m| m.contains("'bogus_setting'")),
+        "a real unknown scalar key should still be reported: {messages:?}"
+    );
+}
+
+#[test]
+fn numeric_and_boolean_env_values_are_plain_text() {
+    // `20` and `true` must reach the secret check as "20" and "true", not as Rust debug strings.
+    let yaml = "on: push\nenv:\n  NODE_VERSION: 20\n  ENABLED: true\njobs:\n  a:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n";
+    let pipeline = pipechecker::parsers::parse(yaml, pipechecker::models::Provider::GitHubActions).unwrap();
+    let get = |k: &str| {
+        pipeline
+            .env
+            .iter()
+            .find(|e| e.key == k)
+            .unwrap()
+            .value
+            .clone()
+    };
+    assert_eq!(get("NODE_VERSION"), "20");
+    assert_eq!(get("ENABLED"), "true");
+}

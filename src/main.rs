@@ -602,6 +602,18 @@ enum Commands {
         #[arg(short, long)]
         shell: Shell,
     },
+    /// Open the visual dashboard: run PipeChecker on any workflow in your browser, with animations
+    Gui {
+        /// Port to listen on (0 picks a free one)
+        #[arg(short, long, default_value_t = 7878)]
+        port: u16,
+        /// Folder to look for workflow files in (default: the current folder)
+        #[arg(short, long, value_name = "DIR")]
+        dir: Option<String>,
+        /// Do not open a browser window, only print the address
+        #[arg(long)]
+        no_open: bool,
+    },
 }
 
 impl Cli {
@@ -629,6 +641,25 @@ fn main() {
     let cli = Cli::parse();
 
     // Handle subcommands first
+    if let Some(Commands::Gui { port, dir, no_open }) = &cli.command {
+        let base = std::path::PathBuf::from(dir.clone().unwrap_or_else(|| ".".to_string()));
+        match pipechecker::gui::Server::bind(*port, base) {
+            Ok(server) => {
+                let url = format!("http://127.0.0.1:{}", server.addr().port());
+                println!("PipeChecker dashboard: {url}");
+                println!("It only listens on this computer. Press Ctrl+C to stop.");
+                if !*no_open {
+                    pipechecker::gui::open_browser(&url);
+                }
+                server.run();
+            }
+            Err(e) => {
+                eprintln!("Could not start the dashboard on port {port}: {e}");
+                process::exit(1);
+            }
+        }
+        return;
+    }
     if let Some(Commands::Completions { shell }) = cli.command {
         let mut cmd = <Cli as clap::CommandFactory>::command();
         generate(shell, &mut cmd, "pipechecker", &mut io::stdout());

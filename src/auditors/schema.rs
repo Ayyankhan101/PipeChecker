@@ -159,6 +159,7 @@ fn validate_github_actions(
         "defaults",
         "run-name",
         "concurrency",
+        "permissions",
     ]
     .iter()
     .copied()
@@ -240,9 +241,11 @@ fn validate_gitlab_ci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Re
     .copied()
     .collect();
 
-    for (key, _) in mapping {
+    for (key, value) in mapping {
         if let Some(k) = key.as_str() {
-            if !known_keys.contains(k) && !k.starts_with('.') && !k.ends_with(':') {
+            // A top-level key holding a mapping is a job definition, not an unknown setting.
+            let is_job = value.is_mapping();
+            if !known_keys.contains(k) && !k.starts_with('.') && !k.ends_with(':') && !is_job {
                 issues.push(Issue::new(
                     Severity::Info,
                     &format!("Unknown top-level key in GitLab CI: '{}'", k),
@@ -314,6 +317,8 @@ fn validate_circleci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Res
         "commands",
         "executors",
         "orbs",
+        "setup",
+        "parameters",
     ]
     .iter()
     .copied()

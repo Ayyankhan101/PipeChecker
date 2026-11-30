@@ -1,0 +1,38 @@
+[
+ {
+  "id": "healthy",
+  "title": "A tidy pipeline",
+  "blurb": "Time limits, pinned steps, limited permissions: what good looks like.",
+  "yaml": "name: CI\non:\n  push:\n    branches: [main]\n  pull_request:\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: ci-${{ github.ref }}\n  cancel-in-progress: true\n\nenv:\n  NODE_VERSION: \"20.11.1\"\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: ${{ env.NODE_VERSION }}\n      - run: npm ci\n      - run: npm run build\n\n  test:\n    needs: build\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm test\n"
+ },
+ {
+  "id": "risky",
+  "title": "A risky deploy",
+  "blurb": "A password in the file, no time limits, a step with no version.",
+  "yaml": "name: Deploy\non:\n  push:\n    branches: [main]\n\nenv:\n  NODE_VERSION: 20\n\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    env:\n      GITHUB_TOKEN: ${{ github.token }}\n      RELEASE_COMMIT: 3f2a9c1d4e5b6a7f8091a2b3c4d5e6f708192a3b\n      DEPLOY_PASSWORD: Zx9Qm2LkP7vR4tYw8NcB3hJf\n      DATABASE_URL: postgres://admin:Q7x!pL2vN9@db.internal:5432/app\n      BUILD_NAME: release-candidate-nightly\n    steps:\n      - uses: actions/checkout@v4\n      - uses: some-org/deploy-action\n        with:\n          server: prod.example.com\n          password: Zx9Qm2LkP7vR4tYw8NcB3hJf\n      - run: ./ship.sh\n"
+ },
+ {
+  "id": "tangled",
+  "title": "Tangled jobs",
+  "blurb": "Jobs waiting on each other forever, and one that waits for a job that is not there.",
+  "yaml": "name: Pipeline\non: push\n\njobs:\n  build:\n    needs: deploy\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - run: make build\n\n  deploy:\n    needs: build\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - run: make deploy\n\n  lint:\n    needs: formatting\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: make lint\n\n  notify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n"
+ },
+ {
+  "id": "reusable",
+  "title": "Calling another workflow",
+  "blurb": "Jobs that call a shared workflow have no steps of their own. This used to be flagged wrongly.",
+  "yaml": "name: Release\non:\n  push:\n    tags: [\"v*\"]\n\npermissions:\n  contents: read\n\njobs:\n  checks:\n    uses: ./.github/workflows/reusable-checks.yml\n    with:\n      environment: staging\n    secrets: inherit\n\n  package:\n    needs: checks\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n      - uses: actions/checkout@v4\n      - run: make package\n"
+ },
+ {
+  "id": "costly",
+  "title": "Slow, costly and outdated",
+  "blurb": "A huge test matrix, a six-hour limit and features GitHub has retired.",
+  "yaml": "name: Matrix\non: [push, pull_request]\n\njobs:\n  test:\n    runs-on: ${{ matrix.os }}\n    timeout-minutes: 360\n    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-latest, macos-latest]\n        node: [16, 18, 20, 22]\n    steps:\n      - uses: actions/checkout@v2\n      - uses: actions/cache@v4\n        with:\n          path: ~/.npm\n          key: npm-cache\n      - run: echo \"::set-output name=result::done\"\n      - uses: actions/upload-artifact@v4\n        with:\n          name: results\n          path: out/\n"
+ },
+ {
+  "id": "gitlab",
+  "title": "A GitLab pipeline",
+  "blurb": "PipeChecker reads GitLab files too; GitHub-only checks say they do not apply.",
+  "yaml": "stages:\n  - build\n  - test\n\nvariables:\n  DB_PASSWORD: Zx9Qm2LkP7vR4tYw8NcB3hJf\n\nbuild:\n  stage: build\n  image: node:latest\n  script:\n    - npm ci\n    - npm run build\n\ntest:\n  stage: test\n  script:\n    - npm test\n"
+ }
+]
