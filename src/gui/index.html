@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PipeChecker</title>
 <style>
-/* Concept: a scanning bay. The file sits in the scanner on the left; a beam sweeps it while the real results appear on
-   the right, step by step: what was found, what was fine, and what the secret-spotting brain made of each value. */
+/* Concept: a scanning bay. Almost no sentences: icons, rings, a job map and bead meters carry the result.
+   Explanations sit one click away on each finding. */
 :root {
   --bg:#eef1f5; --panel:#ffffff; --panel2:#f4f6f9; --ink:#0f1b2d; --muted:#5a6a80; --line:#d6dce6;
   --scan:#0a8f8f; --scan-soft:#d8f0ef; --ok:#17803d; --ok-soft:#dcf3e4; --bad:#d4421a; --bad-soft:#fde4db;
@@ -23,173 +23,258 @@
   --scan:#3ed6c9; --scan-soft:#12343a; --ok:#4cd081; --ok-soft:#12311f; --bad:#ff7a4d; --bad-soft:#3a1c12;
   --warn:#f0b24d; --warn-soft:#3a2a0c; --info:#6aa6f0; --info-soft:#14284a; --belt:#070c14; color-scheme: dark; }
 * { box-sizing: border-box; }
-body { background: var(--bg); color: var(--ink); font: 16px/1.5 var(--sans); margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.45 var(--sans); margin: 0; }
 .wrap { max-width: 1400px; margin: 0 auto; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--scan); outline-offset: 2px; }
-code, .mono { font-family: var(--mono); font-size: .9em; }
-.small { font-size: 13.5px; color: var(--muted); }
-h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -0.01em; }
-h2 { font-size: 18px; }
-h3 { font-size: 15.5px; }
+.small { font-size: 13px; color: var(--muted); }
+.mono { font-family: var(--mono); }
+.ic { width: 1.25em; height: 1.25em; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); font-weight: 700; }
 
 .top { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-.top .wrap { display: flex; align-items: center; gap: 14px; min-height: 54px; flex-wrap: wrap; padding-block: 6px; }
+.top .wrap { display: flex; align-items: center; gap: 12px; min-height: 52px; padding-block: 6px; }
 .brand { font-weight: 800; font-size: 19px; letter-spacing: -.02em; }
 .brand b { color: var(--scan); }
-.mode { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 12px; }
+.mode { display: inline-flex; gap: 8px; align-items: center; font-size: 12.5px; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 11px; }
 .mode i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .mode.live i { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
 .mode.rec i { background: var(--warn); box-shadow: 0 0 0 4px var(--warn-soft); }
 .grow { flex: 1; }
-.pill-btn { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 5px 13px; font-size: 13.5px; }
-.pill-btn[aria-pressed="true"] { background: var(--scan); color: var(--bg); border-color: var(--scan); font-weight: 600; }
+.icon-btn { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; width: 36px; height: 36px; display: inline-grid; place-items: center; }
+.icon-btn[aria-pressed="true"] { background: var(--scan); color: var(--bg); border-color: var(--scan); }
 
-.intro { padding-block: 22px 8px; display: grid; gap: 6px; }
-.intro h1 { font-size: clamp(24px, 3.2vw, 34px); }
-.intro p { color: var(--muted); max-width: 80ch; margin: 0; }
-.layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 18px; padding-block: 12px 56px; align-items: start; }
-@media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
-.stack { display: grid; gap: 18px; min-width: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 16px; padding-block: 16px 48px; align-items: start; }
+@media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
+.stack { display: grid; gap: 16px; min-width: 0; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.chip { border: 1.5px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 13px; font-size: 14px; }
-.chip:hover { border-color: var(--scan); }
-.chip[aria-pressed="true"] { background: var(--scan); border-color: var(--scan); color: var(--bg); font-weight: 600; }
-select { font: 14px var(--sans); background: var(--panel2); color: var(--ink); border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 10px; max-width: 100%; }
 
-.editor { position: relative; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--belt); color: var(--belt-ink); display: grid; grid-template-columns: 46px minmax(0,1fr); height: 480px; }
+/* sample cards */
+.samples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sample { border: 1.5px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 10px 6px; display: grid; justify-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; text-align: center; transition: transform .15s, border-color .15s; }
+.sample .ic { width: 26px; height: 26px; }
+.sample:hover { transform: translateY(-2px); border-color: var(--scan); }
+.sample[aria-pressed="true"] { border-color: var(--scan); background: var(--scan-soft); }
+
+/* editor */
+.editor { position: relative; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--belt); color: var(--belt-ink); display: grid; grid-template-columns: 42px minmax(0,1fr); height: 380px; }
 .editor.drop { border-color: var(--scan); box-shadow: 0 0 0 4px var(--scan-soft); }
-.gutter { position: relative; overflow: hidden; background: #0f1724; border-right: 1px solid #26344b; font: 13px/22px var(--mono); color: #6b7f9b; text-align: right; padding-right: 8px; user-select: none; }
+.gutter { overflow: hidden; background: #0f1724; border-right: 1px solid #26344b; font: 12.5px/22px var(--mono); color: #6b7f9b; text-align: right; padding-right: 7px; user-select: none; }
 .gutter div { height: 22px; position: relative; }
-.gutter div.m::after { content: ""; position: absolute; left: 5px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--c); animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
+.gutter div.m::after { content: ""; position: absolute; left: 4px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--c); animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
 .code { position: relative; overflow: hidden; }
 .bands { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; will-change: transform; }
 .band { position: absolute; left: 0; right: 0; height: 22px; background: var(--c); opacity: 0; animation: bandIn .5s forwards; }
 .band.flash { animation: flash 1.2s ease; }
-textarea { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; color: inherit; border: 0; resize: none; font: 13px/22px var(--mono); padding: 0 12px; white-space: pre; overflow: auto; tab-size: 2; outline: none; }
+textarea { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; color: inherit; border: 0; resize: none; font: 12.5px/22px var(--mono); padding: 0 12px; white-space: pre; overflow: auto; tab-size: 2; outline: none; }
 .beam { position: absolute; left: 0; right: 0; height: 3px; background: var(--scan); box-shadow: 0 0 18px 6px color-mix(in srgb, var(--scan) 55%, transparent); top: 0; opacity: 0; pointer-events: none; z-index: 3; }
-.runbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.run { background: var(--scan); color: var(--bg); border: 0; border-radius: 12px; padding: 12px 22px; font-weight: 700; font-size: 16px; display: inline-flex; gap: 8px; align-items: center; }
-.run:disabled { opacity: .5; cursor: not-allowed; }
-.hint { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); border: 1px solid var(--warn); font-size: 14px; }
+.lock { position: absolute; right: 8px; top: 8px; z-index: 4; color: var(--warn); background: var(--belt); border-radius: 8px; padding: 4px; display: none; }
+.editor.locked .lock { display: block; }
+.runbar { display: flex; gap: 10px; align-items: center; }
+.run { flex: 1; background: var(--scan); color: var(--bg); border: 0; border-radius: 14px; padding: 14px 22px; font-weight: 800; font-size: 17px; display: inline-flex; gap: 10px; align-items: center; justify-content: center; }
+.run .ic { width: 22px; height: 22px; fill: currentColor; }
+.run:disabled { opacity: .45; cursor: not-allowed; }
+.run.busy .ic { animation: spin 1s linear infinite; }
 
-.phases { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-@media (max-width: 700px) { .phases { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.phase { border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 8px; font-size: 12.5px; color: var(--muted); background: var(--panel2); display: grid; gap: 2px; transition: all .25s; min-width: 0; }
-.phase b { font-size: 13px; color: inherit; }
-.phase.on { border-color: var(--scan); color: var(--ink); background: var(--scan-soft); }
-.phase.done { border-color: var(--ok); color: var(--ink); }
-.phase.done b::after { content: " \2713"; color: var(--ok); }
-.realtime { font: 500 13px var(--mono); color: var(--muted); }
+/* phase rail */
+.rail { display: flex; align-items: center; }
+.ph { display: grid; justify-items: center; gap: 3px; width: 56px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.ph .dot { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--line); background: var(--panel2); display: grid; place-items: center; transition: all .3s; }
+.ph.on .dot { border-color: var(--scan); background: var(--scan-soft); color: var(--scan); box-shadow: 0 0 0 6px color-mix(in srgb, var(--scan) 20%, transparent); animation: breathe 1s ease-in-out infinite; }
+.ph.done .dot { border-color: var(--ok); background: var(--ok); color: var(--bg); }
+.ph.done { color: var(--ink); }
+.link { flex: 1; height: 3px; background: var(--line); border-radius: 2px; position: relative; overflow: hidden; margin-bottom: 16px; }
+.link i { position: absolute; inset: 0; width: 0; background: var(--ok); transition: width .5s; }
+.link.done i { width: 100%; }
 
-.map { position: relative; min-height: 150px; overflow-x: auto; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; }
+/* score */
+.score { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+.ring { position: relative; width: 132px; height: 132px; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 12; }
+.ring .bg { stroke: var(--panel2); }
+.ring .fg { stroke: var(--muted); stroke-linecap: round; stroke-dasharray: 339.3; stroke-dashoffset: 339.3; transition: stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1), stroke .4s; }
+.ring .mid { position: absolute; inset: 0; display: flex; align-items: baseline; justify-content: center; padding-top: 44px; gap: 1px; font: 800 34px var(--sans); }
+.ring .mid small { font-size: 13px; color: var(--muted); font-weight: 600; }
+.counters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.cnt { min-width: 88px; border-radius: 14px; padding: 8px 12px; display: grid; justify-items: start; gap: 0; border: 1.5px solid var(--line); background: var(--panel2); }
+.cnt b { font: 800 30px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.cnt .ic { width: 20px; height: 20px; }
+.cnt.error { color: var(--bad); background: var(--bad-soft); border-color: var(--bad); }
+.cnt.warning { color: var(--warn); background: var(--warn-soft); border-color: var(--warn); }
+.cnt.info { color: var(--info); background: var(--info-soft); border-color: var(--info); }
+.cnt.zero { opacity: .45; background: var(--panel2); border-color: var(--line); color: var(--muted); }
+.time { font: 600 12.5px var(--mono); color: var(--muted); display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+
+/* job map */
+.map { position: relative; min-height: 120px; overflow-x: auto; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; }
 .map svg { position: absolute; left: 0; top: 0; pointer-events: none; }
-.node { position: absolute; width: 158px; height: 56px; border: 2px solid var(--line); background: var(--panel); border-radius: 12px; padding: 6px 10px; display: grid; align-content: center; gap: 1px; opacity: 0; transform: translateY(8px) scale(.96); transition: opacity .35s, transform .35s, border-color .3s, background .3s; }
+.node { position: absolute; width: 158px; height: 58px; border: 2px solid var(--line); background: var(--panel); border-radius: 12px; padding: 7px 10px; display: grid; align-content: center; gap: 5px; opacity: 0; transform: translateY(8px) scale(.96); transition: opacity .35s, transform .35s, border-color .3s, background .3s; }
 .node.in { opacity: 1; transform: none; }
-.node b { font: 600 13.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.node span { font-size: 12px; color: var(--muted); }
-.node.error { border-color: var(--bad); background: var(--bad-soft); }
-.node.warning { border-color: var(--warn); background: var(--warn-soft); }
-.node.info { border-color: var(--info); }
+.node b { font: 600 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node .steps { display: flex; gap: 3px; align-items: center; color: var(--muted); }
+.node .steps i { width: 9px; height: 9px; border-radius: 3px; background: currentColor; opacity: .55; }
+.node .badge { position: absolute; right: -9px; top: -9px; min-width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; color: #fff; font: 700 12px var(--sans); padding-inline: 5px; }
+.node.error { border-color: var(--bad); background: var(--bad-soft); } .node.error .badge { background: var(--bad); }
+.node.warning { border-color: var(--warn); background: var(--warn-soft); } .node.warning .badge { background: var(--warn); }
+.node.info { border-color: var(--info); } .node.info .badge { background: var(--info); }
 .node.clean { border-color: var(--ok); }
 path.edge { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 6 6; animation: flow 1s linear infinite; opacity: 0; transition: opacity .4s; }
 path.edge.in { opacity: .9; }
-path.edge.loop { stroke: var(--bad); stroke-width: 2.5; }
+path.edge.loop { stroke: var(--bad); stroke-width: 3; }
 
-.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
-.check { border: 1.5px solid var(--line); border-radius: 12px; padding: 9px 11px; background: var(--panel2); display: grid; gap: 2px; opacity: 0; transform: translateY(6px); transition: all .3s; font-size: 14px; }
-.check.in { opacity: 1; transform: none; }
-.check .st { font: 600 12px var(--mono); }
-.check.ran.clear { border-color: var(--ok); } .check.ran.clear .st { color: var(--ok); }
-.check.ran.found { border-color: var(--bad); background: var(--bad-soft); } .check.ran.found .st { color: var(--bad); }
-.check.na, .check.disabled { border-style: dashed; color: var(--muted); }
+/* check tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.tile { border: 2px solid var(--line); border-radius: 14px; padding: 10px 4px 8px; background: var(--panel2); display: grid; justify-items: center; gap: 4px; font-size: 12px; font-weight: 600; text-align: center; position: relative; opacity: 0; transform: scale(.85); transition: all .3s; }
+.tile.in { opacity: 1; transform: none; }
+.tile .ic { width: 26px; height: 26px; }
+.tile.clear { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+.tile.found { border-color: var(--bad); color: var(--bad); background: var(--bad-soft); }
+.tile.found::after { content: attr(data-n); position: absolute; right: -7px; top: -7px; min-width: 21px; height: 21px; border-radius: 11px; background: var(--bad); color: #fff; font: 700 12px var(--sans); display: grid; place-items: center; padding-inline: 4px; }
+.tile.na, .tile.off { border-style: dashed; color: var(--muted); background: transparent; opacity: .55; }
+.tile.na.in, .tile.off.in { opacity: .55; }
+.tile span { color: var(--ink); }
+.tile.na span, .tile.off span { color: var(--muted); }
+.tile .tag-x { position: absolute; left: 6px; top: 6px; width: 14px; height: 14px; }
 
-.findings { display: grid; gap: 10px; }
-.find { border: 1.5px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 12px 14px; background: var(--panel); display: grid; gap: 4px; opacity: 0; transform: translateX(14px); transition: all .4s; }
-.find.in { opacity: 1; transform: none; }
-.find.error { border-left-color: var(--bad); } .find.warning { border-left-color: var(--warn); } .find.info { border-left-color: var(--info); }
-.find .head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.sev { font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; }
-.sev.error { background: var(--bad-soft); color: var(--bad); } .sev.warning { background: var(--warn-soft); color: var(--warn); } .sev.info { background: var(--info-soft); color: var(--info); }
-.find .raw { font: 12.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-.find .do { font-size: 14.5px; }
-.find button { border: 1px solid var(--line); background: var(--panel2); border-radius: 8px; padding: 3px 10px; font-size: 13px; width: fit-content; }
-.banner { border-radius: 14px; padding: 14px 16px; border: 1.5px solid var(--line); background: var(--panel2); display: grid; gap: 4px; }
-.banner.bad { border-color: var(--bad); background: var(--bad-soft); } .banner.good { border-color: var(--ok); background: var(--ok-soft); } .banner.mid { border-color: var(--warn); background: var(--warn-soft); }
-.banner strong { font-size: 20px; }
+/* findings */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.fchip { border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 12px 6px 8px; display: inline-flex; gap: 7px; align-items: center; font-size: 14px; font-weight: 600; background: var(--panel); opacity: 0; transform: translateY(8px); transition: all .3s; }
+.fchip.in { opacity: 1; transform: none; }
+.fchip:hover { border-color: var(--ink); }
+.fchip.sel { box-shadow: 0 0 0 3px color-mix(in srgb, var(--scan) 35%, transparent); border-color: var(--scan); }
+.fchip .sev { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.fchip .sev .ic { width: 14px; height: 14px; stroke-width: 2.6; }
+.fchip .sev.error { background: var(--bad); } .fchip .sev.warning { background: var(--warn); } .fchip .sev.info { background: var(--info); }
+.fchip .ln { font: 600 11.5px var(--mono); color: var(--muted); background: var(--panel2); border-radius: 6px; padding: 1px 6px; }
+.detail { border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; animation: rise .25s ease; }
+.detail.error { border-color: var(--bad); background: var(--bad-soft); } .detail.warning { border-color: var(--warn); background: var(--warn-soft); } .detail.info { border-color: var(--info); background: var(--info-soft); }
+.detail b { font-size: 16px; }
+.detail .fix { display: flex; gap: 8px; align-items: flex-start; }
+.detail .raw { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.detail button { width: fit-content; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 4px 10px; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.allclear { display: grid; justify-items: center; gap: 6px; padding: 14px; color: var(--ok); }
+.allclear .ic { width: 44px; height: 44px; stroke-width: 2.4; }
 
-.vals { display: grid; gap: 6px; }
-.val { display: grid; grid-template-columns: minmax(110px, 1.1fr) minmax(0, 1.6fr) auto; gap: 10px; align-items: center; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); opacity: 0; transform: translateY(6px); transition: all .3s; font-size: 14px; }
-.val.in { opacity: 1; transform: none; }
-@media (max-width: 640px) { .val { grid-template-columns: 1fr; } }
-.val .k { font: 600 13px var(--mono); overflow-wrap: anywhere; }
-.val .k small { display: block; font: 12px var(--mono); color: var(--muted); font-weight: 400; }
-.meter { position: relative; height: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; }
-.meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; width: 0; transition: width .7s cubic-bezier(.2,.8,.2,1); background: var(--muted); }
-.meter u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .35; }
-.tag { font: 600 12px var(--mono); padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
-.tag.alarm { background: var(--bad-soft); color: var(--bad); } .tag.fine { background: var(--ok-soft); color: var(--ok); } .tag.skip { background: var(--panel); color: var(--muted); border: 1px solid var(--line); }
-.empty { color: var(--muted); padding: 18px; text-align: center; border: 1.5px dashed var(--line); border-radius: 12px; }
+/* brain */
+.skipped { display: flex; flex-wrap: wrap; gap: 6px; }
+.sk { display: inline-flex; gap: 5px; align-items: center; font: 600 12px var(--mono); border: 1px dashed var(--line); color: var(--muted); border-radius: 999px; padding: 3px 9px 3px 6px; opacity: 0; transform: scale(.8); transition: all .25s; }
+.sk.in { opacity: 1; transform: none; }
+.sk .ic { width: 14px; height: 14px; }
+.sk.saved { border-style: solid; border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+.beads { display: grid; gap: 7px; }
+.bead-row { display: grid; grid-template-columns: minmax(70px, 26%) minmax(0, 1fr) 26px; gap: 10px; align-items: center; opacity: 0; transition: opacity .3s; }
+.bead-row.in { opacity: 1; }
+.bead-row .k { font: 600 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track { position: relative; height: 16px; border-radius: 8px; overflow: visible; background: linear-gradient(90deg, var(--ok-soft) 0 20%, var(--warn-soft) 20% 50%, var(--bad-soft) 50% 100%); border: 1px solid var(--line); }
+.bead { position: absolute; top: 50%; left: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--ok); border: 3px solid var(--panel); box-shadow: 0 1px 4px rgba(0,0,0,.3); transition: left .9s cubic-bezier(.2,.8,.2,1); }
+.bead.alarm { background: var(--bad); animation: pulse 1.2s ease-in-out infinite; }
+.bead.saved { box-shadow: 0 0 0 3px var(--ok); }
+.bead-row .res { color: var(--ok); } .bead-row .res.alarm { color: var(--bad); }
+.axis { display: grid; grid-template-columns: minmax(70px, 26%) minmax(0, 1fr) 26px; gap: 10px; color: var(--muted); }
+.axis div { display: flex; justify-content: space-between; }
+.empty { color: var(--muted); display: grid; place-items: center; padding: 18px; border: 1.5px dashed var(--line); border-radius: 12px; }
+.empty .ic { width: 28px; height: 28px; opacity: .5; }
 
-.files table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.files td, .files th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-.files tr.go { cursor: pointer; } .files tr.go:hover { background: var(--panel2); }
+/* project heat tiles (live only) */
+.heat { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.ht { border: 1.5px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 8px 10px; display: grid; gap: 4px; text-align: left; }
+.ht:hover { border-color: var(--scan); }
+.ht b { font: 600 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht .n { display: flex; gap: 6px; font: 700 13px var(--sans); }
+.ht .n .e { color: var(--bad); } .ht .n .w { color: var(--warn); } .ht .n .z { color: var(--ok); }
+
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 @keyframes bandIn { to { opacity: .22; } }
 @keyframes flash { 0%,100% { opacity: .22; } 30% { opacity: .65; } }
 @keyframes flow { to { stroke-dashoffset: -24; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { transform: scale(1.07); } }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--bad) 30%, transparent); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></symbol>
+  <symbol id="i-tip" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM10 20h4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-kind" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="15" y="4" width="6" height="5" rx="1"/><rect x="9" y="15" width="6" height="5" rx="1"/><path d="M6 9v3h12V9M12 12v3"/></symbol>
+  <symbol id="i-order" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5M20 4v4h-4M20 12a8 8 0 0 1-14 5M4 20v-4h4"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V4h12"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+  <symbol id="i-old" viewBox="0 0 24 24"><path d="M4 5h16v4H4zM5 9v11h14V9M10 13h4"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10c0-2 6-2 6 0s-6 2-6 4 6 2 6 0M12 6v2M12 16v2"/></symbol>
+  <symbol id="i-hist" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v5l3 2"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="12" cy="12" r="2"/><path d="M7 12h3M14 11l3-5M14 13l3 5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-12 6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM17 5v14"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></symbol>
+  <symbol id="i-spin" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
+</svg>
 
 <header class="top"><div class="wrap">
   <span class="brand">Pipe<b>Checker</b></span>
-  <span class="mode" id="mode"><i></i><span>connecting…</span></span>
+  <span class="mode" id="mode"><i></i><span>…</span></span>
   <span class="grow"></span>
-  <button class="pill-btn" id="skip" aria-pressed="false" title="Show results instantly">Skip animation</button>
-  <button class="pill-btn" id="theme">Light / dark</button>
+  <button class="icon-btn" id="skip" aria-pressed="false" title="Skip animation" aria-label="Skip animation"><svg class="ic"><use href="#i-skip"/></svg></button>
+  <button class="icon-btn" id="theme" title="Light / dark" aria-label="Light or dark"><svg class="ic"><use href="#i-moon"/></svg></button>
 </div></header>
 
 <main class="wrap">
-  <div class="intro">
-    <h1>Watch PipeChecker check a pipeline.</h1>
-    <p>A pipeline is the instruction sheet GitHub's or GitLab's robots follow when you save your code. Drop one in, press the big button, and see what the checker finds, what it checks and finds fine, and how its small brain judges every password-like value.</p>
-  </div>
-
   <div class="layout">
     <div class="stack">
       <div class="card">
-        <h2>1 · Pick a pipeline file</h2>
-        <div class="row" id="samples" role="group" aria-label="Example pipelines"></div>
-        <div class="row" id="filesRow" hidden><span class="small">Files found in this project:</span><select id="fileSelect" aria-label="Files in this project"></select></div>
-        <div class="row"><label class="pill-btn" style="cursor:pointer">Open a file…<input id="upload" type="file" accept=".yml,.yaml,text/yaml" hidden></label><span class="small">or drag a file onto the editor, or paste your own.</span></div>
+        <div class="samples" id="samples" role="group" aria-label="Example pipelines"></div>
+        <div class="row" id="filesRow" hidden><svg class="ic"><use href="#i-open"/></svg><select id="fileSelect" aria-label="Files in this project" style="flex:1;min-width:0"></select></div>
         <div class="editor" id="editor">
           <div class="gutter" id="gutter" aria-hidden="true"></div>
           <div class="code"><div class="bands" id="bands"></div><textarea id="src" spellcheck="false" aria-label="Pipeline YAML"></textarea><div class="beam" id="beam"></div></div>
+          <span class="lock" title="Replay mode: examples only. Run pipechecker gui to check your own files."><svg class="ic"><use href="#i-lock"/></svg></span>
         </div>
-        <div class="runbar"><button class="run" id="run">▶ Run PipeChecker</button><span class="small" id="runnote"></span></div>
-        <div class="hint" id="hint" hidden></div>
+        <div class="runbar">
+          <button class="run" id="run"><svg class="ic"><use href="#i-play"/></svg><span>Run</span></button>
+          <label class="icon-btn" style="cursor:pointer" title="Open a file" aria-label="Open a file"><svg class="ic"><use href="#i-open"/></svg><input id="upload" type="file" accept=".yml,.yaml,text/yaml" hidden></label>
+        </div>
       </div>
-      <div class="card files" id="repoCard" hidden>
-        <h2>Whole project</h2><p class="small">Run the real checker on every pipeline file found in this folder.</p>
-        <div class="row"><button class="chip" id="scanAll">Scan all files</button></div><div id="repoTable"></div>
+      <div class="card" id="repoCard" hidden>
+        <div class="row"><h2>Project</h2><span class="grow"></span><button class="icon-btn" id="scanAll" title="Scan every file" aria-label="Scan every file"><svg class="ic"><use href="#i-grid"/></svg></button></div>
+        <div class="heat" id="heat"></div>
       </div>
     </div>
 
     <div class="stack">
       <div class="card">
-        <h2>2 · What is happening</h2>
-        <div class="phases" id="phases"></div>
-        <div class="realtime" id="realtime">Waiting for a run.</div>
+        <div class="rail" id="rail"></div>
+        <div class="score">
+          <div class="ring" id="ring"><svg viewBox="0 0 128 128"><circle class="bg" cx="64" cy="64" r="54"/><circle class="fg" id="ringfg" cx="64" cy="64" r="54"/></svg><div class="mid" id="ringmid">–</div></div>
+          <div class="counters" id="counters">
+            <div class="cnt zero error"><svg class="ic"><use href="#i-x"/></svg><b>0</b></div>
+            <div class="cnt zero warning"><svg class="ic"><use href="#i-warn"/></svg><b>0</b></div>
+            <div class="cnt zero info"><svg class="ic"><use href="#i-tip"/></svg><b>0</b></div>
+            <span class="time" id="time" hidden><svg class="ic"><use href="#i-clock"/></svg><span></span></span>
+          </div>
+        </div>
       </div>
-      <div class="card"><h2>The pipeline, as a map</h2><div class="map" id="map"><div class="empty" style="margin:14px">Run PipeChecker to draw the jobs and what waits for what.</div></div></div>
-      <div class="card"><h2>What PipeChecker looked at</h2><div class="checks" id="checks"><div class="empty" style="grid-column:1/-1">Nothing yet.</div></div></div>
-      <div class="card"><h2>3 · What it found</h2><div id="banner"></div><div class="findings" id="findings"></div></div>
-      <div class="card"><h2>The secret-spotting brain</h2>
-        <p class="small" id="brainIntro" style="margin:0">Every setting that could hold a password is read by exact rules first; anything not obviously harmless is judged by a small neural network.</p>
-        <div class="vals" id="vals"><div class="empty">Nothing yet.</div></div></div>
+      <div class="card"><h2>Jobs</h2><div class="map" id="map"><div class="empty" style="margin:10px"><svg class="ic"><use href="#i-flow"/></svg></div></div></div>
+      <div class="card"><h2>Checks</h2><div class="tiles" id="tiles"></div></div>
+      <div class="card"><h2>Findings</h2><div class="chips" id="chips"></div><div id="detail"></div></div>
+      <div class="card"><h2>Secret brain</h2><div class="skipped" id="skipped"></div><div class="beads" id="beads"><div class="empty"><svg class="ic"><use href="#i-brain"/></svg></div></div></div>
     </div>
   </div>
 </main>
@@ -200,40 +285,42 @@ path.edge.loop { stroke: var(--bad); stroke-width: 2.5; }
   'use strict';
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const NS = 'http://www.w3.org/2000/svg';
+  const icon = (name, cls) => { const s = document.createElementNS(NS, 'svg'); s.setAttribute('class', 'ic' + (cls ? ' ' + cls : '')); const u = document.createElementNS(NS, 'use'); u.setAttribute('href', '#i-' + name); s.append(u); return s; };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const LINE = 22;
 
-  // ---- plain-language dictionary: what each rule means ----
+  // short names and one-click explanations, kept out of the main view
   const RULES = {
-    PC001: ['Nothing to run', 'The file has no jobs, so the robots would do nothing.'],
-    PC002: ['Two jobs share a name', 'The robots cannot tell which job you mean.'],
-    PC003: ['A job with nothing to do', 'A job that has no steps does no work.'],
-    PC004: ['Waiting for a job that is not there', 'This job waits for another job that does not exist, so it could never start.'],
-    PC005: ['Jobs waiting on each other forever', 'Job A waits for B and B waits for A. Neither can ever begin.'],
-    PC006: ['A secret written in the file', 'Files are shared and kept for years. A password or key typed into one is a key you have given away.'],
-    PC007: ['A secret is being used here', 'Fine if it is stored safely. Just make sure it really exists in your secret settings.'],
-    PC008: ['A setting is used but never defined', 'The job reads a value that nothing sets, so it will be empty.'],
-    PC009: ['A step with no version', 'Without a version the step can change overnight and break or poison your build.'],
-    PC010: ['A container that can change under you', 'A container tagged "latest" is different tomorrow than today.'],
-    PC011: ['No time limit', 'If this job gets stuck, the robot keeps running and you pay for every minute.'],
-    PC012: ['Nothing says when to run', 'The file never says what should start it.'],
-    PC013: ['No machine chosen', 'The job does not say what kind of computer should run it.'],
-    PC014: ['No limits on what the robot may do', 'Without a permissions block the robot gets the repository\'s default powers, which are often too many.'],
-    PC015: ['The file is not valid YAML', 'The checker could not read it. A stray space or tab is the usual cause.'],
-    PC016: ['Old runs are never cancelled', 'A group is set up but older runs are not stopped when a newer one starts.'],
-    PC017: ['A cache that never refreshes', 'The cache key never changes, so stale files get reused forever.'],
-    PC018: ['Saved files never expire', 'Uploaded files stay until the default expiry, which costs storage.'],
-    PC019: ['An outdated feature', 'GitHub has retired or replaced this. It may stop working.'],
-    PC020: ['A very long time limit', 'A limit this long lets a stuck job run for hours.'],
-    PC021: ['No way to cancel duplicate runs', 'Pushing twice quickly starts two full runs. A group can cancel the older one.'],
-    PC022: ['A very large test matrix', 'This starts many copies of the job, and one failure cancels the rest.'],
-    PC023: ['A risky trigger', 'This trigger runs with write powers on code that outsiders can change.'],
-    PC025: ['A time limit far above real run times', 'The limit is more than ten times longer than this job ever runs.']
+    PC001: ['No jobs', 'The file has no jobs, so the robots would do nothing.'],
+    PC002: ['Duplicate job', 'Two jobs share a name, so the robots cannot tell them apart.'],
+    PC003: ['Empty job', 'A job with no steps does no work.'],
+    PC004: ['Missing job', 'This job waits for a job that does not exist, so it can never start.'],
+    PC005: ['Loop', 'Jobs wait on each other in a circle. None of them can ever begin.'],
+    PC006: ['Secret in file', 'Files are shared and kept for years. A password typed into one is a key given away.'],
+    PC007: ['Secret used', 'Fine if stored safely. Make sure it exists in your secret settings.'],
+    PC008: ['Undefined value', 'The job reads a value that nothing sets, so it will be empty.'],
+    PC009: ['No version', 'Without a version the step can change overnight and break or poison your build.'],
+    PC010: ['Floating image', 'A container tagged "latest" is different tomorrow than today.'],
+    PC011: ['No time limit', 'If this job gets stuck the robot keeps running, and you pay for every minute.'],
+    PC012: ['No trigger', 'The file never says what should start it.'],
+    PC013: ['No machine', 'The job does not say what computer should run it.'],
+    PC014: ['No permissions', 'Without a permissions block the robot gets the repository default powers, often too many.'],
+    PC015: ['Bad YAML', 'The checker could not read it. A stray space or tab is the usual cause.'],
+    PC016: ['Runs pile up', 'Older runs are not cancelled when a newer one starts.'],
+    PC017: ['Stale cache', 'The cache key never changes, so old files are reused forever.'],
+    PC018: ['Files never expire', 'Uploaded files stay as long as the default allows, which costs storage.'],
+    PC019: ['Outdated', 'GitHub has retired or replaced this. It may stop working.'],
+    PC020: ['Huge time limit', 'A limit this long lets a stuck job run for hours.'],
+    PC021: ['Duplicate runs', 'Pushing twice quickly starts two full runs. A group can cancel the older one.'],
+    PC022: ['Big matrix', 'This starts many copies of the job, and one failure cancels the rest.'],
+    PC023: ['Risky trigger', 'This trigger runs with write powers on code that outsiders can change.'],
+    PC025: ['Limit vs reality', 'The limit is over ten times longer than this job ever runs.']
   };
-  const SKIP = { empty: 'it is empty', reference: 'it points at another value instead of containing one', word: 'it is a yes/no word', number: 'it is just a number', version: 'it looks like a version number', path: 'it is a file path', text: 'it is ordinary text or a flag, not a credential', fingerprint: 'it is a fingerprint (hash) kept under a name that says so' };
-  const PLACE = { 'env-workflow': 'whole workflow', 'env-job': 'job settings', 'env-step': 'step settings', with: 'step inputs' };
-  const CHECK_PLAIN = { structure: 'The file is well formed', order: 'Jobs can start in some order', secrets: 'No secrets written in the file', versions: 'Steps and images have versions', timeouts: 'Every job has a time limit', permissions: 'The robot has limited powers', concurrency: 'Duplicate runs are handled', artifacts: 'Caches and saved files are tidy', matrix: 'The test matrix is a sensible size', deprecated: 'Nothing outdated is used', cost: 'Time limits and runs are sensible', history: 'Time limits match real run times' };
+  const TILE = { structure: ['Format', 'file'], order: ['Order', 'order'], secrets: ['Secrets', 'key'], versions: ['Versions', 'tag'], timeouts: ['Limits', 'clock'], permissions: ['Powers', 'shield'], concurrency: ['Duplicates', 'copy'], artifacts: ['Caches', 'box'], matrix: ['Matrix', 'grid'], deprecated: ['Outdated', 'old'], cost: ['Cost', 'coin'], history: ['History', 'hist'] };
+  const SAMPLE_UI = { healthy: ['Tidy', 'check'], risky: ['Risky', 'key'], tangled: ['Tangled', 'order'], reusable: ['Reuse', 'link'], costly: ['Costly', 'coin'], gitlab: ['GitLab', 'branch'] };
+  const SEV = { error: 'x', warning: 'warn', info: 'tip' };
 
   // ---- engine: live server, or recorded results ----
   let mode = 'none', SAMPLES = window.__SAMPLES__ || [], RECORDED = window.__RECORDED__ || null;
@@ -253,42 +340,64 @@ path.edge.loop { stroke: var(--bad); stroke-width: 2.5; }
       return j;
     }
     if (mode === 'recorded' && sampleId && RECORDED[sampleId]) return RECORDED[sampleId];
-    throw new Error('This hosted copy can only replay the example files. Run `pipechecker gui` to check your own.');
+    throw new Error('Replay mode: examples only. Run pipechecker gui for your own files.');
   }
 
   // ---- editor ----
   const src = $('src'), gutter = $('gutter'), bands = $('bands'), beam = $('beam');
   let currentSample = null;
   function drawGutter() {
-    const n = Math.max(src.value.split('\n').length, 22);
+    const n = Math.max(src.value.split('\n').length, 17);
     gutter.replaceChildren(); for (let i = 1; i <= n; i++) gutter.append(el('div', null, String(i)));
     syncScroll();
   }
   function syncScroll() { gutter.scrollTop = src.scrollTop; bands.style.transform = `translateY(${-src.scrollTop}px)`; }
   src.addEventListener('scroll', syncScroll);
-  src.addEventListener('input', () => { currentSample = null; clearMarks(); drawGutter(); updateRunnote(); });
+  src.addEventListener('input', () => { currentSample = null; document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', 'false')); clearMarks(); drawGutter(); updateRun(); });
   function clearMarks() { bands.replaceChildren(); gutter.querySelectorAll('.m').forEach((g) => g.classList.remove('m')); }
   const sevColor = { error: 'var(--bad)', warning: 'var(--warn)', info: 'var(--info)' };
   function mark(line, sev) {
     const g = gutter.children[line - 1]; if (g) { g.classList.add('m'); g.style.setProperty('--c', sevColor[sev]); }
     const b = el('div', 'band'); b.style.top = (line - 1) * LINE + 'px'; b.style.setProperty('--c', sevColor[sev]); b.dataset.line = line; bands.append(b);
   }
-  function flashLines(line) { bands.querySelectorAll('.band').forEach((b) => { if (+b.dataset.line === line) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } }); src.scrollTop = Math.max((line - 4) * LINE, 0); syncScroll(); }
-  function setText(text, sampleId) { src.value = text; currentSample = sampleId || null; clearMarks(); drawGutter(); src.scrollTop = 0; updateRunnote(); }
-  function updateRunnote() {
+  function flashLine(line) { bands.querySelectorAll('.band').forEach((b) => { if (+b.dataset.line === line) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } }); src.scrollTop = Math.max((line - 4) * LINE, 0); syncScroll(); }
+  function setText(text, sampleId) { src.value = text; currentSample = sampleId || null; clearMarks(); drawGutter(); src.scrollTop = 0; updateRun(); }
+  function updateRun() {
     const blocked = mode === 'recorded' && !currentSample;
     $('run').disabled = blocked || mode === 'none';
-    $('runnote').textContent = mode === 'live' ? 'Runs the real PipeChecker on your computer.' : mode === 'recorded' ? (blocked ? '' : 'Replays a real PipeChecker run recorded on this example.') : '';
-    const h = $('hint'); h.hidden = !blocked;
-    if (blocked) h.textContent = 'This hosted page cannot run your own files: it replays real recorded runs of the examples. To check your own file, run `pipechecker gui` on your computer.';
+    $('editor').classList.toggle('locked', mode === 'recorded');
   }
 
-  // ---- phases ----
-  const PHASES = [['read', 'Read the file'], ['detect', 'Detect the kind'], ['map', 'Map the jobs'], ['checks', 'Run the checks'], ['brain', 'Brain scan'], ['report', 'Report']];
-  PHASES.forEach(([id, label]) => { const d = el('div', 'phase'); d.id = 'ph-' + id; d.append(el('b', null, label), el('span', null, '')); $('phases').append(d); });
-  const phaseOn = (id, text) => { document.querySelectorAll('.phase').forEach((p) => p.classList.remove('on')); const p = $('ph-' + id); p.classList.add('on'); if (text != null) p.lastChild.textContent = text; };
-  const phaseDone = (id, text) => { const p = $('ph-' + id); p.classList.remove('on'); p.classList.add('done'); if (text != null) p.lastChild.textContent = text; };
-  const resetPhases = () => document.querySelectorAll('.phase').forEach((p) => { p.className = 'phase'; p.lastChild.textContent = ''; });
+  // ---- phase rail ----
+  const PHASES = [['read', 'Read', 'file'], ['detect', 'Kind', 'kind'], ['map', 'Map', 'flow'], ['checks', 'Checks', 'shield'], ['brain', 'Brain', 'brain'], ['report', 'Done', 'check']];
+  PHASES.forEach(([id, label, ic], i) => {
+    if (i) { const l = el('div', 'link'); l.id = 'lk-' + id; l.append(el('i')); $('rail').append(l); }
+    const p = el('div', 'ph'); p.id = 'ph-' + id; const d = el('div', 'dot'); d.append(icon(ic)); p.append(d, el('span', null, label)); $('rail').append(p);
+  });
+  const phaseOn = (id) => { document.querySelectorAll('.ph').forEach((p) => p.classList.remove('on')); $('ph-' + id).classList.add('on'); };
+  const phaseDone = (id) => { const p = $('ph-' + id); p.classList.remove('on'); p.classList.add('done'); const l = $('lk-' + (PHASES[PHASES.findIndex((x) => x[0] === id) + 1] || [])[0]); if (l) l.classList.add('done'); };
+  const resetPhases = () => { document.querySelectorAll('.ph').forEach((p) => { p.className = 'ph'; }); document.querySelectorAll('.link').forEach((l) => l.classList.remove('done')); };
+
+  // ---- score ring + counters ----
+  const CIRC = 339.3;
+  function countUp(node, to, fast) {
+    if (fast || !to) { node.textContent = String(to); return; }
+    const t0 = performance.now(); const step = (now) => { const t = Math.min((now - t0) / 700, 1); node.textContent = String(Math.round(to * (1 - Math.pow(1 - t, 3)))); if (t < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
+  }
+  function drawScore(report, fast) {
+    const c = report.counts, ran = report.checks.filter((x) => x.status === 'ran'), clean = ran.filter((x) => !x.found).length;
+    const fg = $('ringfg'); fg.style.stroke = c.errors ? 'var(--bad)' : c.warnings ? 'var(--warn)' : 'var(--ok)';
+    fg.style.strokeDashoffset = String(CIRC * (1 - (ran.length ? clean / ran.length : 0)));
+    const mid = $('ringmid'); mid.replaceChildren(); const big = el('span'); mid.append(big); countUp(big, clean, fast);
+    mid.append(el('small', null, '/' + ran.length));
+    const box = $('counters'); box.replaceChildren();
+    [['error', 'x', c.errors], ['warning', 'warn', c.warnings], ['info', 'tip', c.infos]].forEach(([k, ic, n]) => { const d = el('div', 'cnt ' + k + (n ? '' : ' zero')); d.append(icon(ic)); const b = el('b', null, '0'); d.append(b); box.append(d); countUp(b, n, fast); });
+    const tm = el('span', 'time'); tm.append(icon('clock'), el('span', null, report.elapsed_ms.toFixed(1) + ' ms')); tm.title = report.lines + ' lines · ' + report.provider; box.append(tm);
+  }
+  function resetScore() {
+    $('ringfg').style.strokeDashoffset = String(CIRC); $('ringfg').style.stroke = 'var(--muted)'; $('ringmid').replaceChildren(document.createTextNode('–'));
+    const box = $('counters'); box.replaceChildren(); [['error', 'x'], ['warning', 'warn'], ['info', 'tip']].forEach(([k, ic]) => { const d = el('div', 'cnt zero ' + k); d.append(icon(ic), el('b', null, '0')); box.append(d); });
+  }
 
   // ---- drawing the results ----
   function layers(jobs) {
@@ -303,88 +412,90 @@ path.edge.loop { stroke: var(--bad); stroke-width: 2.5; }
     jobs.forEach((j) => visit(j.id, []));
     return { depth, loop };
   }
-  function worst(report, job) {
-    const sv = report.issues.filter((i) => i.job === job).map((i) => i.severity);
-    return sv.includes('error') ? 'error' : sv.includes('warning') ? 'warning' : sv.includes('info') ? 'info' : 'clean';
-  }
+  const jobIssues = (report, job) => report.issues.filter((i) => i.job === job);
+  const worst = (list) => list.some((i) => i.severity === 'error') ? 'error' : list.some((i) => i.severity === 'warning') ? 'warning' : list.some((i) => i.severity === 'info') ? 'info' : 'clean';
   async function drawMap(report, fast) {
     const map = $('map'); map.replaceChildren();
-    if (!report.jobs.length) { map.append(el('div', 'empty', 'No jobs found in this file.')); return; }
+    if (!report.jobs.length) { const e = el('div', 'empty'); e.append(icon('flow')); map.append(e); return; }
     const { depth, loop } = layers(report.jobs);
     const cols = new Map(); report.jobs.forEach((j) => { const d = depth.get(j.id) || 0; cols.set(d, [...(cols.get(d) || []), j]); });
     const pos = new Map(); let maxX = 0, maxY = 0;
-    for (const [d, list] of cols) list.forEach((j, i) => { const x = 16 + d * 210, y = 16 + i * 80; pos.set(j.id, { x, y }); maxX = Math.max(maxX, x + 158); maxY = Math.max(maxY, y + 56); });
-    map.style.height = maxY + 20 + 'px';
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('width', maxX + 40); svg.setAttribute('height', maxY + 20); map.append(svg);
+    for (const [d, list] of cols) list.forEach((j, i) => { const x = 18 + d * 210, y = 18 + i * 82; pos.set(j.id, { x, y }); maxX = Math.max(maxX, x + 158); maxY = Math.max(maxY, y + 58); });
+    map.style.height = maxY + 22 + 'px';
+    const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', maxX + 40); svg.setAttribute('height', maxY + 22); map.append(svg);
     const nodes = [];
-    report.jobs.forEach((j) => { const n = el('div', 'node'); n.style.left = pos.get(j.id).x + 'px'; n.style.top = pos.get(j.id).y + 'px'; n.dataset.job = j.id; n.append(el('b', null, j.id), el('span', null, j.reusable_workflow ? 'calls another workflow' : j.steps + (j.steps === 1 ? ' step' : ' steps') + (j.timeout_minutes ? ' · ' + j.timeout_minutes + ' min limit' : ''))); map.append(n); nodes.push(n); });
+    report.jobs.forEach((j) => {
+      const n = el('div', 'node'); n.style.left = pos.get(j.id).x + 'px'; n.style.top = pos.get(j.id).y + 'px'; n.dataset.job = j.id; n.title = j.id;
+      const st = el('div', 'steps'); if (j.reusable_workflow) st.append(icon('link')); else for (let i = 0; i < Math.min(j.steps, 10); i++) st.append(el('i')); if (j.timeout_minutes) { st.append(icon('clock')); }
+      n.append(el('b', null, j.id), st); map.append(n); nodes.push(n);
+    });
     const edges = [];
     report.jobs.forEach((j) => j.needs.forEach((nid) => {
       if (!pos.has(nid)) return; const a = pos.get(nid), b = pos.get(j.id);
-      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); const x1 = a.x + 158, y1 = a.y + 28, x2 = b.x, y2 = b.y + 28, c = Math.max(Math.abs(x2 - x1) / 2, 30);
+      const p = document.createElementNS(NS, 'path'); const x1 = a.x + 158, y1 = a.y + 29, x2 = b.x, y2 = b.y + 29, c = Math.max(Math.abs(x2 - x1) / 2, 30);
       p.setAttribute('d', `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`); p.setAttribute('class', 'edge' + (loop.has(j.id) && loop.has(nid) ? ' loop' : '')); svg.append(p); edges.push(p);
     }));
     for (const n of nodes) { n.classList.add('in'); if (!fast) await sleep(110); }
     edges.forEach((p) => p.classList.add('in'));
   }
   function colorNodes(report) {
-    document.querySelectorAll('.node').forEach((n) => n.classList.add(worst(report, n.dataset.job)));
+    document.querySelectorAll('.node').forEach((n) => {
+      const list = jobIssues(report, n.dataset.job).filter((i) => i.severity !== 'info' || true); const w = worst(list); n.classList.add(w);
+      const count = list.length; if (count) { n.append(el('span', 'badge', String(count))); }
+    });
   }
-  async function drawChecks(report, fast) {
-    const box = $('checks'); box.replaceChildren();
+  async function drawTiles(report, fast) {
+    const box = $('tiles'); box.replaceChildren();
     for (const c of report.checks) {
-      const d = el('div', 'check'); const st = el('span', 'st');
-      if (c.status === 'ran') { d.classList.add('ran', c.found ? 'found' : 'clear'); st.textContent = c.found ? `! ${c.found} found` : '✓ checked, nothing found'; }
-      else if (c.status === 'not_applicable') { d.classList.add('na'); st.textContent = '– does not apply'; }
-      else { d.classList.add('disabled'); st.textContent = '– switched off'; }
-      d.append(el('b', null, CHECK_PLAIN[c.id] || c.title), st);
-      if (c.reason) d.append(el('span', 'small', c.reason));
-      d.title = c.codes.join(', '); box.append(d); requestAnimationFrame(() => d.classList.add('in'));
-      if (!fast) await sleep(110);
+      const [label, ic] = TILE[c.id] || [c.title, 'shield'];
+      const t = el('div', 'tile'); t.append(icon(ic), el('span', null, label));
+      if (c.status === 'ran') { t.classList.add(c.found ? 'found' : 'clear'); if (c.found) t.dataset.n = c.found; const mk = icon(c.found ? 'x' : 'check', 'tag-x'); t.append(mk); }
+      else { t.classList.add(c.status === 'not_applicable' ? 'na' : 'off'); t.append(icon('dash', 'tag-x')); }
+      t.title = c.reason || c.title; box.append(t); requestAnimationFrame(() => t.classList.add('in'));
+      if (!fast) await sleep(90);
     }
-  }
-  function drawBanner(report) {
-    const c = report.counts, b = $('banner'); b.replaceChildren();
-    const n = c.errors + c.warnings;
-    const ran = report.checks.filter((x) => x.status === 'ran').length, na = report.checks.length - ran;
-    const box = el('div', 'banner ' + (c.errors ? 'bad' : n ? 'mid' : 'good'));
-    box.append(el('strong', null, c.errors ? `${c.errors} problem${c.errors > 1 ? 's' : ''} to fix` + (c.warnings ? ` and ${c.warnings} warning${c.warnings > 1 ? 's' : ''}` : '') : n ? `${c.warnings} warning${c.warnings > 1 ? 's' : ''}, nothing broken` : 'Nothing to worry about'));
-    box.append(el('span', 'small', `${ran} groups of checks ran${na ? `, ${na} did not apply or were switched off` : ''}. ${c.infos} suggestion${c.infos === 1 ? '' : 's'}. Real checking time: ${report.elapsed_ms.toFixed(1)} ms for ${report.lines} lines.`));
-    b.append(box);
   }
   async function drawFindings(report, fast) {
-    const box = $('findings'); box.replaceChildren();
+    const box = $('chips'), det = $('detail'); box.replaceChildren(); det.replaceChildren();
     const order = { error: 0, warning: 1, info: 2 };
     const list = [...report.issues].sort((a, b) => order[a.severity] - order[b.severity]);
-    if (!list.length) { box.append(el('div', 'empty', 'No findings. The checks that ran all passed.')); return; }
+    if (!list.length) { const a = el('div', 'allclear'); a.append(icon('check')); box.append(a); return; }
+    const show = (i, chip) => {
+      document.querySelectorAll('.fchip').forEach((c) => c.classList.remove('sel')); chip.classList.add('sel'); det.replaceChildren();
+      const [title, meaning] = (i.code && RULES[i.code]) || ['Look here', 'PipeChecker flagged this.'];
+      const d = el('div', 'detail ' + i.severity); d.append(el('b', null, title), el('div', null, meaning));
+      if (i.suggestion) { const f = el('div', 'fix'); f.append(icon('tip'), el('span', null, i.suggestion)); d.append(f); }
+      d.append(el('div', 'raw', i.message));
+      if (!i.whole_file) { const b = el('button'); b.append(icon('file'), el('span', null, 'line ' + i.line)); b.onclick = () => flashLine(i.line); d.append(b); }
+      det.append(d); if (!i.whole_file) flashLine(i.line);
+    };
     for (const i of list) {
-      const [title, meaning] = (i.code && RULES[i.code]) || ['Something to look at', 'PipeChecker flagged this line.'];
-      const d = el('div', 'find ' + i.severity); const h = el('div', 'head');
-      h.append(el('span', 'sev ' + i.severity, i.severity === 'error' ? 'fix' : i.severity === 'warning' ? 'warning' : 'tip'), el('h3', null, title), el('span', 'small mono', i.code || ''));
-      d.append(h, el('div', null, meaning));
-      if (i.suggestion) d.append(el('div', 'do', 'What to do: ' + i.suggestion));
-      d.append(el('div', 'raw', i.message + (i.job ? ` (job ${i.job})` : '')));
-      const btn = el('button', null, i.whole_file ? 'Show the file' : `Show line ${i.line}`); btn.onclick = () => flashLines(i.line); d.append(btn);
-      box.append(d); requestAnimationFrame(() => d.classList.add('in')); if (!fast) await sleep(90);
+      const [title] = (i.code && RULES[i.code]) || ['Look here'];
+      const c = el('button', 'fchip'); const sv = el('span', 'sev ' + i.severity); sv.append(icon(SEV[i.severity])); c.append(sv, el('span', null, title));
+      if (!i.whole_file) c.append(el('span', 'ln', String(i.line)));
+      c.onclick = () => show(i, c); box.append(c); requestAnimationFrame(() => c.classList.add('in')); if (!fast) await sleep(70);
     }
   }
-  async function drawValues(report, fast) {
-    const box = $('vals'); box.replaceChildren();
-    const intro = $('brainIntro');
-    if (!report.values.length) { box.append(el('div', 'empty', 'This file has no settings or inputs that could hold a value to check.')); return; }
-    const skipped = report.values.filter((v) => v.skip_reason).length, judged = report.values.filter((v) => v.score != null).length, alarms = report.values.filter((v) => v.flagged).length;
-    intro.textContent = report.ml_secret_detection ? `${report.values.length} values read: ${skipped} were obviously harmless (exact rules), the brain judged ${judged}, and ${alarms} raised an alarm. Real values are shown only partly.` : 'The brain is switched off in this project, so only the original name-based rule ran.';
-    for (const v of report.values) {
-      const d = el('div', 'val'); const k = el('div', 'k', v.key); k.append(el('small', null, `${PLACE[v.place]}${v.job ? ' · ' + v.job : ''} · ${v.preview} (${v.length})`));
-      const mid = el('div'); let tag;
-      if (v.skip_reason) { mid.append(el('span', 'small', 'Skipped: ' + SKIP[v.skip_reason] + '.')); tag = el('span', 'tag ' + (v.heuristic ? 'fine' : 'skip'), v.heuristic ? 'false alarm avoided' : 'harmless'); }
-      else if (v.score != null) {
-        const m = el('div', 'meter'); const f = el('i'); f.style.background = v.flagged ? 'var(--bad)' : 'var(--ok)'; m.append(f); [0.2, 0.5].forEach((t) => { const u = el('u'); u.style.left = t * 100 + '%'; m.append(u); }); mid.append(m, el('span', 'small', `brain score ${Math.round(v.score * 100)}%`));
-        requestAnimationFrame(() => requestAnimationFrame(() => { f.style.width = Math.max(v.score * 100, 2) + '%'; }));
-        tag = el('span', 'tag ' + (v.flagged ? 'alarm' : 'fine'), v.flagged ? 'alarm' : (v.heuristic ? 'false alarm avoided' : 'fine'));
-      } else { mid.append(el('span', 'small', 'Judged by name only (brain off).')); tag = el('span', 'tag ' + (v.flagged ? 'alarm' : 'fine'), v.flagged ? 'alarm' : 'fine'); }
-      d.append(k, mid, tag); box.append(d); requestAnimationFrame(() => d.classList.add('in')); if (!fast) await sleep(70);
+  async function drawBrain(report, fast) {
+    const sk = $('skipped'), box = $('beads'); sk.replaceChildren(); box.replaceChildren();
+    if (!report.values.length) { const e = el('div', 'empty'); e.append(icon('brain')); box.append(e); return; }
+    const skipped = report.values.filter((v) => v.skip_reason), judged = report.values.filter((v) => !v.skip_reason);
+    for (const v of skipped) { const s = el('span', 'sk' + (v.heuristic ? ' saved' : '')); s.append(icon(v.heuristic ? 'shield' : 'dash'), document.createTextNode(v.key)); s.title = v.preview; sk.append(s); requestAnimationFrame(() => s.classList.add('in')); if (!fast) await sleep(40); }
+    if (!judged.length) return;
+    const ax = el('div', 'axis small'); ax.append(el('span'), el('div')); ax.lastChild.append(el('span', null, '0'), el('span', null, '100%')); ax.append(el('span')); box.append(ax);
+    const beads = [];
+    for (const v of judged) {
+      const r = el('div', 'bead-row'); const k = el('span', 'k', v.key); k.title = v.preview + ' (' + v.length + ')';
+      const tr = el('div', 'track'); const b = el('div', 'bead' + (v.flagged ? ' alarm' : v.heuristic ? ' saved' : '')); tr.append(b);
+      const res = el('span', 'res' + (v.flagged ? ' alarm' : '')); res.append(icon(v.flagged ? 'warn' : 'check')); r.append(k, tr, res); r.title = v.score != null ? Math.round(v.score * 100) + '%' : ''; box.append(r); beads.push([b, v.score != null ? v.score : (v.flagged ? 1 : 0)]);
+      requestAnimationFrame(() => r.classList.add('in')); if (!fast) await sleep(60);
     }
+    requestAnimationFrame(() => requestAnimationFrame(() => beads.forEach(([b, s]) => { b.style.left = Math.max(2, Math.min(s, 1) * 100) + '%'; })));
+    if (!fast) await sleep(700);
+  }
+  function resetStage() {
+    resetPhases(); clearMarks(); resetScore(); $('chips').replaceChildren(); $('detail').replaceChildren(); $('tiles').replaceChildren(); $('skipped').replaceChildren();
+    $('beads').replaceChildren(); $('map').replaceChildren();
   }
 
   // ---- the run: a playback of the real result, paced so it can be followed ----
@@ -392,42 +503,45 @@ path.edge.loop { stroke: var(--bad); stroke-width: 2.5; }
   async function run() {
     const token = ++runToken; const fast = reducedMotion || $('skip').getAttribute('aria-pressed') === 'true';
     const text = src.value; const name = currentSample ? currentSample + '.yml' : 'pasted.yml';
-    resetPhases(); clearMarks(); $('banner').replaceChildren(); $('findings').replaceChildren(); $('checks').replaceChildren(); $('vals').replaceChildren(); $('map').replaceChildren();
-    $('run').disabled = true; $('realtime').textContent = 'Running the real checker…';
+    resetStage(); $('run').disabled = true; $('run').classList.add('busy'); $('run').querySelector('use').setAttribute('href', '#i-spin');
+    const done = () => { $('run').classList.remove('busy'); $('run').querySelector('use').setAttribute('href', '#i-play'); updateRun(); };
     let report;
     try { report = await audit(name, text, currentSample); }
     catch (e) {
-      $('run').disabled = false; updateRunnote(); $('realtime').textContent = '';
-      const box = el('div', 'banner bad'); box.append(el('strong', null, e.unreadable ? 'PipeChecker could not read this file' : 'Could not run'), el('span', 'small', e.message)); $('banner').append(box); return;
+      done(); const d = el('div', 'detail error'); d.append(icon('x'), el('b', null, e.unreadable ? 'Cannot read this file' : 'Cannot run'), el('div', 'raw', e.message)); $('detail').append(d); return;
     }
     if (token !== runToken) return;
-    $('realtime').textContent = `Real run finished in ${report.elapsed_ms.toFixed(2)} ms. What follows is a slowed-down replay of that result.`;
-    phaseOn('read', `${report.lines} lines`);
+    phaseOn('read');
     const marks = [...report.issues].filter((i) => !i.whole_file).sort((a, b) => a.line - b.line);
     const sweep = fast ? 0 : Math.min(1400, 400 + report.lines * 14);
     if (sweep) {
       beam.style.opacity = 1; const total = Math.min(report.lines, Math.max(gutter.children.length, 1)) * LINE; const start = performance.now(); let mi = 0;
-      await new Promise((resolve) => { const step = (now) => { if (token !== runToken) return resolve(); const t = Math.min((now - start) / sweep, 1); beam.style.top = t * total + 'px'; src.scrollTop = Math.max(t * total - 200, 0); syncScroll();
+      await new Promise((resolve) => { const step = (now) => { if (token !== runToken) return resolve(); const t = Math.min((now - start) / sweep, 1); beam.style.top = t * total + 'px'; src.scrollTop = Math.max(t * total - 180, 0); syncScroll();
         while (mi < marks.length && (marks[mi].line - 1) * LINE <= t * total) { mark(marks[mi].line, marks[mi].severity); mi++; }
         if (t < 1) requestAnimationFrame(step); else { while (mi < marks.length) { mark(marks[mi].line, marks[mi].severity); mi++; } resolve(); } }; requestAnimationFrame(step); });
       beam.style.opacity = 0; src.scrollTop = 0; syncScroll();
     } else marks.forEach((m) => mark(m.line, m.severity));
     if (token !== runToken) return; phaseDone('read');
-    phaseOn('detect', report.provider); if (!fast) await sleep(350); phaseDone('detect', report.provider);
-    phaseOn('map', `${report.jobs.length} job${report.jobs.length === 1 ? '' : 's'}`); await drawMap(report, fast); if (token !== runToken) return; phaseDone('map');
-    phaseOn('checks', `${report.checks.filter((c) => c.status === 'ran').length} groups ran`); await drawChecks(report, fast); colorNodes(report); if (token !== runToken) return; phaseDone('checks');
-    phaseOn('brain', `${report.values.length} values`); await drawValues(report, fast); if (token !== runToken) return; phaseDone('brain');
-    phaseOn('report', ''); drawBanner(report); await drawFindings(report, fast); phaseDone('report', `${report.counts.errors + report.counts.warnings} to look at`);
-    $('run').disabled = false; updateRunnote();
+    phaseOn('detect'); if (!fast) await sleep(300); phaseDone('detect');
+    phaseOn('map'); await drawMap(report, fast); if (token !== runToken) return; phaseDone('map');
+    phaseOn('checks'); await drawTiles(report, fast); colorNodes(report); if (token !== runToken) return; phaseDone('checks');
+    phaseOn('brain'); await drawBrain(report, fast); if (token !== runToken) return; phaseDone('brain');
+    phaseOn('report'); drawScore(report, fast); await drawFindings(report, fast); phaseDone('report');
+    done();
   }
   $('run').onclick = run;
 
   // ---- sources ----
   function drawSamples() {
-    const box = $('samples'); box.replaceChildren(); box.append(el('span', 'small', 'Examples:'));
-    SAMPLES.forEach((s) => { const b = el('button', 'chip', s.title); b.title = s.blurb; b.setAttribute('aria-pressed', 'false'); b.onclick = () => { document.querySelectorAll('#samples .chip').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); setText(s.yaml, s.id); }; box.append(b); });
+    const box = $('samples'); box.replaceChildren();
+    SAMPLES.forEach((s) => {
+      const [label, ic] = SAMPLE_UI[s.id] || [s.title, 'file'];
+      const b = el('button', 'sample'); b.append(icon(ic), el('span', null, label)); b.title = s.blurb; b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => { document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); setText(s.yaml, s.id); };
+      box.append(b);
+    });
   }
-  function readFile(f) { const r = new FileReader(); r.onload = () => setText(String(r.result), null); r.readAsText(f); }
+  function readFile(f) { const r = new FileReader(); r.onload = () => { document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', 'false')); setText(String(r.result), null); }; r.readAsText(f); }
   $('upload').addEventListener('change', (e) => { if (e.target.files[0]) readFile(e.target.files[0]); });
   const ed = $('editor');
   ['dragenter', 'dragover'].forEach((t) => ed.addEventListener(t, (e) => { e.preventDefault(); ed.classList.add('drop'); }));
@@ -436,32 +550,34 @@ path.edge.loop { stroke: var(--bad); stroke-width: 2.5; }
   $('skip').onclick = () => { const b = $('skip'); b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); };
   $('theme').onclick = () => { const r = document.documentElement; const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; };
 
-  // live-only: files found in the project folder
+  // live-only: files found in the project folder, as heat tiles
   async function liveFiles() {
     const j = await (await fetch('/api/files')).json(); if (!j.files.length) return;
-    $('filesRow').hidden = false; $('repoCard').hidden = false; const sel = $('fileSelect'); sel.replaceChildren(el('option', null, 'Choose a file…'));
+    $('filesRow').hidden = false; $('repoCard').hidden = false; const sel = $('fileSelect'); sel.replaceChildren(el('option', null, '…'));
     j.files.forEach((f) => { const o = el('option', null, f); o.value = f; sel.append(o); });
-    sel.onchange = async () => { if (!sel.value) return; const r = await (await fetch('/api/file?path=' + encodeURIComponent(sel.value))).json(); setText(r.content, null); };
+    const load = async (f) => { const r = await (await fetch('/api/file?path=' + encodeURIComponent(f))).json(); document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', 'false')); setText(r.content, null); sel.value = f; };
+    sel.onchange = () => { if (sel.value) load(sel.value); };
     $('scanAll').onclick = async () => {
-      const t = $('repoTable'); t.replaceChildren(el('p', 'small', 'Scanning…')); const tbl = el('table'); const head = el('tr'); ['File', 'Kind', 'Problems', 'Warnings'].forEach((h) => head.append(el('th', null, h))); tbl.append(head);
+      const heat = $('heat'); heat.replaceChildren();
       for (const f of j.files) {
         const c = (await (await fetch('/api/file?path=' + encodeURIComponent(f))).json()).content;
-        const resp = await fetch('/api/audit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f, content: c }) }); const rep = await resp.json();
-        const tr = el('tr', 'go'); [f, rep.provider || 'unreadable', rep.counts ? rep.counts.errors : '—', rep.counts ? rep.counts.warnings : '—'].forEach((x) => tr.append(el('td', null, String(x))));
-        tr.onclick = () => { setText(c, null); sel.value = f; window.scrollTo({ top: 0, behavior: 'smooth' }); }; tbl.append(tr);
+        const rep = await (await fetch('/api/audit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f, content: c }) })).json();
+        const t = el('button', 'ht'); t.append(el('b', null, f.split('/').pop())); t.title = f; const n = el('div', 'n');
+        if (!rep.counts) n.append(el('span', 'e', '?')); else if (!rep.counts.errors && !rep.counts.warnings) n.append(el('span', 'z', '✓')); else { n.append(el('span', 'e', '✕ ' + rep.counts.errors), el('span', 'w', '! ' + rep.counts.warnings)); }
+        t.append(n); t.onclick = () => { load(f); window.scrollTo({ top: 0, behavior: 'smooth' }); }; heat.append(t);
       }
-      t.replaceChildren(tbl);
     };
   }
 
   (async function init() {
     await detect();
     const m = $('mode'); m.className = 'mode ' + (mode === 'live' ? 'live' : mode === 'recorded' ? 'rec' : '');
-    m.lastChild.textContent = mode === 'live' ? 'Live: running the real PipeChecker on your computer' : mode === 'recorded' ? 'Replay: real recorded runs of the examples' : 'Not connected';
+    m.lastChild.textContent = mode === 'live' ? 'Live' : mode === 'recorded' ? 'Replay' : 'Offline';
+    m.title = mode === 'live' ? 'Running the real PipeChecker on this computer' : mode === 'recorded' ? 'Recorded real runs of the examples. Run pipechecker gui to check your own files.' : '';
     drawSamples(); drawGutter();
-    const chips = document.querySelectorAll('#samples .chip'); if (chips[1]) chips[1].click();
+    const cards = document.querySelectorAll('.sample'); if (cards[1]) cards[1].click();
     if (mode === 'live') liveFiles().catch(() => {});
-    updateRunnote();
+    updateRun();
   })();
 })();
 </script>
