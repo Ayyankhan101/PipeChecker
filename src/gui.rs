@@ -25,6 +25,12 @@ const MAX_BODY: usize = 1024 * 1024;
 pub struct Server {
     listener: TcpListener,
     base: PathBuf,
+    library: Option<PathBuf>,
+}
+
+struct Cfg {
+    base: PathBuf,
+    library: Option<PathBuf>,
 }
 
 struct Request {
@@ -59,7 +65,17 @@ impl Server {
     /// Bind to `127.0.0.1:port` (0 picks a free port).
     pub fn bind(port: u16, base: PathBuf) -> std::io::Result<Server> {
         let listener = TcpListener::bind(("127.0.0.1", port))?;
-        Ok(Server { listener, base })
+        Ok(Server {
+            listener,
+            base,
+            library: None,
+        })
+    }
+
+    /// Serve a folder made by `ml/dashboard/make_library.py` (INDEX.json plus workflows/) as a clickable library.
+    pub fn with_library(mut self, library: Option<PathBuf>) -> Server {
+        self.library = library;
+        self
     }
 
     pub fn addr(&self) -> SocketAddr {
@@ -71,11 +87,14 @@ impl Server {
     /// Serve requests until the process ends.
     pub fn run(self) {
         let port = self.addr().port();
-        let base = std::sync::Arc::new(self.base);
+        let cfg = std::sync::Arc::new(Cfg {
+            base: self.base,
+            library: self.library,
+        });
         for stream in self.listener.incoming().flatten() {
-            let base = base.clone();
+            let cfg = cfg.clone();
             std::thread::spawn(move || {
-                let _ = handle(stream, &base, port);
+                let _ = handle(stream, &cfg, port);
             });
         }
     }
@@ -191,7 +210,8 @@ fn options(base: &Path) -> AuditOptions {
     }
 }
 
-fn route(req: &Request, base: &Path, port: u16) -> Response {
+fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
+    let base = cfg.base.as_path();
     let host_ok = req
         .headers
         .get("host")
@@ -230,7 +250,61 @@ fn route(req: &Request, base: &Path, port: u16) -> Response {
             content_type: "application/json",
             body: SAMPLES.as_bytes().to_vec(),
         },
+        ("GET", "/api/library") => match cfg
+            .library
+            .as_ref()
+            .and_then(|l| std::fs::read(l.join("INDEX.json")).ok())
+        {
+            Some(body) => Response {
+                status: 200,
+                content_type: "application/json",
+                body,
+            },
+            None => Response::error(404, "no library"),
+        },
+        ("GET", "/api/lib") => {
+            let (Some(lib), Some(name)) = (cfg.library.as_ref(), req.query.get("name")) else {
+                return Response::error(404, "no such file");
+            };
+            if name.contains('/') || name.contains('\\') || name.contains("..") {
+                return Response::error(404, "no such file");
+            }
+            let listed = std::fs::read(lib.join("INDEX.json"))
+                .ok()
+                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                .and_then(|v| {
+                    v.get("files")?
+                        .as_array()?
+                        .iter()
+                        .any(|f| f.get("file").and_then(|x| x.as_str()) == Some(name.as_str()))
+                        .then_some(())
+                });
+            if listed.is_none() {
+                return Response::error(404, "no such file");
+            }
+            match std::fs::read_to_string(lib.join("workflows").join(name)) {
+                Ok(content) => Response::json(
+                    200,
+                    &serde_json::json!({ "name": name, "content": content }),
+                ),
+                Err(_) => Response::error(404, "no such file"),
+            }
+        }
         ("GET", "/api/proof") => Response::json(200, &crate::gui_proof::proof()),
+        ("POST", "/api/brain") => {
+            let Ok(v) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+                return Response::error(400, "body must be JSON");
+            };
+            let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let key = text("key");
+            if key.is_empty() || key.len() > 200 {
+                return Response::error(400, "missing or too long \"key\"");
+            }
+            Response::json(
+                200,
+                &crate::gui_proof::brain(&key, &text("value"), &text("place")),
+            )
+        }
         ("POST", "/api/lab") => {
             let Ok(v) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
                 return Response::error(400, "body must be JSON");
@@ -314,7 +388,7 @@ fn route(req: &Request, base: &Path, port: u16) -> Response {
         (
             _,
             "/" | "/api/health" | "/api/samples" | "/api/files" | "/api/file" | "/api/audit"
-            | "/api/proof" | "/api/lab",
+            | "/api/proof" | "/api/lab" | "/api/brain" | "/api/library" | "/api/lib",
         ) => Response::error(405, "method not allowed"),
         _ => Response::error(404, "not found"),
     }
@@ -353,9 +427,9 @@ fn write_response(stream: &mut TcpStream, resp: &Response) -> std::io::Result<()
     stream.flush()
 }
 
-fn handle(mut stream: TcpStream, base: &Path, port: u16) -> std::io::Result<()> {
+fn handle(mut stream: TcpStream, cfg: &Cfg, port: u16) -> std::io::Result<()> {
     let resp = match read_request(&mut stream) {
-        Ok(req) => route(&req, base, port),
+        Ok(req) => route(&req, cfg, port),
         Err(resp) => resp,
     };
     write_response(&mut stream, &resp)
@@ -488,6 +562,40 @@ mod tests {
             r.starts_with("HTTP/1.1 200") && r.contains("reference"),
             "{r}"
         );
+    }
+
+    #[test]
+    fn library_serves_only_listed_files() {
+        let lib = project("lib");
+        fs::create_dir_all(lib.join("workflows")).unwrap();
+        fs::write(lib.join("workflows/a__b__ci.yml"), "on: push\njobs: {}\n").unwrap();
+        fs::write(lib.join("secret.txt"), "top secret").unwrap();
+        fs::write(
+            lib.join("INDEX.json"),
+            r#"{"count":1,"picks":{},"files":[{"file":"a__b__ci.yml"}]}"#,
+        )
+        .unwrap();
+        let server = Server::bind(0, lib.clone())
+            .unwrap()
+            .with_library(Some(lib));
+        let port = server.addr().port();
+        std::thread::spawn(move || server.run());
+        let host = format!("127.0.0.1:{port}");
+        assert!(get(port, "/api/library", &host).contains("a__b__ci.yml"));
+        assert!(get(port, "/api/lib?name=a__b__ci.yml", &host).contains("on: push"));
+        for bad in [
+            "/api/lib?name=../secret.txt",
+            "/api/lib?name=secret.txt",
+            "/api/lib?name=..%2Fsecret.txt",
+            "/api/lib?name=INDEX.json",
+            "/api/lib",
+        ] {
+            let r = get(port, bad, &host);
+            assert!(
+                !r.contains("top secret") && !r.starts_with("HTTP/1.1 200"),
+                "{bad}: {r}"
+            );
+        }
     }
 
     #[test]

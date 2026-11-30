@@ -281,3 +281,10 @@ difference 2e-7); `build.py` inlines the engine, weights and numbers read from `
 - Rust inference (`--ml-score`) from exported weights (not worth it given the integration conclusion above).
 - Labels in Result 1 are PipeChecker's own output, false positives included; the model cannot beat the linter it imitates.
 - Seeds vary only initialisation; the splits are fixed (Result 1) so differences of a few F1 points are not significant.
+
+## Dashboard evidence
+
+- `python3 ml/secrets/training_curve.py` re-runs both training stages of `train.py` with logging and writes `ml/results/secret_training_curve.json` (checks the result against the shipped weights).
+- `python3 ml/dashboard/make_proof.py` writes `src/gui/proof.json` (numbers for the Proof page) from the evaluation results.
+- `python3 ml/dashboard/make_library.py` copies the scraped workflows to `~/Desktop/PipeChecker-training-workflows` with an index; open it with `pipechecker gui --library <folder>`.
+- `python3 ml/dashboard/build_gui.py` builds the replay-only hosted copy.

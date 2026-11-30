@@ -613,6 +613,9 @@ enum Commands {
         /// Do not open a browser window, only print the address
         #[arg(long)]
         no_open: bool,
+        /// Folder made by ml/dashboard/make_library.py: adds a clickable library of workflows
+        #[arg(long, value_name = "DIR")]
+        library: Option<String>,
     },
 }
 
@@ -641,10 +644,17 @@ fn main() {
     let cli = Cli::parse();
 
     // Handle subcommands first
-    if let Some(Commands::Gui { port, dir, no_open }) = &cli.command {
+    if let Some(Commands::Gui {
+        port,
+        dir,
+        no_open,
+        library,
+    }) = &cli.command
+    {
         let base = std::path::PathBuf::from(dir.clone().unwrap_or_else(|| ".".to_string()));
         match pipechecker::gui::Server::bind(*port, base) {
             Ok(server) => {
+                let server = server.with_library(library.as_ref().map(std::path::PathBuf::from));
                 let url = format!("http://127.0.0.1:{}", server.addr().port());
                 println!("PipeChecker dashboard: {url}");
                 println!("It only listens on this computer. Press Ctrl+C to stop.");

@@ -216,10 +216,10 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
 .exrow .sc { font: 800 24px var(--sans); font-variant-numeric: tabular-nums; }
 .exrow .sc small { font-size: 13px; color: var(--muted); font-weight: 600; }
 .dots { display: grid; grid-template-columns: repeat(auto-fill, minmax(20px, 1fr)); gap: 5px; }
-.dot { aspect-ratio: 1; max-width: 26px; border-radius: 50%; border: 0; background: var(--ok); transform: scale(0); transition: transform .3s cubic-bezier(.2,1.6,.4,1); padding: 0; }
-.dot.in { transform: scale(1); }
-.dot.bad { background: var(--bad); }
-.dot.sel { outline: 3px solid var(--ink); outline-offset: 2px; }
+.xdot { aspect-ratio: 1; max-width: 26px; border-radius: 50%; border: 0; background: var(--ok); transform: scale(0); transition: transform .3s cubic-bezier(.2,1.6,.4,1); padding: 0; }
+.xdot.in { transform: scale(1); }
+.xdot.bad { background: var(--bad); }
+.xdot.sel { outline: 3px solid var(--ink); outline-offset: 2px; }
 .exfoot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .badge2 { display: inline-flex; gap: 5px; align-items: center; font: 700 13px var(--sans); border-radius: 999px; padding: 3px 10px; background: var(--panel2); border: 1px solid var(--line); }
 .badge2.bad { color: var(--bad); } .badge2.ok { color: var(--ok); }
@@ -248,6 +248,80 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
 .limits { display: flex; gap: 8px; flex-wrap: wrap; }
 .limit { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--warn); background: var(--warn-soft); border-radius: 999px; padding: 4px 10px; }
 
+/* proof stepper */
+.stepper { display: flex; gap: 6px; padding-block: 16px 10px; overflow-x: auto; }
+.step { flex: 1; min-width: 92px; border: 2px solid var(--line); background: var(--panel); border-radius: 14px; padding: 10px 8px; display: grid; justify-items: center; gap: 4px; font-weight: 700; font-size: 13px; color: var(--muted); }
+.step .ic { width: 24px; height: 24px; }
+.step.past { color: var(--ink); border-color: var(--ok); }
+.step.on { background: var(--scan); border-color: var(--scan); color: var(--bg); }
+.stage { margin-bottom: 48px; min-height: 380px; align-content: start; }
+.pnav { display: flex; justify-content: space-between; margin-top: 4px; }
+.pnav button { border: 1.5px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 8px 16px; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; }
+.pnav button.next { background: var(--scan); color: var(--bg); border-color: var(--scan); margin-left: auto; }
+.pnav .ic { width: 18px; height: 18px; }
+.two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+.chart { display: grid; gap: 4px; }
+.chart h3 { margin: 0; font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.chart > svg { width: 100%; height: auto; overflow: visible; }
+.chart .axis { stroke: var(--line); stroke-width: 1; }
+.chart text { fill: var(--muted); font: 10px var(--sans); }
+.chart .ln { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.6s ease; }
+.chart .ln.go { stroke-dashoffset: 0; }
+.chart .div { stroke: var(--warn); stroke-dasharray: 3 3; }
+.stack-bar { display: flex; height: 36px; border-radius: 10px; overflow: hidden; background: var(--panel2); }
+.stack-bar i { display: block; height: 100%; width: 0; transition: width 1.1s cubic-bezier(.2,.8,.2,1); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; }
+.lg { display: inline-flex; gap: 6px; align-items: center; font: 600 12.5px var(--sans); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 6px; background: var(--panel2); }
+.lg i { width: 12px; height: 12px; border-radius: 50%; }
+.lg b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* brain flow */
+.flow { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1.2fr) auto minmax(0, 1fr); gap: 12px; align-items: stretch; }
+@media (max-width: 1000px) { .flow { grid-template-columns: 1fr; } .flow .arrow { transform: rotate(90deg); justify-self: center; } }
+.fcol { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; background: var(--panel2); display: grid; gap: 10px; align-content: start; min-width: 0; }
+.fcol h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.arrow { display: grid; place-items: center; color: var(--muted); }
+.arrow .ic { width: 28px; height: 28px; }
+.chars { display: flex; flex-wrap: wrap; gap: 3px; }
+.ch { width: 19px; height: 24px; border-radius: 5px; display: grid; place-items: center; font: 700 11.5px var(--mono); color: #fff; animation: rise .25s backwards; }
+.ch.u { background: var(--info); } .ch.l { background: var(--scan); } .ch.d { background: var(--warn); } .ch.s { background: var(--bad); }
+.kw { display: flex; flex-wrap: wrap; gap: 5px; }
+.kw span { font: 700 12px var(--mono); border: 1.5px solid var(--line); background: var(--panel); border-radius: 999px; padding: 2px 9px; }
+.mini-bars { display: grid; gap: 5px; }
+.mb { display: grid; grid-template-columns: 62px 1fr; gap: 8px; align-items: center; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.mb div { height: 8px; border-radius: 4px; background: var(--panel); overflow: hidden; } .mb i { display: block; height: 100%; width: 0; background: var(--muted); transition: width .8s; }
+.neurons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.neuron { aspect-ratio: 1; border-radius: 50%; background: var(--line); animation: popfade .35s cubic-bezier(.2,1.6,.4,1) backwards; }
+.neuron.off { background: var(--panel); border: 2px dashed var(--line); }
+.legend2 { display: flex; gap: 10px; font-size: 11.5px; color: var(--muted); font-weight: 600; flex-wrap: wrap; }
+.legend2 i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.bigpct { font: 800 44px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.ghost { opacity: .4; }
+.math { display: flex; gap: 6px; flex-wrap: wrap; }
+.math span { font: 700 12.5px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; }
+.ticks { position: relative; height: 14px; font-size: 10px; color: var(--muted); }
+.ticks span { position: absolute; transform: translateX(-50%); }
+pre.code { margin: 0; background: var(--belt); color: var(--belt-ink); border-radius: 12px; padding: 12px 14px; font: 12px/1.5 var(--mono); overflow: auto; max-height: 440px; }
+.tabs2 { display: inline-flex; gap: 6px; }
+
+/* library */
+.libhead { display: flex; gap: 8px; align-items: center; }
+.libhead input { flex: 1; min-width: 0; font: 14px var(--sans); background: var(--panel2); color: var(--ink); border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 10px; }
+.libtabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.libtabs .chip { display: inline-flex; gap: 6px; align-items: center; padding: 5px 11px; font-size: 13px; }
+.libtabs .chip .ic { width: 16px; height: 16px; }
+.libgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 250px; overflow: auto; padding: 2px; }
+.lf { border: 1.5px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 8px 10px; display: grid; gap: 4px; text-align: left; min-width: 0; }
+.lf:hover { border-color: var(--scan); } .lf.sel { border-color: var(--scan); background: var(--scan-soft); }
+.lf b { font: 700 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf .nums { display: flex; gap: 8px; align-items: center; font: 700 12px var(--sans); }
+.lf .nums .o { color: var(--bad); } .lf .nums .n { color: var(--scan); }
+.lf .nums .sp { margin-left: auto; font: 700 10px var(--sans); border-radius: 6px; padding: 1px 6px; background: var(--panel); color: var(--muted); }
+.lf .nums .sp.test { background: var(--scan); color: var(--bg); }
+
+@keyframes popfade { from { transform: scale(0); opacity: 0; } }
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 @keyframes bandIn { to { opacity: .22; } }
 @keyframes flash { 0%,100% { opacity: .22; } 30% { opacity: .65; } }
@@ -307,6 +381,11 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
 <main class="wrap">
   <div class="layout" id="layout">
     <div class="stack">
+      <div class="card" id="libCard" hidden>
+        <div class="libhead"><svg class="ic"><use href="#i-grid"/></svg><input id="libSearch" type="search" placeholder="Search 3,302 workflows" aria-label="Search the library"></div>
+        <div class="libtabs" id="libTabs"></div>
+        <div class="libgrid" id="libGrid"></div>
+      </div>
       <div class="card">
         <div class="samples" id="samples" role="group" aria-label="Example pipelines"></div>
         <div class="row" id="filesRow" hidden><svg class="ic"><use href="#i-open"/></svg><select id="fileSelect" aria-label="Files in this project" style="flex:1;min-width:0"></select></div>
@@ -347,14 +426,8 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
     </div>
   </div>
 <section id="proof" hidden>
-    <div class="pgrid">
-      <div class="card full" id="pReal"><h2>Real workflows</h2><div id="pRealBody"></div></div>
-      <div class="card" id="pHeld"><h2>Same test, four methods</h2><div id="pHeldBody"></div></div>
-      <div class="card" id="pExam"><h2>Live exam</h2><div id="pExamBody"></div></div>
-      <div class="card" id="pLab"><h2>Try any value</h2><div id="pLabBody"></div></div>
-      <div class="card" id="pSpeed"><h2>Size and speed</h2><div id="pSpeedBody"></div></div>
-      <div class="card full" id="pRepro"><h2>Check it yourself</h2><div id="pReproBody"></div></div>
-    </div>
+    <div class="stepper" id="stepper" role="tablist"></div>
+    <div class="card stage" id="pstage"></div>
   </section>
 </main>
 
@@ -496,6 +569,12 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
   async function drawMap(report, fast) {
     const map = $('map'); map.replaceChildren();
     if (!report.jobs.length) { const e = el('div', 'empty'); e.append(icon('flow')); map.append(e); return; }
+    if (report.jobs.length > 30) {
+      map.style.height = 'auto'; const gridBox = el('div'); gridBox.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;padding:14px'; map.append(gridBox);
+      const gap = Math.max(2, Math.min(30, 1500 / report.jobs.length));
+      for (const j of report.jobs) { const q = el('div', 'node in'); q.style.cssText = 'position:static;width:20px;height:20px;border-radius:6px;padding:0;transform:none'; q.dataset.job = j.id; q.title = j.id + ' · ' + j.steps + ' steps'; gridBox.append(q); if (!fast) await sleep(gap); }
+      return;
+    }
     const { depth, loop } = layers(report.jobs);
     const cols = new Map(); report.jobs.forEach((j) => { const d = depth.get(j.id) || 0; cols.set(d, [...(cols.get(d) || []), j]); });
     const pos = new Map(); let maxX = 0, maxY = 0;
@@ -514,13 +593,14 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
       const p = document.createElementNS(NS, 'path'); const x1 = a.x + 158, y1 = a.y + 29, x2 = b.x, y2 = b.y + 29, c = Math.max(Math.abs(x2 - x1) / 2, 30);
       p.setAttribute('d', `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`); p.setAttribute('class', 'edge' + (loop.has(j.id) && loop.has(nid) ? ' loop' : '')); svg.append(p); edges.push(p);
     }));
-    for (const n of nodes) { n.classList.add('in'); if (!fast) await sleep(110); }
+    const nodeGap = Math.max(4, Math.min(110, 2200 / nodes.length));
+    for (const n of nodes) { n.classList.add('in'); if (!fast) await sleep(nodeGap); }
     edges.forEach((p) => p.classList.add('in'));
   }
   function colorNodes(report) {
     document.querySelectorAll('.node').forEach((n) => {
-      const list = jobIssues(report, n.dataset.job).filter((i) => i.severity !== 'info' || true); const w = worst(list); n.classList.add(w);
-      const count = list.length; if (count) { n.append(el('span', 'badge', String(count))); }
+      const list = jobIssues(report, n.dataset.job); const w = worst(list); n.classList.add(w);
+      const count = list.length; if (count && n.style.width !== '20px') { n.append(el('span', 'badge', String(count))); }
     });
   }
   async function drawTiles(report, fast) {
@@ -552,14 +632,14 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
       const [title] = (i.code && RULES[i.code]) || ['Look here'];
       const c = el('button', 'fchip'); const sv = el('span', 'sev ' + i.severity); sv.append(icon(SEV[i.severity])); c.append(sv, el('span', null, title));
       if (!i.whole_file) c.append(el('span', 'ln', String(i.line)));
-      c.onclick = () => show(i, c); box.append(c); requestAnimationFrame(() => c.classList.add('in')); if (!fast) await sleep(70);
+      c.onclick = () => show(i, c); box.append(c); requestAnimationFrame(() => c.classList.add('in')); if (!fast) await sleep(Math.max(3, Math.min(70, 1800 / list.length)));
     }
   }
   async function drawBrain(report, fast) {
     const sk = $('skipped'), box = $('beads'); sk.replaceChildren(); box.replaceChildren();
     if (!report.values.length) { const e = el('div', 'empty'); e.append(icon('brain')); box.append(e); return; }
     const skipped = report.values.filter((v) => v.skip_reason), judged = report.values.filter((v) => !v.skip_reason);
-    for (const v of skipped) { const s = el('span', 'sk' + (v.heuristic ? ' saved' : '')); s.append(icon(v.heuristic ? 'shield' : 'dash'), document.createTextNode(v.key)); s.title = v.preview; sk.append(s); requestAnimationFrame(() => s.classList.add('in')); if (!fast) await sleep(40); }
+    for (const v of skipped) { const s = el('span', 'sk' + (v.heuristic ? ' saved' : '')); s.append(icon(v.heuristic ? 'shield' : 'dash'), document.createTextNode(v.key)); s.title = v.preview; sk.append(s); requestAnimationFrame(() => s.classList.add('in')); if (!fast) await sleep(Math.max(3, Math.min(40, 800 / skipped.length))); }
     if (!judged.length) return;
     const ax = el('div', 'axis small'); ax.append(el('span'), el('div')); ax.lastChild.append(el('span', null, '0'), el('span', null, '100%')); ax.append(el('span')); box.append(ax);
     const beads = [];
@@ -567,7 +647,7 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
       const r = el('div', 'bead-row'); const k = el('span', 'k', v.key); k.title = v.preview + ' (' + v.length + ')';
       const tr = el('div', 'track'); const b = el('div', 'bead' + (v.flagged ? ' alarm' : v.heuristic ? ' saved' : '')); tr.append(b);
       const res = el('span', 'res' + (v.flagged ? ' alarm' : '')); res.append(icon(v.flagged ? 'warn' : 'check')); r.append(k, tr, res); r.title = v.score != null ? Math.round(v.score * 100) + '%' : ''; box.append(r); beads.push([b, v.score != null ? v.score : (v.flagged ? 1 : 0)]);
-      requestAnimationFrame(() => r.classList.add('in')); if (!fast) await sleep(60);
+      requestAnimationFrame(() => r.classList.add('in')); if (!fast) await sleep(Math.max(3, Math.min(60, 1500 / judged.length)));
     }
     requestAnimationFrame(() => requestAnimationFrame(() => beads.forEach(([b, s]) => { b.style.left = Math.max(2, Math.min(s, 1) * 100) + '%'; })));
     if (!fast) await sleep(700);
@@ -660,99 +740,187 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
   $('tab-scan').onclick = () => show('scan'); $('tab-proof').onclick = () => show('proof');
   $('wide').onclick = () => { const b = $('wide'); const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); $('layout').classList.toggle('wide', on); };
 
-  // ---- proof ----
-  let proofData = null;
+
+  // ---- proof: six steps, one picture each ----
+  let proofData = null, pstep = 0;
+  const STEPS = [['Problem', 'warn'], ['Brain', 'brain'], ['Training', 'hist'], ['Results', 'proof'], ['Exam', 'check'], ['Code', 'file']];
   async function loadProof() {
-    if (proofData) return;
-    try { proofData = mode === 'live' ? await (await fetch('/api/proof')).json() : (window.__PROOF__ || null); } catch (e) { proofData = null; }
-    if (!proofData) { $('pRealBody').replaceChildren(el('div', 'empty', 'Proof data unavailable')); return; }
-    drawReal(proofData.evidence.real); drawHeld(proofData.evidence.held_out); drawExam(proofData.exam); drawLab(proofData.presets); drawSpeed(proofData.exam, proofData.evidence.model); drawRepro();
+    if (!proofData) {
+      try { proofData = mode === 'live' ? await (await fetch('/api/proof')).json() : (window.__PROOF__ || null); } catch (e) { proofData = null; }
+      const st = $('stepper'); st.replaceChildren();
+      STEPS.forEach(([l, ic], i) => { const b = el('button', 'step'); b.append(icon(ic), el('span', null, l)); b.onclick = () => goStep(i); st.append(b); });
+    }
+    if (!proofData) { $('pstage').replaceChildren(el('div', 'empty', 'Proof data unavailable')); return; }
+    goStep(pstep);
+  }
+  function goStep(i) {
+    pstep = i; document.querySelectorAll('.step').forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('past', k < i); });
+    const st = $('pstage'); st.replaceChildren(); st.style.gap = '16px';
+    [stepProblem, stepBrain, stepTraining, stepResults, stepExam, stepCode][i](st, proofData);
+    const nav = el('div', 'pnav');
+    if (i > 0) { const b = el('button'); b.append(icon('arrow'), el('span', null, STEPS[i - 1][0])); b.firstChild.style.transform = 'scaleX(-1)'; b.onclick = () => goStep(i - 1); nav.append(b); }
+    if (i < STEPS.length - 1) { const b = el('button', 'next'); b.append(el('span', null, STEPS[i + 1][0]), icon('arrow')); b.onclick = () => goStep(i + 1); nav.append(b); }
+    st.append(nav);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function hrow(label, pct, value, cls) {
     const r = el('div', 'hrow ' + (cls || '')); const bar = el('div', 'bar'); const i = el('i'); bar.append(i);
     r.append(el('span', null, label), bar, el('b', null, value));
     requestAnimationFrame(() => requestAnimationFrame(() => { i.style.width = Math.max(1.5, Math.min(pct, 100)) + '%'; })); return r;
   }
-  function drawReal(r) {
-    const b = $('pRealBody'); b.replaceChildren(); b.style.display = 'grid'; b.style.gap = '14px';
-    const hero = el('div', 'hero'); hero.append(el('b', 'from', fmt(r.original)), icon('arrow'), el('b', 'to', fmt(r.brain))); hero.title = fmt(r.values) + ' real values from ' + fmt(r.workflows) + ' public workflows'; b.append(hero);
+  function stepProblem(st, d) {
+    const r = d.evidence.real; const hero = el('div', 'hero'); hero.append(el('b', 'from', fmt(r.original)), icon('arrow'), el('b', 'to', fmt(r.brain))); hero.title = fmt(r.values) + ' real values from ' + fmt(r.workflows) + ' public workflows';
     const bars = el('div', 'hbars'); const max = Math.log10(r.values); const pct = (n) => Math.log10(Math.max(n, 1)) / max * 100;
     [['values', r.values, ''], ['old rule', r.original, 'bad'], ['+ filters', r.exact_rules, 'warn'], ['brain', r.brain, 'brain'], ['real keys', r.credential_looking, 'ok']].forEach(([l, n, c]) => bars.append(hrow(l, pct(n), fmt(n), c)));
-    b.append(bars);
-    const f = el('div', 'limits'); const t = el('span', 'limit'); t.append(icon('tip'), document.createTextNode('log scale · 3,300 public workflows')); f.append(t); b.append(f);
+    const t = el('span', 'limit'); t.append(icon('tip'), document.createTextNode('log scale · ' + fmt(r.workflows) + ' public workflows')); const f = el('div', 'limits'); f.append(t);
+    st.append(hero, bars, f);
   }
-  function drawHeld(rows) {
-    const b = $('pHeldBody'); b.replaceChildren(); const short = ['Old', '+Filters', 'Prev', 'Brain'];
-    const wrap = el('div', 'minis');
-    [['False alarms per 1,000', 'false_alarms_per_1000', 'warn', 'bad'], ['F1 score', 'f1', 'ok', 'ok'], ['Unseen kinds found', 'unseen_provider_recall', 'ok', 'ok']].forEach(([title, key, ic]) => {
-      const m = el('div', 'mini'); const h = el('h3'); h.append(icon(ic === 'warn' ? 'warn' : 'check'), document.createTextNode(title)); m.append(h);
-      const max = key === 'false_alarms_per_1000' ? Math.max(...rows.map((r) => r[key])) : 1;
-      rows.forEach((r, i) => m.append(hrow(short[i], r[key] / max * 100, key === 'false_alarms_per_1000' ? String(Math.round(r[key])) : r[key].toFixed(2), i === 3 ? 'brain' : '')));
-      wrap.append(m);
-    });
-    b.append(wrap);
+
+  const cls = (ch) => /[A-Z]/.test(ch) ? 'u' : /[a-z]/.test(ch) ? 'l' : /[0-9]/.test(ch) ? 'd' : 's';
+  function renderBrain(r, value, out) {
+    out.replaceChildren(); const t = r.trace; const flow = el('div', 'flow' + (r.skip ? '' : ''));
+    // 1 reads
+    const a = el('div', 'fcol'); const ha = el('h3'); ha.append(icon('file'), document.createTextNode('Reads')); a.append(ha);
+    const chars = el('div', 'chars'); [...value].slice(0, 48).forEach((c, i) => { const x = el('span', 'ch ' + cls(c), c); x.style.animationDelay = i * 14 + 'ms'; chars.append(x); }); a.append(chars);
+    const kw = el('div', 'kw'); t.key_words.forEach((w) => kw.append(el('span', null, w))); a.append(kw);
+    const mb = el('div', 'mini-bars'); [['length', 'Length'], ['variety (entropy)', 'Variety'], ['digit share', 'Digits'], ['symbol share', 'Symbols']].forEach(([k, l]) => { const v = (t.dense.find((x) => x[0] === k) || [0, 0])[1]; const row = el('div', 'mb'); const bar = el('div'); const i = el('i'); bar.append(i); row.append(el('span', null, l), bar); mb.append(row); requestAnimationFrame(() => requestAnimationFrame(() => { i.style.width = Math.min(v, 1) * 100 + '%'; })); });
+    a.append(mb); a.title = t.pieces + ' pieces fired';
+    // 2 neurons
+    const b = el('div', 'fcol' + (r.skip ? ' ghost' : '')); const hb = el('h3'); hb.append(icon('brain'), document.createTextNode('64 neurons vote')); b.append(hb);
+    const grid = el('div', 'neurons'); const maxV = Math.max(...t.votes.map(Math.abs), 1e-6);
+    t.neurons.forEach((n, i) => { const c = el('div', 'neuron' + (n > 0 ? '' : ' off')); if (n > 0) { const v = t.votes[i]; c.style.background = v >= 0 ? 'var(--bad)' : 'var(--ok)'; c.style.opacity = String(.25 + .75 * Math.abs(v) / maxV); } else { c.style.opacity = '1'; } c.style.animationDelay = i * 10 + 'ms'; c.title = 'neuron ' + (i + 1) + (n > 0 ? ' · vote ' + (t.votes[i] >= 0 ? '+' : '') + t.votes[i].toFixed(2) : ' · silent'); grid.append(c); });
+    const lg = el('div', 'legend2'); [['var(--bad)', 'secret'], ['var(--ok)', 'harmless']].forEach(([c, l]) => { const s2 = el('span'); const i2 = el('i'); i2.style.background = c; s2.append(i2, document.createTextNode(l)); lg.append(s2); }); b.append(grid, lg);
+    // 3 score
+    const c = el('div', 'fcol'); const hc = el('h3'); hc.append(icon('proof'), document.createTextNode('Score')); c.append(hc);
+    const sc = el('div', r.skip ? 'ghost' : ''); const pctv = t.score * 100; const big = el('div', 'bigpct', pctv < 1 ? '<1%' : Math.round(pctv) + '%'); sc.append(big);
+    const tr = el('div', 'track'); tr.style.marginBlock = '10px'; const bd = el('div', 'bead' + (r.flagged ? ' alarm' : '')); tr.append(bd); sc.append(tr);
+    const ticks = el('div', 'ticks'); [[r.confirm, 'check'], [r.sure, 'alarm']].forEach(([x, l]) => { const s2 = el('span', null, l); s2.style.left = x * 100 + '%'; ticks.append(s2); }); sc.append(ticks);
+    requestAnimationFrame(() => requestAnimationFrame(() => { bd.style.left = Math.max(2, Math.min(t.score, 1) * 100) + '%'; }));
+    const sum = t.z - t.bias; const math = el('div', 'math'); [['Σ ' + sum.toFixed(1)], ['+ ' + t.bias.toFixed(1)], ['= ' + t.z.toFixed(1)]].forEach(([x]) => math.append(el('span', null, x))); sc.append(math); c.append(sc);
+    const v = el('div', 'verdict ' + (r.flagged ? 'yes' : 'no')); v.append(icon(r.flagged ? 'warn' : 'check'), document.createTextNode(r.flagged ? 'Alarm' : 'Quiet')); v.style.fontSize = '18px';
+    c.append(v);
+    if (r.skip) { const k = el('span', 'limit'); k.append(icon('dash'), document.createTextNode('rules decide first: ' + r.skip)); c.append(k); }
+    const o = el('div', 'verdict ' + (r.old ? 'yes' : 'no')); o.append(icon(r.old ? 'warn' : 'check'), document.createTextNode('old rule: ' + (r.old ? 'alarm' : 'quiet'))); o.style.fontSize = '12.5px'; c.append(o);
+    const ar = () => { const x = el('div', 'arrow'); x.append(icon('arrow')); return x; };
+    flow.append(a, ar(), b, ar(), c); out.append(flow);
   }
-  function drawExam(ex) {
-    const b = $('pExamBody'); b.replaceChildren(); b.style.display = 'grid'; b.style.gap = '12px';
-    const detail = el('div'); let sel = null;
-    const showCase = (c, d) => {
-      if (sel) sel.classList.remove('sel'); sel = d; d.classList.add('sel'); detail.replaceChildren();
-      const box = el('div', 'case'); box.append(el('span', 'k', c.key), el('span', 'v', c.preview));
-      const lab = el('span', 'verdict ' + (c.secret ? 'yes' : 'no')); lab.append(icon(c.secret ? 'key' : 'dash'), document.createTextNode(c.secret ? 'secret' : 'harmless')); box.append(lab);
-      [['Old', c.old], ['Brain', c.brain]].forEach(([n, v]) => { const x = el('span', 'verdict ' + (v ? 'yes' : 'no')); x.append(icon(v ? 'warn' : 'check'), document.createTextNode(n + (n === 'Brain' && c.score != null ? ' ' + Math.round(c.score * 100) + '%' : ''))); box.append(x); });
-      detail.append(box);
-    };
-    [['Old rule', 'old'], ['Brain', 'brain']].forEach(([label, k]) => {
-      const row = el('div', 'exrow'); const sc = el('div', 'sc'); const n = el('span', null, '0'); sc.append(n, el('small', null, '/' + ex[k].total)); countUp(n, ex[k].correct, false);
-      const left = el('div'); left.append(el('span', 'small', label), sc);
-      const dots = el('div', 'dots');
-      ex.cases.forEach((c, i) => { const ok = (k === 'old' ? c.old : c.brain) === c.secret; const d = el('button', 'dot' + (ok ? '' : ' bad')); d.title = c.key; d.setAttribute('aria-label', c.key + (ok ? ' right' : ' wrong')); d.onclick = () => showCase(c, d); d.style.transitionDelay = i * 22 + 'ms'; dots.append(d); setTimeout(() => d.classList.add('in'), 30); });
-      row.append(left, dots); b.append(row);
-      const foot = el('div', 'exfoot'); const fa = el('span', 'badge2 ' + (ex[k].fp ? 'bad' : 'ok')); fa.append(icon('warn'), document.createTextNode(String(ex[k].fp))); fa.title = 'false alarms';
-      const ms = el('span', 'badge2 ' + (ex[k].fn ? 'bad' : 'ok')); ms.append(icon('x'), document.createTextNode(String(ex[k].fn))); ms.title = 'missed secrets'; foot.append(fa, ms); b.append(foot);
-    });
-    b.append(detail);
-    const f = el('div', 'limits'); const t = el('span', 'limit'); t.append(icon('tip'), document.createTextNode('31 hand-made cases · red = wrong')); f.append(t); b.append(f);
-  }
-  function verdictCard(title, flagged, extra) {
-    const c = el('div', 'vcard ' + (flagged ? 'alarm' : 'calm')); c.append(el('h3', null, title)); const big = el('div', 'big'); big.append(icon(flagged ? 'warn' : 'check'), el('span', null, flagged ? 'Alarm' : 'Quiet')); c.append(big); if (extra) c.append(extra); return c;
-  }
-  function renderLab(r, out) {
-    out.replaceChildren(); const vs = el('div', 'vs');
-    vs.append(verdictCard('Old rule', r.old));
-    let extra = null;
-    if (r.skip) { extra = el('div', 'verdict no'); extra.append(icon('dash'), document.createTextNode(r.skip)); }
-    else if (r.score != null) { const tr = el('div', 'track'); const bd = el('div', 'bead' + (r.brain ? ' alarm' : '')); tr.append(bd); requestAnimationFrame(() => requestAnimationFrame(() => { bd.style.left = Math.max(2, Math.min(r.score, 1) * 100) + '%'; })); extra = el('div'); extra.style.display = 'grid'; extra.style.gap = '6px'; extra.append(tr, el('span', 'small mono', Math.round(r.score * 100) + '%')); }
-    vs.append(verdictCard('Brain', r.brain, extra)); out.append(vs);
-  }
-  function drawLab(presets) {
-    const b = $('pLabBody'); b.replaceChildren(); const lab = el('div', 'lab'); b.append(lab);
-    const chips = el('div', 'row'); const two = el('div', 'two'); const ki = el('input'); ki.type = 'text'; ki.id = 'labKey'; ki.setAttribute('aria-label', 'Key name'); ki.placeholder = 'KEY'; ki.value = presets[0].key;
-    const vi = el('input'); vi.type = 'text'; vi.id = 'labValue'; vi.setAttribute('aria-label', 'Value'); vi.placeholder = 'value'; vi.value = presets[0].value; vi.autocomplete = 'off'; two.append(ki, vi);
+  function stepBrain(st, d) {
+    const presets = d.presets; const ctl = el('div', 'lab'); const chips = el('div', 'row'); const two = el('div', 'two');
+    const ki = el('input'); ki.type = 'text'; ki.setAttribute('aria-label', 'Key name'); ki.placeholder = 'KEY'; ki.value = presets[0].key;
+    const vi = el('input'); vi.type = 'text'; vi.setAttribute('aria-label', 'Value'); vi.placeholder = 'value'; vi.value = presets[0].value; vi.autocomplete = 'off'; two.append(ki, vi);
     const out = el('div'); const lock = el('span', 'limit'); lock.append(icon('lock'), document.createTextNode('Replay: presets only')); lock.hidden = true;
     let timer = null, seq = 0;
     const judge = async () => {
       const key = ki.value.trim(), value = vi.value, my = ++seq; if (!key) { out.replaceChildren(); return; }
       let r = presets.find((p) => p.key === key && p.value === value);
-      if (!r && mode === 'live') { try { r = await (await fetch('/api/lab', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, place: 'env-job' }) })).json(); } catch (e) { r = null; } }
-      if (my !== seq) return; lock.hidden = !!r || mode === 'live'; if (r && !r.error) renderLab(r, out); else out.replaceChildren();
+      if (!r && mode === 'live') { try { r = await (await fetch('/api/brain', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, place: 'env-job' }) })).json(); } catch (e) { r = null; } }
+      if (my !== seq) return; lock.hidden = !!r || mode === 'live'; if (r && r.trace) renderBrain(r, value, out); else out.replaceChildren();
     };
     presets.forEach((p) => { const c = el('button', 'chip', p.label); c.onclick = () => { ki.value = p.key; vi.value = p.value; judge(); }; chips.append(c); });
     [ki, vi].forEach((i) => i.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(judge, 220); }));
-    lab.append(chips, two, out, lock); judge();
+    ctl.append(chips, two); st.append(ctl, out, lock); judge();
   }
-  function drawSpeed(ex, m) {
-    const b = $('pSpeedBody'); b.replaceChildren(); const g = el('div', 'tiles2'); const us = ex.microseconds_per_value;
-    [['clock', us.toFixed(1) + ' µs', 'per value'], ['brain', fmt(Math.round(1e6 / us)), 'values per second'], ['grid', fmt(m.weights), 'weights'], ['box', m.json_kb + ' KB', 'inside the program']].forEach(([ic, big, small]) => { const s = el('div', 'stat'); s.append(icon(ic), el('b', null, big), el('span', null, small)); g.append(s); });
-    b.append(g);
+
+  function lineChart(title, ic, series, o) {
+    const W = 340, H = 160, L = 34, B = 24, T = 8, R = 8; const box = el('div', 'chart'); const h = el('h3'); h.append(icon(ic), document.createTextNode(title)); box.append(h);
+    const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); box.append(svg);
+    const xs = (x) => L + (x - 1) / (o.n - 1) * (W - L - R), ys = (y) => T + (1 - (y - o.min) / (o.max - o.min)) * (H - T - B);
+    const add = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); if (text != null) e.textContent = text; svg.append(e); return e; };
+    add('line', { x1: L, y1: T, x2: L, y2: H - B, class: 'axis' }); add('line', { x1: L, y1: H - B, x2: W - R, y2: H - B, class: 'axis' });
+    add('text', { x: L - 4, y: T + 8, 'text-anchor': 'end' }, o.max.toFixed(o.dec)); add('text', { x: L - 4, y: H - B, 'text-anchor': 'end' }, o.min.toFixed(o.dec)); add('text', { x: W - R, y: H - 6, 'text-anchor': 'end' }, 'epoch'); add('text', { x: L, y: H - 6 }, '1');
+    if (o.divider) { add('line', { x1: xs(o.divider), y1: T, x2: xs(o.divider), y2: H - B, class: 'axis div' }); add('text', { x: xs(o.divider) + 3, y: T + 18 }, 'mining ×6'); }
+    series.forEach((s) => { const pts = s.pts.map(([x, y]) => `${xs(x).toFixed(1)},${ys(y).toFixed(1)}`).join(' '); const l = add('polyline', { points: pts, class: 'ln', stroke: s.color, pathLength: '1' }); requestAnimationFrame(() => requestAnimationFrame(() => l.classList.add('go'))); });
+    if (o.mark) { const [x, y] = o.mark; add('circle', { cx: xs(x), cy: ys(y), r: 4.5, fill: 'var(--ok)', stroke: 'var(--panel)', 'stroke-width': 2 }); }
+    return box;
   }
-  function drawRepro() {
-    const b = $('pReproBody'); b.replaceChildren(); b.style.display = 'grid'; b.style.gap = '8px';
-    ['cargo test --test ml_secret_test', 'cargo test', 'python3 ml/secrets/evaluate.py'].forEach((c) => {
-      const d = el('div', 'cmd'); d.append(el('code', null, c)); const btn = el('button'); btn.append(icon('copy2')); btn.title = 'Copy'; btn.setAttribute('aria-label', 'Copy');
-      btn.onclick = () => { try { navigator.clipboard.writeText(c).catch(() => {}); } catch (e) { /* ignore */ } }; d.append(btn); b.append(d);
+  function stepTraining(st, d) {
+    const t = d.evidence.training; const all = [...t.stage1, ...t.stage2.map((r) => [r[0] + 40, r[1], r[2]])];
+    const lossMax = Math.max(...all.map((r) => r[1])); const apMin = Math.floor(Math.min(...all.map((r) => r[2])) * 100) / 100;
+    const n = all.length; const best = t.stage2.find((r) => r[0] === t.best_epoch); const two = el('div', 'two-col');
+    two.append(
+      lineChart('Mistakes while learning (loss)', 'hist', [{ pts: all.map((r) => [r[0], r[1]]), color: 'var(--bad)' }], { n, min: 0, max: Math.ceil(lossMax * 10) / 10, dec: 1, divider: 41 }),
+      lineChart('Accuracy on unseen examples', 'check', [{ pts: all.map((r) => [r[0], r[2]]), color: 'var(--ok)' }], { n, min: apMin, max: 1, dec: 2, divider: 41, mark: best ? [best[0] + 40, best[2]] : null })
+    );
+    const c = t.composition; const total = Object.values(c).reduce((a, b) => a + b, 0);
+    const segs = [['real_negatives', 'Real values', 'var(--ok)'], ['generated_lookalikes', 'Look-alikes', 'var(--info)'], ['handwritten_credentials', 'Written keys', 'var(--warn)'], ['gitleaks_credentials', 'Community key formats', 'var(--bad)']];
+    const bar = el('div', 'stack-bar'); const lg = el('div', 'legend');
+    segs.forEach(([k, label, col]) => { const i = el('i'); i.style.background = col; bar.append(i); requestAnimationFrame(() => requestAnimationFrame(() => { i.style.width = c[k] / total * 100 + '%'; })); const l = el('span', 'lg'); const dot = el('i'); dot.style.background = col; l.append(dot, document.createTextNode(label + ' '), el('b', null, fmt(c[k]))); lg.append(l); });
+    const chips = el('div', 'limits'); [['shield', fmt(t.mined_negatives) + ' hard negatives counted ×6'], ['lock', '31 key families never shown'], ['key', 'split by repository']].forEach(([ic, tx]) => { const x = el('span', 'limit'); x.style.color = 'var(--scan)'; x.style.background = 'var(--scan-soft)'; x.append(icon(ic), document.createTextNode(tx)); chips.append(x); });
+    st.append(two, bar, lg, chips);
+  }
+  function stepResults(st, d) {
+    const rows = d.evidence.held_out, ab = d.evidence.ablation; const short = ['Old', '+Filters', 'Prev', 'Brain']; const wrap = el('div', 'minis');
+    [['False alarms per 1,000', 'false_alarms_per_1000', 'warn'], ['F1 score', 'f1', 'check'], ['Unseen kinds found', 'unseen_provider_recall', 'check']].forEach(([title, key, ic]) => {
+      const m = el('div', 'mini'); const h = el('h3'); h.append(icon(ic), document.createTextNode(title)); m.append(h);
+      const max = key === 'false_alarms_per_1000' ? Math.max(...rows.map((r) => r[key])) : 1;
+      rows.forEach((r, i) => m.append(hrow(short[i], r[key] / max * 100, key === 'false_alarms_per_1000' ? String(Math.round(r[key])) : r[key].toFixed(2), i === 3 ? 'brain' : '')));
+      wrap.append(m);
     });
-    const f = el('div', 'limits'); [['Positives are generated, not leaked'], ['Real-data precision rests on a handful of values'], ['64-char hex keys look like hashes']].forEach(([t]) => { const l = el('span', 'limit'); l.append(icon('warn'), document.createTextNode(t)); f.append(l); }); b.append(f);
+    const m = el('div', 'mini'); const h = el('h3'); h.append(icon('key'), document.createTextNode('What it reads (ROC-AUC)')); m.append(h);
+    [['Name', ab.key.roc_auc, ''], ['Value', ab.value.roc_auc, ''], ['Both', ab.full.roc_auc, 'brain']].forEach(([l, v, c]) => m.append(hrow(l, v * 100, v.toFixed(3), c)));
+    wrap.append(m); st.append(wrap);
+  }
+  function stepExam(st, d) {
+    const ex = d.exam; const detail = el('div'); let sel = null;
+    const showCase = (c, dot) => {
+      if (sel) sel.classList.remove('sel'); sel = dot; dot.classList.add('sel'); detail.replaceChildren();
+      const box = el('div', 'case'); box.append(el('span', 'k', c.key), el('span', 'v', c.preview));
+      const lab = el('span', 'verdict ' + (c.secret ? 'yes' : 'no')); lab.append(icon(c.secret ? 'key' : 'dash'), document.createTextNode(c.secret ? 'secret' : 'harmless')); box.append(lab);
+      [['Old', c.old], ['Brain', c.brain]].forEach(([nm, v]) => { const x = el('span', 'verdict ' + (v ? 'yes' : 'no')); x.append(icon(v ? 'warn' : 'check'), document.createTextNode(nm + (nm === 'Brain' && c.score != null ? ' ' + Math.round(c.score * 100) + '%' : ''))); box.append(x); });
+      detail.append(box);
+    };
+    [['Old rule', 'old'], ['Brain', 'brain']].forEach(([label, k]) => {
+      const row = el('div', 'exrow'); const sc = el('div', 'sc'); const nn = el('span', null, '0'); sc.append(nn, el('small', null, '/' + ex[k].total)); countUp(nn, ex[k].correct, false);
+      const left = el('div'); left.append(el('span', 'small', label), sc); const dots = el('div', 'dots');
+      ex.cases.forEach((c, i) => { const ok = (k === 'old' ? c.old : c.brain) === c.secret; const dt = el('button', 'xdot' + (ok ? '' : ' bad')); dt.title = c.key; dt.setAttribute('aria-label', c.key + (ok ? ' right' : ' wrong')); dt.onclick = () => showCase(c, dt); dt.style.transitionDelay = i * 22 + 'ms'; dots.append(dt); setTimeout(() => dt.classList.add('in'), 30); });
+      row.append(left, dots); st.append(row);
+      const foot = el('div', 'exfoot'); const fa = el('span', 'badge2 ' + (ex[k].fp ? 'bad' : 'ok')); fa.append(icon('warn'), document.createTextNode(String(ex[k].fp))); fa.title = 'false alarms';
+      const ms = el('span', 'badge2 ' + (ex[k].fn ? 'bad' : 'ok')); ms.append(icon('x'), document.createTextNode(String(ex[k].fn))); ms.title = 'missed secrets'; foot.append(fa, ms); st.append(foot);
+    });
+    st.append(detail);
+    const us = ex.microseconds_per_value, m = d.evidence.model; const g = el('div', 'tiles2');
+    [['clock', us.toFixed(1) + ' µs', 'per value'], ['brain', fmt(Math.round(1e6 / us)), 'values per second'], ['grid', fmt(m.weights), 'weights'], ['box', m.json_kb + ' KB', 'in the program']].forEach(([ic, big, small]) => { const x = el('div', 'stat'); x.append(icon(ic), el('b', null, big), el('span', null, small)); g.append(x); });
+    st.append(g);
+  }
+  function stepCode(st, d) {
+    const tabs = el('div', 'tabs2'); const box = el('pre', 'code'); const code = el('code'); box.append(code);
+    const show = (k, btn) => { code.textContent = d.evidence.code[k]; tabs.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === btn))); };
+    [['rust', 'Runs in the product (Rust)'], ['python', 'Trains it (Python)']].forEach(([k, l]) => { const b = el('button', 'chip', l); b.setAttribute('aria-pressed', 'false'); b.onclick = () => show(k, b); tabs.append(b); });
+    st.append(tabs, box); show('rust', tabs.firstChild);
+    ['cargo test --test ml_secret_test', 'cargo test', 'python3 ml/secrets/evaluate.py'].forEach((c) => {
+      const dd = el('div', 'cmd'); dd.append(el('code', null, c)); const btn = el('button'); btn.append(icon('copy2')); btn.title = 'Copy'; btn.setAttribute('aria-label', 'Copy');
+      btn.onclick = () => { try { navigator.clipboard.writeText(c).catch(() => {}); } catch (e) { /* ignore */ } }; dd.append(btn); st.append(dd);
+    });
+    const f = el('div', 'limits'); ['Positives are generated, not leaked', 'Real-data precision rests on a handful of values', '64-char hex keys look like hashes'].forEach((t) => { const l = el('span', 'limit'); l.append(icon('warn'), document.createTextNode(t)); f.append(l); }); st.append(f);
+  }
+
+  // ---- library of training workflows (live only) ----
+  async function liveLibrary() {
+    const r = await fetch('/api/library'); if (!r.ok) return; const lib = await r.json(); const byName = new Map(lib.files.map((f) => [f.file, f]));
+    $('libCard').hidden = false; let tab = 'cried_wolf', sel = null;
+    const TABS = [['cried_wolf', 'Old rule cried wolf', 'warn'], ['brain_alarms', 'Brain alarms', 'brain'], ['never_seen', 'Never seen (test)', 'lock'], ['tangled', 'Tangled', 'order'], ['big', 'Biggest', 'flow'], ['all', 'All', 'grid']];
+    const grid = $('libGrid'), tabs = $('libTabs'), q = $('libSearch');
+    const draw = () => {
+      tabs.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.k === tab)));
+      const term = q.value.trim().toLowerCase(); let list;
+      if (term) list = lib.files.filter((f) => f.file.toLowerCase().includes(term)).slice(0, 120);
+      else if (tab === 'all') list = lib.files.filter((f) => f.readable).slice(0, 120);
+      else list = (lib.picks[tab] || []).map((n) => byName.get(n)).filter(Boolean);
+      grid.replaceChildren();
+      list.forEach((f) => {
+        const b = el('button', 'lf' + (sel === f.file ? ' sel' : '')); b.append(el('b', null, f.name), el('small', null, f.repo));
+        const n = el('div', 'nums'); const o = el('span', 'o'); o.append(icon('warn'), document.createTextNode(String(f.old_alarms ?? '–'))); o.title = 'old rule alarms'; const nb = el('span', 'n'); nb.append(icon('brain'), document.createTextNode(String(f.brain_alarms ?? '–'))); nb.title = 'brain alarms';
+        n.append(o, nb, el('span', 'sp' + (f.split === 'test' ? ' test' : ''), f.split === 'test' ? 'TEST' : f.split)); b.append(n);
+        b.onclick = async () => {
+          const rr = await fetch('/api/lib?name=' + encodeURIComponent(f.file)); if (!rr.ok) return; const j = await rr.json(); sel = f.file;
+          document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', 'false')); setText(j.content, null); draw(); run();
+        };
+        grid.append(b);
+      });
+      if (!list.length) grid.append(el('div', 'empty', '–'));
+    };
+    TABS.forEach(([k, l, ic]) => { const b = el('button', 'chip'); b.dataset.k = k; b.append(icon(ic), document.createTextNode(l)); b.onclick = () => { tab = k; q.value = ''; draw(); }; tabs.append(b); });
+    q.addEventListener('input', draw); draw();
   }
 
   (async function init() {
@@ -762,7 +930,7 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
     m.title = mode === 'live' ? 'Running the real PipeChecker on this computer' : mode === 'recorded' ? 'Recorded real runs of the examples. Run pipechecker gui to check your own files.' : '';
     drawSamples(); drawGutter();
     const cards = document.querySelectorAll('.sample'); if (cards[1]) cards[1].click();
-    if (mode === 'live') liveFiles().catch(() => {});
+    if (mode === 'live') { liveFiles().catch(() => {}); liveLibrary().catch(() => {}); }
     updateRun();
     if (location.hash === '#proof') show('proof');
   })();

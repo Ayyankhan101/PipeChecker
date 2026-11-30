@@ -220,6 +220,25 @@ pub fn lab(key: &str, value: &str, place: &str) -> Value {
     })
 }
 
+/// Everything the "how the brain reads a value" view needs: the network's real internals plus both verdicts.
+pub fn brain(key: &str, value: &str, place: &str) -> Value {
+    use crate::auditors::secret_model::{confirm_threshold, sure_threshold, trace};
+    let place = match place {
+        "with" => "with",
+        "env-workflow" => "env-workflow",
+        "env-step" => "env-step",
+        _ => "env-job",
+    };
+    let value: String = value.chars().take(2000).collect();
+    let e = explain_value(key, &value, place, true);
+    json!({
+        "key": key, "preview": mask(&value), "length": value.chars().count(),
+        "old": is_potential_secret(key, &value), "flagged": e.flagged, "skip": e.skip_reason,
+        "path": e.path, "confirm": confirm_threshold(), "sure": sure_threshold(),
+        "trace": trace(key, &value, place),
+    })
+}
+
 const PRESETS: &[(&str, &str, &str)] = &[
     ("Password", "DEPLOY_PASSWORD", "Zx9Qm2LkP7vR4tYw8NcB3hJf"),
     (
@@ -243,7 +262,7 @@ pub fn proof() -> Value {
     let presets: Vec<Value> = PRESETS
         .iter()
         .map(|(label, key, value)| {
-            let mut r = lab(key, value, "env-job");
+            let mut r = brain(key, value, "env-job");
             r["label"] = json!(label);
             r["value"] = json!(value);
             r
@@ -288,6 +307,16 @@ mod tests {
         let p = proof();
         assert_eq!(p["evidence"]["held_out"].as_array().unwrap().len(), 4);
         assert_eq!(p["presets"].as_array().unwrap().len(), 6);
+        let t = &p["presets"][0]["trace"];
+        assert_eq!(t["neurons"].as_array().unwrap().len(), 64);
+        assert_eq!(t["votes"].as_array().unwrap().len(), 64);
+        let sum: f64 = t["votes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .sum();
+        assert!((sum + t["bias"].as_f64().unwrap() - t["z"].as_f64().unwrap()).abs() < 1e-3);
         assert!(p["evidence"]["real"]["values"].as_i64().unwrap() > 30000);
     }
 }
