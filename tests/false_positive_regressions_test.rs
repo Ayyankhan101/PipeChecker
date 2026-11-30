@@ -111,7 +111,8 @@ fn gitlab_jobs_are_not_unknown_top_level_keys() {
 fn numeric_and_boolean_env_values_are_plain_text() {
     // `20` and `true` must reach the secret check as "20" and "true", not as Rust debug strings.
     let yaml = "on: push\nenv:\n  NODE_VERSION: 20\n  ENABLED: true\njobs:\n  a:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n";
-    let pipeline = pipechecker::parsers::parse(yaml, pipechecker::models::Provider::GitHubActions).unwrap();
+    let pipeline =
+        pipechecker::parsers::parse(yaml, pipechecker::models::Provider::GitHubActions).unwrap();
     let get = |k: &str| {
         pipeline
             .env
