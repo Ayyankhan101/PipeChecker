@@ -65,8 +65,8 @@ pub fn hardcoded_secret_verdict(
     }
     let score = super::secret_model::score(key, value, where_);
     let heuristic = is_potential_secret(key, value);
-    let flagged = (heuristic && score >= super::secret_model::CONFIRM_THRESHOLD)
-        || score >= super::secret_model::SURE_THRESHOLD;
+    let flagged = (heuristic && score >= super::secret_model::confirm_threshold())
+        || score >= super::secret_model::sure_threshold();
     flagged.then_some(Verdict {
         ml_score: Some(score),
     })
@@ -338,7 +338,8 @@ fn scan_yaml_for_secrets(
 
 /// Check if a key-value pair looks like it might be a hardcoded secret
 /// Values that cannot be a hardcoded credential, decided by exact rules: empty, a `${{ ... }}` reference,
-/// a boolean/null word, a number, a version such as `v1.2.3` or `20.11-rc1`, or a relative path.
+/// a boolean/null word, a number, a version such as `v1.2.3` or `20.11-rc1`, a relative path, or text that
+/// contains whitespace or starts with a dash (flags, globs, regexes, config snippets).
 /// Applied before the learned scorer so the network only judges values that could really be secrets.
 pub fn clearly_not_secret(key: &str, value: &str) -> bool {
     let v = value.trim();
@@ -355,6 +356,14 @@ pub fn clearly_not_secret(key: &str, value: &str) -> bool {
         return true;
     }
     if v.starts_with("./") || v.starts_with("../") || v.starts_with("~/") {
+        return true;
+    }
+    // Command-line flags, globs, regexes and config snippets: multi-word text or a leading dash. Credentials have
+    // neither; PEM private keys and Basic/Bearer headers are the exceptions.
+    let credential_header = ["-----BEGIN", "Basic ", "Bearer ", "token "]
+        .iter()
+        .any(|h| v.starts_with(h));
+    if !credential_header && (v.chars().any(char::is_whitespace) || v.starts_with('-')) {
         return true;
     }
     is_digest_under_digest_key(key, v)

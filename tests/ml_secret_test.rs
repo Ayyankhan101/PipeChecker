@@ -95,6 +95,10 @@ fn exact_prefilter_rules() {
         ("KEY", "./keys/ci.pem"),
         ("GIT_COMMIT", "3f2a9c1d4e5b6a7f8091a2b3c4d5e6f708192a3b"),
         ("RELEASE_SHA256", &"ab".repeat(32)),
+        ("CFLAGS", "-Dfoo=bar -O2"),
+        ("MAVEN_OPTS", "-Xmx2g -XX:+UseG1GC"),
+        ("filters", "src:\n  - 'apps/**'"),
+        ("REGEX", "^Microsoft.Terminal.*\\.msixbundle$ x"),
     ] {
         assert!(clearly_not_secret(key, value), "{key}={value}");
     }
@@ -104,4 +108,9 @@ fn exact_prefilter_rules() {
         "3f2a9c1d4e5b6a7f8091a2b3c4d5e6f708192a3b"
     ));
     assert!(!clearly_not_secret("PASSWORD", "hunter2!"));
+    // credentials that legitimately contain spaces or a dash prefix are not skipped
+    // built at run time so that no key header sits in the source file
+    let pem_header = ["-----", "BEGIN", " RSA PRIVATE KEY", "-----\nMIIEow"].concat();
+    assert!(!clearly_not_secret("KEY", &pem_header));
+    assert!(!clearly_not_secret("AUTH", "Bearer abc123def456ghi789"));
 }

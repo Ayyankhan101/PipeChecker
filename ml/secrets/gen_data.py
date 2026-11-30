@@ -79,7 +79,14 @@ FORMATS = {
     "huggingface": lambda: "hf_" + rs(string.ascii_letters, 34),
     "sentry_dsn": lambda: f"https://{rs(HEX, 32)}@o{digits(6)}.ingest.sentry.io/{digits(7)}",
 }
-UNSEEN = {"slack_webhook", "digitalocean", "mailgun", "azure_sas", "discord_bot", "docker_pat"}
+PROVIDER = {  # provider of each hand-written format, so whole providers can be held out together with gitleaks rules
+    "github_pat": "github", "github_fine": "github", "github_app": "github", "aws_access": "aws", "aws_secret": "aws",
+    "slack_bot": "slack", "slack_webhook": "slack", "stripe": "stripe", "google_api": "gcp", "sendgrid": "sendgrid",
+    "twilio": "twilio", "npm": "npm", "pypi": "pypi", "jwt": "jwt", "pem": "private", "discord_bot": "discord",
+    "heroku_uuid": "heroku", "mailgun": "mailgun", "digitalocean": "digitalocean", "gitlab_pat": "gitlab",
+    "docker_pat": "docker", "azure_sas": "azure", "openai": "openai", "anthropic": "anthropic",
+    "huggingface": "huggingface", "sentry_dsn": "sentry",
+}  # everything else (hex/base64 keys, passwords, URLs, auth headers) is provider "generic" and is never held out
 
 # ---- hard negatives: values that look credential-like but are not --------------------------------------
 PLACEHOLDERS = ["changeme", "your-token-here", "xxxxxxxxxxxxxxxx", "<TOKEN>", "REPLACE_ME", "dummy", "example",
@@ -92,7 +99,7 @@ DEFAULT_PASSWORDS = ["postgres", "password", "root", "admin", "test", "mysql", "
 def hardneg():
     kind = rng.choice(["sha1", "sha256", "uuid", "version", "url", "path", "placeholder", "default_pw", "bool",
                        "number", "timestamp", "image", "digest", "short_word", "csv", "integrity", "expr", "json_list", "jvm_opts", "regex", "size",
-                       "author", "refname", "sentence", "flags"])
+                       "author", "refname", "sentence", "flags", "client_id", "graphql_id", "app_id", "node_id"])
     if kind == "sha1":
         return rs(HEX, 40)
     if kind == "sha256":
@@ -141,6 +148,14 @@ def hardneg():
         return " ".join(rs(string.ascii_lowercase, rng.randint(2, 9)) for _ in range(rng.randint(3, 9)))
     if kind == "flags":
         return " ".join("--" + rs(string.ascii_lowercase, rng.randint(3, 9)) + rng.choice(["", "=" + rs(string.ascii_lowercase, 4)]) for _ in range(rng.randint(1, 4)))
+    if kind == "client_id":
+        return rng.choice(["Iv1.", "Iv23li", "Ov23li", "client_", ""]) + rs(ALNUM, rng.choice([14, 16, 20]))
+    if kind == "graphql_id":
+        return rng.choice(["LA_kwDO", "PVT_kwDO", "MDQ6VXNlcj", "R_kgDO", "PR_kwDO", "I_kwDO"]) + rs(B64URL, rng.randint(8, 22))
+    if kind == "app_id":
+        return digits(rng.randint(5, 10))
+    if kind == "node_id":
+        return rng.choice(["node-", "id-", "run-", "job-"]) + rs(HEX, rng.choice([8, 12, 16]))
     return "${{ " + rng.choice(["github.token", "github.sha", "steps.x.outputs.token", "env.TOKEN", "inputs.password", "vars.KEY", "needs.a.outputs.t"]) + " }}"
 
 
@@ -155,8 +170,14 @@ def repo_split(repo):
 
 def main():
     real = [json.loads(l) for l in open(DATA / "real.jsonl")]
+    leaks = json.load(open(DATA / "gitleaks_samples.json"))
     keys = {"env": [r["key"] for r in real if r["where"] != "with"], "with": [r["key"] for r in real if r["where"] == "with"]}
     secretish = {w: [k for k in ks if SECRETISH.search(k)] for w, ks in keys.items()}
+    idkeys = [k for k in set(keys["env"]) | set(keys["with"]) if re.search(r"(^|[_-])ids?$", k, re.I)]
+    providers = sorted(set(PROVIDER.values()) | {v["provider"] for v in leaks.values()})
+    held_out = set(random.Random(5).sample(providers, len(providers) // 4))
+    held_out.discard("generic")
+    print(f"{len(providers)} providers, {len(held_out)} held out entirely")
     out = []
     for r in real:
         out.append(dict(key=r["key"], value=r["value"], where=r["where"], label=0, src="real", split=repo_split(r["repo"])))
@@ -169,23 +190,48 @@ def main():
             if not credential or not NONCRED_KEY.search(k):
                 return k, ("with" if w == "with" else "env-step")
 
+    def provider_key(provider):
+        word = rng.choice(["API_KEY", "TOKEN", "SECRET", "KEY", "ACCESS_TOKEN", "CLIENT_SECRET", "PASSWORD"])
+        if rng.random() < 0.3:
+            return f"{provider}-{word}".lower().replace("_", "-"), "with"
+        return f"{provider}_{word}".upper(), "env-step"
+
     def split_for_index():
         return rng.choices(["train", "val", "test"], [70, 15, 15])[0]
 
     for _ in range(24000):  # hard negatives, 40 % under secret-sounding keys
-        k, w = sample_key(0.4)
-        out.append(dict(key=k, value=hardneg(), where=w, label=0, src="hardneg", split=split_for_index()))
-    for name, gen in FORMATS.items():
-        for _ in range(500):
+        value = hardneg()
+        if re.fullmatch(r"(Iv1\.|Iv23li|Ov23li|client_)?[A-Za-z0-9]{14,20}|(LA_kwDO|PVT_kwDO|MDQ6VXNlcj|R_kgDO|PR_kwDO|I_kwDO).*|\d{5,10}|(node|id|run|job)-[0-9a-f]{8,16}", value) and idkeys and rng.random() < 0.7:
+            k, w = rng.choice(idkeys), "env-step"
+        else:
+            k, w = sample_key(0.4)
+        out.append(dict(key=k, value=value, where=w, label=0, src="hardneg", split=split_for_index()))
+
+    def add_positive(name, provider, kind, value, key, where):
+        split = "test_unseen" if provider in held_out else split_for_index()
+        out.append(dict(key=key, value=value, where=where, label=1, src=name, provider=provider, kind=kind, split=split))
+
+    for name, gen in FORMATS.items():  # hand-written formats
+        for _ in range(300):
             k, w = sample_key(0.6, credential=True)
-            split = "test_unseen" if name in UNSEEN else split_for_index()
-            out.append(dict(key=k, value=gen(), where=w, label=1, src=name, split=split))
+            add_positive(name, PROVIDER.get(name, "generic"), "structured", gen(), k, w)
+    for rid, v in leaks.items():  # community formats from gitleaks
+        for value in v["samples"]:
+            if v["kind"] == "keyword":
+                if rng.random() < 0.7:
+                    k, w = provider_key(v["provider"])
+                else:
+                    k, w = sample_key(1.0, credential=True)
+            else:
+                k, w = sample_key(0.6, credential=True)
+            add_positive("gitleaks:" + rid, v["provider"], v["kind"], value, k, w)
     rng.shuffle(out)
     with open(DATA / "dataset.jsonl", "w") as f:
         for r in out:
             f.write(json.dumps(r) + "\n")
     c = Counter((r["split"], r["label"]) for r in out)
     print(dict(sorted(c.items())))
+    json.dump(sorted(held_out), open(DATA / "held_out_providers.json", "w"))
 
 
 if __name__ == "__main__":

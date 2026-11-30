@@ -25,7 +25,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import features as F
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-HIDDEN = 32
+HIDDEN = 64
 KEY_START = F.V_BUCKETS + F.S_BUCKETS
 
 
@@ -98,6 +98,15 @@ def main():
         X = {s: matrix(by[s], mask) for s in by}
         w = np.array([3.0 if r["src"] == "real" else 1.0 for r in by["train"]], dtype=np.float32)  # real negatives count triple
         net = fit(X["train"], y["train"], X["val"], y["val"], wtr=w)
+        if mask == "full":
+            # Hard-negative mining: negatives that the first model scores >= 0.1 are the ones it would raise false
+            # alarms on, so train again with them counting six times. Mined from TRAINING rows only.
+            p_train = predict(net, X["train"])
+            hard = (y["train"] == 0) & (p_train >= 0.1)
+            print(f"mining: {int(hard.sum())} of {int((y['train'] == 0).sum())} training negatives scored >= 0.1", flush=True)
+            w2 = w.copy()
+            w2[hard] *= 6.0
+            net = fit(X["train"], y["train"], X["val"], y["val"], seed=1, wtr=w2)
         nets[mask] = (net, X)
         p_test, p_val = predict(net, X["test"]), predict(net, X["val"])
         # threshold: highest F1 on validation
@@ -124,12 +133,21 @@ def main():
                     idx = [i for i, r in enumerate(by[split]) if r["src"] == src]
                     per[src + (" (unseen)" if split == "test_unseen" else "")] = float(p[idx].mean())
             results["per_format_recall"] = per
+            unseen_scores = predict(net, X["test_unseen"])
+            by_provider = {}
+            for r, sc in zip(by["test_unseen"], unseen_scores):
+                by_provider.setdefault(r.get("provider", "?"), []).append(sc >= thr)
+            results["unseen_provider_recall"] = {k: float(np.mean(v)) for k, v in sorted(by_provider.items())}
+            kinds = {}
+            for r, sc in zip(by["test_unseen"], unseen_scores):
+                kinds.setdefault(r.get("kind", "?"), []).append(sc >= thr)
+            results["unseen_recall_by_kind"] = {k: float(np.mean(v)) for k, v in kinds.items()}
         print(mask, {k: round(v, 4) for k, v in results[mask].items()}, flush=True)
 
     net = nets["full"][0]
     sd = {k: v.detach().numpy() for k, v in net.state_dict().items()}
     model = dict(
-        version=1, hidden=HIDDEN, n_sparse=F.N_SPARSE, n_dense=F.N_DENSE, threshold=results["full"]["threshold"],
+        version=2, hidden=HIDDEN, confirm_threshold=0.2, sure_threshold=0.5, n_sparse=F.N_SPARSE, n_dense=F.N_DENSE, threshold=results["full"]["threshold"],
         w1=[float(f"{x:.4f}") for x in sd["l1.weight"].T.reshape(-1)],  # row i = weights of input i, HIDDEN each
         b1=[float(f"{x:.4f}") for x in sd["l1.bias"]], w2=[float(f"{x:.4f}") for x in sd["l2.weight"].reshape(-1)],
         b2=float(f"{sd['l2.bias'][0]:.4f}"))

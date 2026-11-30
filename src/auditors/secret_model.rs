@@ -27,11 +27,24 @@ const MAX_CHARS: usize = 128;
 struct Model {
     hidden: usize,
     threshold: f32,
+    /// Policy thresholds, chosen on validation data and stored with the weights they belong to.
+    #[serde(default = "default_confirm")]
+    confirm_threshold: f32,
+    #[serde(default = "default_sure")]
+    sure_threshold: f32,
     /// Row `i` holds the `hidden` weights of input `i` (sparse inputs first, then the dense ones).
     w1: Vec<f32>,
     b1: Vec<f32>,
     w2: Vec<f32>,
     b2: f32,
+}
+
+fn default_confirm() -> f32 {
+    0.2
+}
+
+fn default_sure() -> f32 {
+    0.5
 }
 
 static MODEL: OnceLock<Model> = OnceLock::new();
@@ -51,9 +64,14 @@ pub fn threshold() -> f32 {
 }
 
 /// A value the hand-written heuristic already suspects is confirmed when the network scores it at least this high.
-pub const CONFIRM_THRESHOLD: f32 = 0.2;
+pub fn confirm_threshold() -> f32 {
+    model().confirm_threshold
+}
+
 /// A value the heuristic does not suspect is still flagged when the network is at least this sure.
-pub const SURE_THRESHOLD: f32 = 0.5;
+pub fn sure_threshold() -> f32 {
+    model().sure_threshold
+}
 
 fn fnv1a(text: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
