@@ -44,7 +44,8 @@ h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .09e
 .icon-btn { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; width: 36px; height: 36px; display: inline-grid; place-items: center; }
 .icon-btn[aria-pressed="true"] { background: var(--scan); color: var(--bg); border-color: var(--scan); }
 
-.layout { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 16px; padding-block: 16px 48px; align-items: start; }
+[hidden] { display: none !important; }
+.layout { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 16px; padding-block: 16px 48px; align-items: start; }
 @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
 .stack { display: grid; gap: 16px; min-width: 0; }
@@ -58,7 +59,9 @@ h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .09e
 .sample[aria-pressed="true"] { border-color: var(--scan); background: var(--scan-soft); }
 
 /* editor */
-.editor { position: relative; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--belt); color: var(--belt-ink); display: grid; grid-template-columns: 42px minmax(0,1fr); height: 380px; }
+.editor { position: relative; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--belt); color: var(--belt-ink); display: grid; grid-template-columns: 46px minmax(0,1fr); height: clamp(480px, 66vh, 760px); }
+.layout.wide { grid-template-columns: 1fr; }
+.layout.wide .editor { height: 72vh; }
 .editor.drop { border-color: var(--scan); box-shadow: 0 0 0 4px var(--scan-soft); }
 .gutter { overflow: hidden; background: #0f1724; border-right: 1px solid #26344b; font: 12.5px/22px var(--mono); color: #6b7f9b; text-align: right; padding-right: 7px; user-select: none; }
 .gutter div { height: 22px; position: relative; }
@@ -185,6 +188,66 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
 .ht .n { display: flex; gap: 6px; font: 700 13px var(--sans); }
 .ht .n .e { color: var(--bad); } .ht .n .w { color: var(--warn); } .ht .n .z { color: var(--ok); }
 
+
+.tabs { display: inline-flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.tab { border: 0; background: transparent; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+.tab[aria-selected="true"] { background: var(--scan); color: var(--bg); }
+
+/* proof view */
+.pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-block: 16px 48px; align-items: start; }
+.pgrid .full { grid-column: 1 / -1; }
+@media (max-width: 1000px) { .pgrid { grid-template-columns: 1fr; } }
+.hero { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.hero b { font: 800 clamp(38px, 7vw, 64px)/1 var(--sans); font-variant-numeric: tabular-nums; }
+.hero .from { color: var(--bad); } .hero .to { color: var(--ok); }
+.hero .ic { width: 38px; height: 38px; color: var(--muted); }
+.hbars { display: grid; gap: 8px; }
+.hrow { display: grid; grid-template-columns: 78px minmax(0, 1fr) 62px; gap: 10px; align-items: center; font-size: 13px; font-weight: 600; }
+.hrow .bar { height: 18px; border-radius: 9px; background: var(--panel2); overflow: hidden; }
+.hrow .bar i { display: block; height: 100%; width: 0; border-radius: 9px; transition: width 1s cubic-bezier(.2,.8,.2,1); background: var(--muted); }
+.hrow b { font: 700 14px var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.hrow.brain .bar i { background: var(--scan); } .hrow.brain { color: var(--scan); }
+.hrow.bad .bar i { background: var(--bad); } .hrow.warn .bar i { background: var(--warn); } .hrow.ok .bar i { background: var(--ok); }
+.minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+.mini { display: grid; gap: 6px; }
+.mini h3 { margin: 0; font-size: 13px; display: flex; gap: 6px; align-items: center; color: var(--muted); }
+.mini .hrow { grid-template-columns: 56px minmax(0, 1fr) 46px; }
+.exrow { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; align-items: center; }
+.exrow .sc { font: 800 24px var(--sans); font-variant-numeric: tabular-nums; }
+.exrow .sc small { font-size: 13px; color: var(--muted); font-weight: 600; }
+.dots { display: grid; grid-template-columns: repeat(auto-fill, minmax(20px, 1fr)); gap: 5px; }
+.dot { aspect-ratio: 1; max-width: 26px; border-radius: 50%; border: 0; background: var(--ok); transform: scale(0); transition: transform .3s cubic-bezier(.2,1.6,.4,1); padding: 0; }
+.dot.in { transform: scale(1); }
+.dot.bad { background: var(--bad); }
+.dot.sel { outline: 3px solid var(--ink); outline-offset: 2px; }
+.exfoot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.badge2 { display: inline-flex; gap: 5px; align-items: center; font: 700 13px var(--sans); border-radius: 999px; padding: 3px 10px; background: var(--panel2); border: 1px solid var(--line); }
+.badge2.bad { color: var(--bad); } .badge2.ok { color: var(--ok); }
+.case { border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 12px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; background: var(--panel2); animation: rise .2s ease; }
+.case .k { font: 700 13px var(--mono); } .case .v { font: 12px var(--mono); color: var(--muted); }
+.verdict { display: inline-flex; gap: 5px; align-items: center; font-weight: 700; font-size: 13px; }
+.verdict.yes { color: var(--bad); } .verdict.no { color: var(--ok); }
+.lab { display: grid; gap: 10px; }
+.lab input[type=text] { font: 14px var(--mono); background: var(--panel2); color: var(--ink); border: 1.5px solid var(--line); border-radius: 10px; padding: 9px 10px; min-width: 0; width: 100%; }
+.lab .two { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
+.lab .vs { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.vcard { border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; display: grid; gap: 6px; background: var(--panel2); min-width: 0; }
+.vcard h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.vcard .big { display: flex; gap: 8px; align-items: center; font-weight: 800; font-size: 20px; }
+.vcard .big .ic { width: 28px; height: 28px; stroke-width: 2.4; }
+.vcard.alarm { border-color: var(--bad); background: var(--bad-soft); } .vcard.alarm .big { color: var(--bad); }
+.vcard.calm { border-color: var(--ok); background: var(--ok-soft); } .vcard.calm .big { color: var(--ok); }
+.tiles2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.stat { border: 1.5px solid var(--line); background: var(--panel2); border-radius: 14px; padding: 10px 12px; display: grid; gap: 2px; }
+.stat b { font: 800 26px/1.1 var(--sans); font-variant-numeric: tabular-nums; }
+.stat .ic { width: 22px; height: 22px; color: var(--scan); }
+.stat span { font-size: 12px; color: var(--muted); font-weight: 600; }
+.cmd { display: flex; gap: 8px; align-items: center; background: var(--belt); color: var(--belt-ink); border-radius: 10px; padding: 8px 10px; font: 12.5px var(--mono); }
+.cmd code { flex: 1; overflow-x: auto; white-space: nowrap; }
+.cmd button { border: 0; background: #26344b; color: var(--belt-ink); border-radius: 8px; width: 30px; height: 30px; display: grid; place-items: center; }
+.limits { display: flex; gap: 8px; flex-wrap: wrap; }
+.limit { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--warn); background: var(--warn-soft); border-radius: 999px; padding: 4px 10px; }
+
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 @keyframes bandIn { to { opacity: .22; } }
 @keyframes flash { 0%,100% { opacity: .22; } 30% { opacity: .65; } }
@@ -225,19 +288,24 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
   <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM17 5v14"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></symbol>
   <symbol id="i-spin" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+  <symbol id="i-proof" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-copy2" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5h10"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
 </svg>
 
 <header class="top"><div class="wrap">
   <span class="brand">Pipe<b>Checker</b></span>
   <span class="mode" id="mode"><i></i><span>…</span></span>
+  <div class="tabs" role="tablist"><button class="tab" id="tab-scan" role="tab" aria-selected="true"><svg class="ic"><use href="#i-flow"/></svg>Scan</button><button class="tab" id="tab-proof" role="tab" aria-selected="false"><svg class="ic"><use href="#i-proof"/></svg>Proof</button></div>
   <span class="grow"></span>
   <button class="icon-btn" id="skip" aria-pressed="false" title="Skip animation" aria-label="Skip animation"><svg class="ic"><use href="#i-skip"/></svg></button>
   <button class="icon-btn" id="theme" title="Light / dark" aria-label="Light or dark"><svg class="ic"><use href="#i-moon"/></svg></button>
 </div></header>
 
 <main class="wrap">
-  <div class="layout">
+  <div class="layout" id="layout">
     <div class="stack">
       <div class="card">
         <div class="samples" id="samples" role="group" aria-label="Example pipelines"></div>
@@ -249,6 +317,7 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
         </div>
         <div class="runbar">
           <button class="run" id="run"><svg class="ic"><use href="#i-play"/></svg><span>Run</span></button>
+          <button class="icon-btn" id="wide" aria-pressed="false" title="Bigger editor" aria-label="Bigger editor"><svg class="ic"><use href="#i-expand"/></svg></button>
           <label class="icon-btn" style="cursor:pointer" title="Open a file" aria-label="Open a file"><svg class="ic"><use href="#i-open"/></svg><input id="upload" type="file" accept=".yml,.yaml,text/yaml" hidden></label>
         </div>
       </div>
@@ -277,6 +346,16 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
       <div class="card"><h2>Secret brain</h2><div class="skipped" id="skipped"></div><div class="beads" id="beads"><div class="empty"><svg class="ic"><use href="#i-brain"/></svg></div></div></div>
     </div>
   </div>
+<section id="proof" hidden>
+    <div class="pgrid">
+      <div class="card full" id="pReal"><h2>Real workflows</h2><div id="pRealBody"></div></div>
+      <div class="card" id="pHeld"><h2>Same test, four methods</h2><div id="pHeldBody"></div></div>
+      <div class="card" id="pExam"><h2>Live exam</h2><div id="pExamBody"></div></div>
+      <div class="card" id="pLab"><h2>Try any value</h2><div id="pLabBody"></div></div>
+      <div class="card" id="pSpeed"><h2>Size and speed</h2><div id="pSpeedBody"></div></div>
+      <div class="card full" id="pRepro"><h2>Check it yourself</h2><div id="pReproBody"></div></div>
+    </div>
+  </section>
 </main>
 
 <script>/*SAMPLES*/</script>
@@ -347,7 +426,7 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
   const src = $('src'), gutter = $('gutter'), bands = $('bands'), beam = $('beam');
   let currentSample = null;
   function drawGutter() {
-    const n = Math.max(src.value.split('\n').length, 17);
+    const n = Math.max(src.value.split('\n').length, 26);
     gutter.replaceChildren(); for (let i = 1; i <= n; i++) gutter.append(el('div', null, String(i)));
     syncScroll();
   }
@@ -569,6 +648,113 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
     };
   }
 
+
+  // ---- views ----
+  const fmt = (n) => Number(n).toLocaleString('en-US');
+  function show(v) {
+    $('layout').hidden = v !== 'scan'; $('proof').hidden = v !== 'proof';
+    $('tab-scan').setAttribute('aria-selected', String(v === 'scan')); $('tab-proof').setAttribute('aria-selected', String(v === 'proof'));
+    try { history.replaceState(null, '', v === 'proof' ? '#proof' : '#scan'); } catch (e) { /* ignore */ }
+    if (v === 'proof') loadProof();
+  }
+  $('tab-scan').onclick = () => show('scan'); $('tab-proof').onclick = () => show('proof');
+  $('wide').onclick = () => { const b = $('wide'); const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); $('layout').classList.toggle('wide', on); };
+
+  // ---- proof ----
+  let proofData = null;
+  async function loadProof() {
+    if (proofData) return;
+    try { proofData = mode === 'live' ? await (await fetch('/api/proof')).json() : (window.__PROOF__ || null); } catch (e) { proofData = null; }
+    if (!proofData) { $('pRealBody').replaceChildren(el('div', 'empty', 'Proof data unavailable')); return; }
+    drawReal(proofData.evidence.real); drawHeld(proofData.evidence.held_out); drawExam(proofData.exam); drawLab(proofData.presets); drawSpeed(proofData.exam, proofData.evidence.model); drawRepro();
+  }
+  function hrow(label, pct, value, cls) {
+    const r = el('div', 'hrow ' + (cls || '')); const bar = el('div', 'bar'); const i = el('i'); bar.append(i);
+    r.append(el('span', null, label), bar, el('b', null, value));
+    requestAnimationFrame(() => requestAnimationFrame(() => { i.style.width = Math.max(1.5, Math.min(pct, 100)) + '%'; })); return r;
+  }
+  function drawReal(r) {
+    const b = $('pRealBody'); b.replaceChildren(); b.style.display = 'grid'; b.style.gap = '14px';
+    const hero = el('div', 'hero'); hero.append(el('b', 'from', fmt(r.original)), icon('arrow'), el('b', 'to', fmt(r.brain))); hero.title = fmt(r.values) + ' real values from ' + fmt(r.workflows) + ' public workflows'; b.append(hero);
+    const bars = el('div', 'hbars'); const max = Math.log10(r.values); const pct = (n) => Math.log10(Math.max(n, 1)) / max * 100;
+    [['values', r.values, ''], ['old rule', r.original, 'bad'], ['+ filters', r.exact_rules, 'warn'], ['brain', r.brain, 'brain'], ['real keys', r.credential_looking, 'ok']].forEach(([l, n, c]) => bars.append(hrow(l, pct(n), fmt(n), c)));
+    b.append(bars);
+    const f = el('div', 'limits'); const t = el('span', 'limit'); t.append(icon('tip'), document.createTextNode('log scale · 3,300 public workflows')); f.append(t); b.append(f);
+  }
+  function drawHeld(rows) {
+    const b = $('pHeldBody'); b.replaceChildren(); const short = ['Old', '+Filters', 'Prev', 'Brain'];
+    const wrap = el('div', 'minis');
+    [['False alarms per 1,000', 'false_alarms_per_1000', 'warn', 'bad'], ['F1 score', 'f1', 'ok', 'ok'], ['Unseen kinds found', 'unseen_provider_recall', 'ok', 'ok']].forEach(([title, key, ic]) => {
+      const m = el('div', 'mini'); const h = el('h3'); h.append(icon(ic === 'warn' ? 'warn' : 'check'), document.createTextNode(title)); m.append(h);
+      const max = key === 'false_alarms_per_1000' ? Math.max(...rows.map((r) => r[key])) : 1;
+      rows.forEach((r, i) => m.append(hrow(short[i], r[key] / max * 100, key === 'false_alarms_per_1000' ? String(Math.round(r[key])) : r[key].toFixed(2), i === 3 ? 'brain' : '')));
+      wrap.append(m);
+    });
+    b.append(wrap);
+  }
+  function drawExam(ex) {
+    const b = $('pExamBody'); b.replaceChildren(); b.style.display = 'grid'; b.style.gap = '12px';
+    const detail = el('div'); let sel = null;
+    const showCase = (c, d) => {
+      if (sel) sel.classList.remove('sel'); sel = d; d.classList.add('sel'); detail.replaceChildren();
+      const box = el('div', 'case'); box.append(el('span', 'k', c.key), el('span', 'v', c.preview));
+      const lab = el('span', 'verdict ' + (c.secret ? 'yes' : 'no')); lab.append(icon(c.secret ? 'key' : 'dash'), document.createTextNode(c.secret ? 'secret' : 'harmless')); box.append(lab);
+      [['Old', c.old], ['Brain', c.brain]].forEach(([n, v]) => { const x = el('span', 'verdict ' + (v ? 'yes' : 'no')); x.append(icon(v ? 'warn' : 'check'), document.createTextNode(n + (n === 'Brain' && c.score != null ? ' ' + Math.round(c.score * 100) + '%' : ''))); box.append(x); });
+      detail.append(box);
+    };
+    [['Old rule', 'old'], ['Brain', 'brain']].forEach(([label, k]) => {
+      const row = el('div', 'exrow'); const sc = el('div', 'sc'); const n = el('span', null, '0'); sc.append(n, el('small', null, '/' + ex[k].total)); countUp(n, ex[k].correct, false);
+      const left = el('div'); left.append(el('span', 'small', label), sc);
+      const dots = el('div', 'dots');
+      ex.cases.forEach((c, i) => { const ok = (k === 'old' ? c.old : c.brain) === c.secret; const d = el('button', 'dot' + (ok ? '' : ' bad')); d.title = c.key; d.setAttribute('aria-label', c.key + (ok ? ' right' : ' wrong')); d.onclick = () => showCase(c, d); d.style.transitionDelay = i * 22 + 'ms'; dots.append(d); setTimeout(() => d.classList.add('in'), 30); });
+      row.append(left, dots); b.append(row);
+      const foot = el('div', 'exfoot'); const fa = el('span', 'badge2 ' + (ex[k].fp ? 'bad' : 'ok')); fa.append(icon('warn'), document.createTextNode(String(ex[k].fp))); fa.title = 'false alarms';
+      const ms = el('span', 'badge2 ' + (ex[k].fn ? 'bad' : 'ok')); ms.append(icon('x'), document.createTextNode(String(ex[k].fn))); ms.title = 'missed secrets'; foot.append(fa, ms); b.append(foot);
+    });
+    b.append(detail);
+    const f = el('div', 'limits'); const t = el('span', 'limit'); t.append(icon('tip'), document.createTextNode('31 hand-made cases · red = wrong')); f.append(t); b.append(f);
+  }
+  function verdictCard(title, flagged, extra) {
+    const c = el('div', 'vcard ' + (flagged ? 'alarm' : 'calm')); c.append(el('h3', null, title)); const big = el('div', 'big'); big.append(icon(flagged ? 'warn' : 'check'), el('span', null, flagged ? 'Alarm' : 'Quiet')); c.append(big); if (extra) c.append(extra); return c;
+  }
+  function renderLab(r, out) {
+    out.replaceChildren(); const vs = el('div', 'vs');
+    vs.append(verdictCard('Old rule', r.old));
+    let extra = null;
+    if (r.skip) { extra = el('div', 'verdict no'); extra.append(icon('dash'), document.createTextNode(r.skip)); }
+    else if (r.score != null) { const tr = el('div', 'track'); const bd = el('div', 'bead' + (r.brain ? ' alarm' : '')); tr.append(bd); requestAnimationFrame(() => requestAnimationFrame(() => { bd.style.left = Math.max(2, Math.min(r.score, 1) * 100) + '%'; })); extra = el('div'); extra.style.display = 'grid'; extra.style.gap = '6px'; extra.append(tr, el('span', 'small mono', Math.round(r.score * 100) + '%')); }
+    vs.append(verdictCard('Brain', r.brain, extra)); out.append(vs);
+  }
+  function drawLab(presets) {
+    const b = $('pLabBody'); b.replaceChildren(); const lab = el('div', 'lab'); b.append(lab);
+    const chips = el('div', 'row'); const two = el('div', 'two'); const ki = el('input'); ki.type = 'text'; ki.id = 'labKey'; ki.setAttribute('aria-label', 'Key name'); ki.placeholder = 'KEY'; ki.value = presets[0].key;
+    const vi = el('input'); vi.type = 'text'; vi.id = 'labValue'; vi.setAttribute('aria-label', 'Value'); vi.placeholder = 'value'; vi.value = presets[0].value; vi.autocomplete = 'off'; two.append(ki, vi);
+    const out = el('div'); const lock = el('span', 'limit'); lock.append(icon('lock'), document.createTextNode('Replay: presets only')); lock.hidden = true;
+    let timer = null, seq = 0;
+    const judge = async () => {
+      const key = ki.value.trim(), value = vi.value, my = ++seq; if (!key) { out.replaceChildren(); return; }
+      let r = presets.find((p) => p.key === key && p.value === value);
+      if (!r && mode === 'live') { try { r = await (await fetch('/api/lab', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, place: 'env-job' }) })).json(); } catch (e) { r = null; } }
+      if (my !== seq) return; lock.hidden = !!r || mode === 'live'; if (r && !r.error) renderLab(r, out); else out.replaceChildren();
+    };
+    presets.forEach((p) => { const c = el('button', 'chip', p.label); c.onclick = () => { ki.value = p.key; vi.value = p.value; judge(); }; chips.append(c); });
+    [ki, vi].forEach((i) => i.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(judge, 220); }));
+    lab.append(chips, two, out, lock); judge();
+  }
+  function drawSpeed(ex, m) {
+    const b = $('pSpeedBody'); b.replaceChildren(); const g = el('div', 'tiles2'); const us = ex.microseconds_per_value;
+    [['clock', us.toFixed(1) + ' µs', 'per value'], ['brain', fmt(Math.round(1e6 / us)), 'values per second'], ['grid', fmt(m.weights), 'weights'], ['box', m.json_kb + ' KB', 'inside the program']].forEach(([ic, big, small]) => { const s = el('div', 'stat'); s.append(icon(ic), el('b', null, big), el('span', null, small)); g.append(s); });
+    b.append(g);
+  }
+  function drawRepro() {
+    const b = $('pReproBody'); b.replaceChildren(); b.style.display = 'grid'; b.style.gap = '8px';
+    ['cargo test --test ml_secret_test', 'cargo test', 'python3 ml/secrets/evaluate.py'].forEach((c) => {
+      const d = el('div', 'cmd'); d.append(el('code', null, c)); const btn = el('button'); btn.append(icon('copy2')); btn.title = 'Copy'; btn.setAttribute('aria-label', 'Copy');
+      btn.onclick = () => { try { navigator.clipboard.writeText(c).catch(() => {}); } catch (e) { /* ignore */ } }; d.append(btn); b.append(d);
+    });
+    const f = el('div', 'limits'); [['Positives are generated, not leaked'], ['Real-data precision rests on a handful of values'], ['64-char hex keys look like hashes']].forEach(([t]) => { const l = el('span', 'limit'); l.append(icon('warn'), document.createTextNode(t)); f.append(l); }); b.append(f);
+  }
+
   (async function init() {
     await detect();
     const m = $('mode'); m.className = 'mode ' + (mode === 'live' ? 'live' : mode === 'recorded' ? 'rec' : '');
@@ -578,6 +764,7 @@ path.edge.loop { stroke: var(--bad); stroke-width: 3; }
     const cards = document.querySelectorAll('.sample'); if (cards[1]) cards[1].click();
     if (mode === 'live') liveFiles().catch(() => {});
     updateRun();
+    if (location.hash === '#proof') show('proof');
   })();
 })();
 </script>

@@ -230,6 +230,18 @@ fn route(req: &Request, base: &Path, port: u16) -> Response {
             content_type: "application/json",
             body: SAMPLES.as_bytes().to_vec(),
         },
+        ("GET", "/api/proof") => Response::json(200, &crate::gui_proof::proof()),
+        ("POST", "/api/lab") => {
+            let Ok(v) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+                return Response::error(400, "body must be JSON");
+            };
+            let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let (key, value) = (text("key"), text("value"));
+            if key.is_empty() || key.len() > 200 {
+                return Response::error(400, "missing or too long \"key\"");
+            }
+            Response::json(200, &crate::gui_proof::lab(&key, &value, &text("place")))
+        }
         ("GET", "/api/files") => {
             let root = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
             let files: Vec<_> = workflow_files(base)
@@ -299,9 +311,11 @@ fn route(req: &Request, base: &Path, port: u16) -> Response {
                 ),
             }
         }
-        (_, "/" | "/api/health" | "/api/samples" | "/api/files" | "/api/file" | "/api/audit") => {
-            Response::error(405, "method not allowed")
-        }
+        (
+            _,
+            "/" | "/api/health" | "/api/samples" | "/api/files" | "/api/file" | "/api/audit"
+            | "/api/proof" | "/api/lab",
+        ) => Response::error(405, "method not allowed"),
         _ => Response::error(404, "not found"),
     }
 }
@@ -456,6 +470,24 @@ mod tests {
             &format!("POST /api/audit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\n{{}}"),
         );
         assert!(text.starts_with("HTTP/1.1 415"), "{text}");
+    }
+
+    #[test]
+    fn serves_proof_and_lab() {
+        let port = start(project("proof"));
+        let host = format!("127.0.0.1:{port}");
+        let p = get(port, "/api/proof", &host);
+        assert!(p.starts_with("HTTP/1.1 200"), "{p}");
+        assert!(p.contains("\"held_out\"") && p.contains("microseconds_per_value"));
+        let body = r#"{"key":"API_KEY","value":"${{ secrets.API_KEY }}"}"#;
+        let r = raw(
+            port,
+            &format!("POST /api/lab HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()),
+        );
+        assert!(
+            r.starts_with("HTTP/1.1 200") && r.contains("reference"),
+            "{r}"
+        );
     }
 
     #[test]

@@ -86,7 +86,7 @@ pub struct Report {
 }
 
 /// First characters of a value, so a report never carries a whole credential.
-fn mask(value: &str) -> String {
+pub(crate) fn mask(value: &str) -> String {
     let n = value.chars().count();
     let keep = (n / 3).min(4);
     let head: String = value.chars().take(keep).collect();

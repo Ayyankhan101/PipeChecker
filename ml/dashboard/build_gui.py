@@ -55,12 +55,14 @@ def main():
             except OSError:
                 time.sleep(0.1)
         recorded = {s["id"]: call("/api/audit", {"name": s["id"] + ".yml", "content": s["yaml"]}) for s in samples}
+        proof = call("/api/proof")
     finally:
         server.terminate()
 
-    data = "<script>window.__SAMPLES__=%s;window.__RECORDED__=%s;</script>" % (
+    data = "<script>window.__SAMPLES__=%s;window.__RECORDED__=%s;window.__PROOF__=%s;</script>" % (
         json.dumps(samples).replace("<", "\\u003c"),
         json.dumps(recorded).replace("<", "\\u003c"),
+        json.dumps(proof).replace("<", "\\u003c"),
     )
     html = PAGE.read_text()
     assert PLACEHOLDER in html, "placeholder missing in src/gui/index.html"

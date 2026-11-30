@@ -1,0 +1,61 @@
+{
+ "held_out": [
+  {
+   "id": "original heuristic",
+   "label": "Original rule",
+   "f1": 0.629,
+   "precision": 0.5,
+   "recall": 0.848,
+   "unseen_provider_recall": 0.853,
+   "false_alarms_per_1000": 457.7
+  },
+  {
+   "id": "heuristic + exact rules",
+   "label": "Rule + exact filters",
+   "f1": 0.689,
+   "precision": 0.581,
+   "recall": 0.846,
+   "unseen_provider_recall": 0.84,
+   "false_alarms_per_1000": 334.7
+  },
+  {
+   "id": "shipped model",
+   "label": "Previous brain",
+   "f1": 0.814,
+   "precision": 0.781,
+   "recall": 0.851,
+   "unseen_provider_recall": 0.878,
+   "false_alarms_per_1000": 137.4
+  },
+  {
+   "id": "new model",
+   "label": "Brain (this version)",
+   "f1": 0.943,
+   "precision": 0.937,
+   "recall": 0.949,
+   "unseen_provider_recall": 0.934,
+   "false_alarms_per_1000": 35.2
+  }
+ ],
+ "real": {
+  "workflows": 3300,
+  "values": 31667,
+  "original": 1349,
+  "exact_rules": 701,
+  "brain": 10,
+  "credential_looking": 6
+ },
+ "model": {
+  "weights": 115713,
+  "hidden_units": 64,
+  "json_kb": 855,
+  "training_negatives": 49000,
+  "training_positives": 10000,
+  "gitleaks_rules": 214,
+  "held_out_providers": 31
+ },
+ "thresholds": {
+  "confirm": 0.2,
+  "sure": 0.5
+ }
+}

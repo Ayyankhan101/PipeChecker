@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Proof page in `pipechecker gui`** — held-out and real-workflow results (read from `ml/results/secret_policies.json` via `ml/dashboard/make_proof.py`), a live 31-case exam where the original rule and the learned detector judge the same labelled values (22/31 vs 30/31 at release; the brain's one miss is a 64-character hex key), a speed measurement (~20 µs per value), and a box to judge any value. The exam is a small demonstration, not the evaluation.
 - **`pipechecker gui`** — a local dashboard (std-only server on 127.0.0.1, no new dependencies). Pick or paste any workflow and watch the real auditors run: a scan beam over the file, the job graph, which groups of checks ran / do not apply / are switched off, findings explained in plain words with a fix, and every `env:` / `with:` value with the secret-detector's reasoning (values shown masked). Safety: Host and Origin checks, 1 MB body cap, only discovered workflow files are served (symlinks and `..` cannot escape). `ml/dashboard/build_gui.py` builds a replay-only hosted copy.
 
 ### Changed
