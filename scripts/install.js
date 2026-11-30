@@ -28,29 +28,22 @@ function getReleaseAssetName() {
   return `pipechecker-${platform}-${arch}`;
 }
 
-function download(url, dest) {
+function download(url, dest, redirects = 5) {
   return new Promise((resolve, reject) => {
-    const request = https.get(url, { followRedirects: true }, (res) => {
-      if (res.statusCode === 302 || res.statusCode === 301) {
-        https.get(res.headers.location, { followRedirects: true }, (redirectRes) => {
-          const file = fs.createWriteStream(dest);
-          redirectRes.pipe(file);
-          file.on('finish', () => {
-            file.close();
-            resolve();
-          });
-        }).on('error', reject);
-        return;
+    https.get(url, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirects > 0) {
+        res.resume();
+        return resolve(download(res.headers.location, dest, redirects - 1));
       }
-
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
       const file = fs.createWriteStream(dest);
       res.pipe(file);
-      file.on('finish', () => {
-        file.close();
-        resolve();
-      });
-    });
-    request.on('error', reject);
+      file.on('finish', () => file.close(resolve));
+      file.on('error', reject);
+    }).on('error', reject);
   });
 }
 
@@ -80,13 +73,14 @@ async function install() {
     fs.chmodSync(binaryPath, 0o755);
     console.log('✓ Pipechecker installed successfully');
   } catch (error) {
-    console.error(`Failed to download binary from ${url}`);
+    try { fs.unlinkSync(binaryPath); } catch (e) { /* nothing was written */ }
+    console.error(`Failed to download binary from ${url} (${error.message})`);
     console.error('Falling back to building from source...');
 
     try {
-      execSync('cargo build --release', { stdio: 'inherit' });
-      const sourceBinary = path.join(__dirname, '..', 'target', 'release',
-        process.platform === 'win32' ? 'pipechecker.exe' : 'pipechecker');
+      const root = path.join(__dirname, '..', 'cargo-root');
+      execSync(`cargo install pipechecker --version ${VERSION} --root "${root}"`, { stdio: 'inherit' });
+      const sourceBinary = path.join(root, 'bin', process.platform === 'win32' ? 'pipechecker.exe' : 'pipechecker');
       fs.copyFileSync(sourceBinary, binaryPath);
       fs.chmodSync(binaryPath, 0o755);
       console.log('✓ Pipechecker installed from source');

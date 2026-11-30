@@ -56,11 +56,16 @@ jobs:
       - name: Build
         run: cargo build --release --target ${{ matrix.target }}
 
+      # Give every binary a unique file name, so the GitHub release keeps all of them and npm can find its own.
+      - name: Name the binary
+        shell: bash
+        run: cp "target/${{ matrix.target }}/release/${{ matrix.artifact_name }}" "${{ matrix.asset_name }}"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset_name }}
-          path: target/${{ matrix.target }}/release/${{ matrix.artifact_name }}
+          path: ${{ matrix.asset_name }}
 
   release:
     needs: build
@@ -103,7 +108,12 @@ jobs:
 
       - name: Prepare npm package
         run: |
-          find npm -type f -name 'pipechecker*' -exec chmod +x {} \;
+          # artifacts arrive as npm/<asset>/<asset>; bin/pipechecker.js expects the binary at npm/<asset>
+          for d in npm/pipechecker-*; do
+            [ -d "$d" ] && mv "$d/$(basename "$d")" "$d.bin" && rmdir "$d" && mv "$d.bin" "$d"
+          done
+          chmod +x npm/pipechecker-*
+          ls -l npm
           npm publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
