@@ -243,18 +243,35 @@ PC020 (timeout over 60 min) fires on 27 workflows and misses 42 of those very lo
 
 ## Learned secret detector inside the Rust product (`ml/secrets/`)
 
-The one place a trained model ships in the linter: PC006 now uses a small neural network. Full description, data,
-results and limits are in `docs/ML_SECRET_DETECTOR.md`. Pipeline: `extract_real.py` (31,667 real key/value pairs from
-the scraped workflows) -> `gen_data.py` (generated credentials under real key names, hard negatives, six token formats
-held out) -> `train.py` (MLP, key-only and value-only leakage checks, exports `src/ml/secret_model.json` and golden
-vectors) -> Rust `src/auditors/secret_model.rs` (forward pass, checked against the golden vectors) ->
-`evaluate.py` (policies scored by the real Rust code).
+PC006 uses a small neural network. Full description, data, results and limits: `docs/ML_SECRET_DETECTOR.md`.
+Pipeline: `extract_real.py` (31,667 real key/value pairs) -> `gitleaks_samples.py` (credential strings sampled from
+214 community regexes, validated against each regex, grouped by provider) -> `gen_data.py` (generated credentials under
+real key names, hard negatives incl. identifier-shaped values, 31 providers held out whole) -> `train.py` (MLP with
+hard-negative mining, key-only and value-only leakage checks, exports weights and golden vectors) -> Rust
+`src/auditors/secret_model.rs` (forward pass checked against the golden vectors) -> `evaluate.py` (previous and new model
+on identical held-out data, thresholds chosen on validation and stored in the model file).
 
-Held-out synthetic test: F1 0.61 (original heuristic), 0.65 (with exact rules), 0.93 (shipped policy); false alarms per
-1,000 real values 37.9, 24.3, 0.35. On all 31,667 real values the original heuristic flags 1,349 values and the shipped
-policy 6 (3 credential-looking, 2 false alarms, 1 unclear). Lessons from the first version: it flagged commit SHAs and
-JSON lists because the generator put secrets under hash-like keys and had no such hard negatives; fixing the data, not
-the model, removed 90 % of the false alarms. Positives are generated from public token formats, not leaked secrets.
+Held-out generated test: F1 0.63 (original heuristic), 0.81 (previous model), 0.94 (new model); recall on never-seen
+providers 0.85, 0.88, 0.93. Real values from held-out repositories: 109 flagged by the original heuristic, 1 by the
+previous model, 5 by the new one; hand labels of all real flags: previous 3 credential-looking / 2 false alarms / 1
+unclear, new 6 / 2 / 2.
+
+Lessons. (1) First version: the generator put secrets under hash-like keys and had no hard negatives for hashes and
+JSON lists; fixing the data, not the model, removed 90 % of the false alarms. (2) A 32-unit retrain with the new data
+scored well on generated credentials but flagged more real values; a 64-unit network plus an exact rule for text with
+whitespace gave the best real-value result. Higher synthetic scores do not guarantee fewer real false alarms, so real
+values are reported by repository split. (3) Positives are generated from public formats (gitleaks, MIT licence), not
+leaked secrets.
+
+## Interactive dashboard (`ml/dashboard/`)
+
+A single page that explains the package and the secret detector in plain language and runs the real model in the browser:
+a checkpoint where any value passes exact rules and then the network, a character-by-character view of what pushed the
+score, how the network learned, results on held-out repositories, a rule map and an interactive PC025 demo.
+`engine.js` is a JavaScript port of the Rust scorer, heuristic, exact rules and PC025; `check_engine.mjs` compares it
+with the compiled Rust code (35 golden vectors plus 5,196 real and generated values: zero mismatches, largest score
+difference 2e-7); `build.py` inlines the engine, weights and numbers read from `ml/results/` into
+`ml/dashboard/dist/inside-pipechecker.html`. The page re-checks the golden vectors every time it loads.
 
 ## Not done
 
@@ -264,3 +281,10 @@ the model, removed 90 % of the false alarms. Positives are generated from public
 - Rust inference (`--ml-score`) from exported weights (not worth it given the integration conclusion above).
 - Labels in Result 1 are PipeChecker's own output, false positives included; the model cannot beat the linter it imitates.
 - Seeds vary only initialisation; the splits are fixed (Result 1) so differences of a few F1 points are not significant.
+
+## Dashboard evidence
+
+- `python3 ml/secrets/training_curve.py` re-runs both training stages of `train.py` with logging and writes `ml/results/secret_training_curve.json` (checks the result against the shipped weights).
+- `python3 ml/dashboard/make_proof.py` writes `src/gui/proof.json` (numbers for the Proof page) from the evaluation results.
+- `python3 ml/dashboard/make_library.py` copies the scraped workflows to `~/Desktop/PipeChecker-training-workflows` with an index; open it with `pipechecker gui --library <folder>`.
+- `python3 ml/dashboard/build_gui.py` builds the replay-only hosted copy.

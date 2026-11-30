@@ -27,11 +27,24 @@ const MAX_CHARS: usize = 128;
 struct Model {
     hidden: usize,
     threshold: f32,
+    /// Policy thresholds, chosen on validation data and stored with the weights they belong to.
+    #[serde(default = "default_confirm")]
+    confirm_threshold: f32,
+    #[serde(default = "default_sure")]
+    sure_threshold: f32,
     /// Row `i` holds the `hidden` weights of input `i` (sparse inputs first, then the dense ones).
     w1: Vec<f32>,
     b1: Vec<f32>,
     w2: Vec<f32>,
     b2: f32,
+}
+
+fn default_confirm() -> f32 {
+    0.2
+}
+
+fn default_sure() -> f32 {
+    0.5
 }
 
 static MODEL: OnceLock<Model> = OnceLock::new();
@@ -51,9 +64,14 @@ pub fn threshold() -> f32 {
 }
 
 /// A value the hand-written heuristic already suspects is confirmed when the network scores it at least this high.
-pub const CONFIRM_THRESHOLD: f32 = 0.2;
+pub fn confirm_threshold() -> f32 {
+    model().confirm_threshold
+}
+
 /// A value the heuristic does not suspect is still flagged when the network is at least this sure.
-pub const SURE_THRESHOLD: f32 = 0.5;
+pub fn sure_threshold() -> f32 {
+    model().sure_threshold
+}
 
 fn fnv1a(text: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -177,9 +195,16 @@ fn dense_features(value: &[char]) -> [f32; N_DENSE] {
     ]
 }
 
-/// Probability-like score in 0..1 that `value` (under `key`, in an `env`-style or `with` block) is a credential.
-/// `where_` is `"with"` for action inputs and anything else for `env:`.
-pub fn score(key: &str, value: &str, where_: &str) -> f32 {
+struct Forward {
+    chars: Vec<char>,
+    pieces: usize,
+    dense: [f32; N_DENSE],
+    /// Hidden pre-activations (before ReLU).
+    hidden: Vec<f32>,
+    z: f32,
+}
+
+fn forward(key: &str, value: &str, where_: &str) -> Forward {
     let m = model();
     let chars: Vec<char> = value.chars().take(MAX_CHARS).collect();
     let mut counts: BTreeMap<usize, f64> = BTreeMap::new();
@@ -206,6 +231,7 @@ pub fn score(key: &str, value: &str, where_: &str) -> f32 {
         "w:{}",
         if where_ == "with" { "with" } else { "env" }
     ));
+    let pieces = counts.len();
 
     let h = m.hidden;
     let mut hidden = m.b1.clone();
@@ -218,7 +244,8 @@ pub fn score(key: &str, value: &str, where_: &str) -> f32 {
     for (&i, &c) in &counts {
         add_row(i, c.ln_1p() as f32);
     }
-    for (j, d) in dense_features(&chars).iter().enumerate() {
+    let dense = dense_features(&chars);
+    for (j, d) in dense.iter().enumerate() {
         add_row(N_SPARSE + j, *d);
     }
     let z: f32 = hidden
@@ -227,7 +254,73 @@ pub fn score(key: &str, value: &str, where_: &str) -> f32 {
         .map(|(a, w)| a.max(0.0) * w)
         .sum::<f32>()
         + m.b2;
-    1.0 / (1.0 + (-z).exp())
+    Forward {
+        chars,
+        pieces,
+        dense,
+        hidden,
+        z,
+    }
+}
+
+/// Probability-like score in 0..1 that `value` (under `key`, in an `env`-style or `with` block) is a credential.
+/// `where_` is `"with"` for action inputs and anything else for `env:`.
+pub fn score(key: &str, value: &str, where_: &str) -> f32 {
+    1.0 / (1.0 + (-forward(key, value, where_).z).exp())
+}
+
+const DENSE_NAMES: [&str; N_DENSE] = [
+    "length",
+    "variety (entropy)",
+    "upper-case share",
+    "lower-case share",
+    "digit share",
+    "symbol share",
+    "looks like hex",
+    "looks like base64",
+    "has ${{ }}",
+    "has ://",
+    "has spaces",
+    "user:pass@ in URL",
+    "distinct characters",
+    "32+ characters",
+];
+
+/// What the network did for one value, for teaching and for the dashboard.
+#[derive(serde::Serialize)]
+pub struct Trace {
+    /// The value's shape: `A` upper, `a` lower, `0` digit, punctuation kept (first 48 characters).
+    pub shape: String,
+    pub key_words: Vec<String>,
+    /// Number of distinct hashed pieces (character n-grams, shape n-grams, key words) that fired.
+    pub pieces: usize,
+    pub dense: Vec<(&'static str, f32)>,
+    /// Hidden units after ReLU (the "neurons").
+    pub neurons: Vec<f32>,
+    /// Each neuron's vote: activation times its output weight. Positive pushes toward "secret".
+    pub votes: Vec<f32>,
+    pub bias: f32,
+    /// Sum of votes plus bias, before the sigmoid.
+    pub z: f32,
+    pub score: f32,
+}
+
+pub fn trace(key: &str, value: &str, where_: &str) -> Trace {
+    let m = model();
+    let f = forward(key, value, where_);
+    let neurons: Vec<f32> = f.hidden.iter().map(|a| a.max(0.0)).collect();
+    let votes: Vec<f32> = neurons.iter().zip(&m.w2).map(|(a, w)| a * w).collect();
+    Trace {
+        shape: shape_of(&f.chars).iter().take(48).collect(),
+        key_words: key_tokens(key),
+        pieces: f.pieces,
+        dense: DENSE_NAMES.iter().copied().zip(f.dense).collect(),
+        neurons,
+        votes,
+        bias: m.b2,
+        z: f.z,
+        score: 1.0 / (1.0 + (-f.z).exp()),
+    }
 }
 
 #[cfg(test)]

@@ -1,0 +1,510 @@
+<title>Inside PipeChecker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout concept: an airport-security checkpoint for configuration values. A page of short scenes; the live
+   checkpoint sits in the middle and everything before and after it explains what it just did. */
+:root {
+  --bg: #eef1f5; --panel: #ffffff; --panel2: #f5f7fa; --ink: #0f1b2d; --muted: #566478; --line: #d6dce6;
+  --scan: #0a8f8f; --scan-soft: #d8f0ef; --ok: #17803d; --ok-soft: #dcf3e4; --bad: #d4421a; --bad-soft: #fde4db;
+  --warn: #a86400; --warn-soft: #fbeccd; --belt: #1b2638; --belt-ink: #e8eef7;
+  --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --body: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b121c; --panel: #131c2a; --panel2: #18243a; --ink: #e8eef7; --muted: #93a3ba; --line: #26344b;
+  --scan: #3ed6c9; --scan-soft: #12343a; --ok: #4cd081; --ok-soft: #12311f; --bad: #ff7a4d; --bad-soft: #3a1c12;
+  --warn: #f0b24d; --warn-soft: #3a2a0c; --belt: #070c14; --belt-ink: #e8eef7; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0b121c; --panel: #131c2a; --panel2: #18243a; --ink: #e8eef7; --muted: #93a3ba; --line: #26344b;
+  --scan: #3ed6c9; --scan-soft: #12343a; --ok: #4cd081; --ok-soft: #12311f; --bad: #ff7a4d; --bad-soft: #3a1c12;
+  --warn: #f0b24d; --warn-soft: #3a2a0c; --belt: #070c14; --belt-ink: #e8eef7; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 17px/1.55 var(--body); margin: 0; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); line-height: 1.08; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: clamp(34px, 6vw, 62px); font-weight: 700; }
+h2 { font-size: clamp(26px, 4vw, 40px); font-weight: 700; }
+h3 { font-size: 20px; font-weight: 600; }
+p { margin: 0; }
+.eyebrow { font: 500 13px var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--scan); }
+.lead { font-size: 19px; color: var(--muted); max-width: 62ch; }
+.small { font-size: 14px; color: var(--muted); }
+code, .mono { font-family: var(--mono); font-size: .92em; }
+section { padding-block: 64px; border-top: 1px solid var(--line); }
+.head { display: grid; gap: 12px; margin-bottom: 32px; max-width: 70ch; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--scan); outline-offset: 2px; }
+
+/* top bar */
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+.bar .wrap { display: flex; align-items: center; gap: 18px; min-height: 52px; overflow-x: auto; }
+.brand { font: 700 18px var(--display); white-space: nowrap; }
+.bar nav { display: flex; gap: 4px; flex: 1; }
+.bar a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; font-size: 14px; white-space: nowrap; }
+.bar a:hover { background: var(--panel2); color: var(--ink); }
+.theme { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+
+/* hero */
+.hero { padding-block: 56px 48px; display: grid; gap: 28px; }
+.hero h1 em { font-style: normal; color: var(--scan); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 4px; }
+.stat b { font: 700 40px/1 var(--display); font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 15px; }
+.badge { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: var(--panel); width: fit-content; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.dot.on { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+
+/* scene 1: the pipeline */
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; position: relative; }
+.job { background: var(--panel); border: 1.5px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 8px; align-content: start; transition: border-color .25s, background .25s; }
+.job h3 { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.job .tag { font: 500 12px var(--mono); padding: 2px 8px; border-radius: 999px; background: var(--bad-soft); color: var(--bad); }
+.job.hit { border-color: var(--bad); background: color-mix(in srgb, var(--bad-soft) 55%, var(--panel)); }
+.job pre { margin: 0; font: 13px/1.5 var(--mono); color: var(--muted); white-space: pre-wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1.5px solid var(--line); background: var(--panel); border-radius: 999px; padding: 7px 14px; font-size: 14.5px; transition: all .15s; }
+.chip:hover { border-color: var(--scan); }
+.chip[aria-pressed="true"] { background: var(--scan); border-color: var(--scan); color: var(--bg); font-weight: 600; }
+.speech { background: var(--panel); border: 1.5px solid var(--scan); border-radius: 14px; padding: 16px 18px; display: grid; gap: 6px; min-height: 92px; position: relative; }
+.speech .code { font: 500 13px var(--mono); color: var(--scan); }
+
+/* scene 2: the checkpoint */
+.cp { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 860px) { .cp { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: grid; gap: 14px; min-width: 0; }
+label { font: 500 12.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: grid; gap: 6px; }
+input, select { font: 16px var(--mono); background: var(--panel2); color: var(--ink); border: 1.5px solid var(--line); border-radius: 10px; padding: 11px 12px; width: 100%; min-width: 0; }
+input:focus, select:focus { border-color: var(--scan); outline: none; box-shadow: 0 0 0 3px var(--scan-soft); }
+.belt { background: var(--belt); color: var(--belt-ink); border-radius: 18px; padding: 22px; display: grid; gap: 18px; overflow: hidden; position: relative; }
+.lane { display: grid; grid-template-columns: minmax(0, 1.1fr) 56px minmax(0, 1fr) 56px minmax(0, 1fr); align-items: center; gap: 8px; }
+@media (max-width: 760px) { .lane { grid-template-columns: 1fr; } .arrow { transform: rotate(90deg); justify-self: center; } }
+.bag { font: 500 14px var(--mono); background: #223048; border: 1.5px dashed #5b7090; border-radius: 12px; padding: 12px; word-break: break-all; text-align: center; min-height: 52px; display: grid; place-items: center; }
+.gate { border: 2px solid #33445f; border-radius: 14px; padding: 12px; display: grid; gap: 6px; background: #0f1827; min-height: 132px; align-content: start; transition: border-color .3s, background .3s; }
+.gate h4 { font: 600 13px var(--mono); text-transform: uppercase; letter-spacing: .08em; margin: 0; color: #9fb2cc; }
+.gate .say { font-size: 14.5px; line-height: 1.4; color: #dbe5f3; }
+.gate.pass { border-color: var(--ok); background: #0f2a1d; }
+.gate.alarm { border-color: var(--bad); background: #351810; }
+.gate.live { border-color: var(--scan); }
+.gate.idle { opacity: .45; }
+.arrow { color: #5b7090; font-size: 26px; text-align: center; }
+.verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.verdict { border-radius: 14px; padding: 16px; border: 1.5px solid var(--line); background: var(--panel); display: grid; gap: 6px; }
+.verdict .who { font: 500 12.5px var(--mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.verdict strong { font: 700 24px var(--display); }
+.verdict.alarm { border-color: var(--bad); background: var(--bad-soft); }
+.verdict.alarm strong { color: var(--bad); }
+.verdict.ok { border-color: var(--ok); background: var(--ok-soft); }
+.verdict.ok strong { color: var(--ok); }
+.note { padding: 12px 14px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); font-size: 15px; }
+.note.good { background: var(--ok-soft); border-color: var(--ok); }
+.note.warn { background: var(--warn-soft); border-color: var(--warn); }
+.gauge { position: relative; height: 16px; border-radius: 9px; background: linear-gradient(90deg, #224a52 0%, #224a52 20%, #25585f 20%, #25585f 50%, #6b2f1f 50%, #6b2f1f 100%); margin-top: 18px; }
+.gauge i { position: absolute; top: -5px; width: 4px; height: 26px; background: var(--belt-ink); border-radius: 2px; transition: left .5s cubic-bezier(.2,.8,.2,1); }
+.gauge span { position: absolute; top: 24px; font: 11px var(--mono); color: #8fa3bf; transform: translateX(-50%); white-space: nowrap; }
+.chunk { position: absolute; transition: left .5s; }
+
+/* scene 3: inside the brain */
+.heat { display: flex; flex-wrap: wrap; gap: 3px; font: 600 22px var(--mono); }
+.heat span { padding: 4px 6px; border-radius: 6px; min-width: 22px; text-align: center; transition: background .3s; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
+.meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.meter { display: grid; gap: 6px; }
+.meter .track { height: 12px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line); overflow: hidden; display: flex; }
+.meter .fill { height: 100%; background: var(--scan); transition: width .4s; }
+.neurons { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; }
+.neurons i { aspect-ratio: 1; border-radius: 5px; background: var(--scan); transition: opacity .4s; }
+.chunks { display: flex; flex-wrap: wrap; gap: 6px; }
+.chunks b { font: 500 14px var(--mono); background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 2px 8px; white-space: pre; }
+
+/* scene 4: learning + results */
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.bars { display: grid; gap: 12px; }
+.brow { display: grid; grid-template-columns: minmax(130px, 220px) minmax(0, 1fr) 70px; gap: 12px; align-items: center; }
+@media (max-width: 600px) { .brow { grid-template-columns: 1fr 60px; } .brow .lab { grid-column: 1 / -1; } }
+.brow .lab { font-size: 15px; }
+.brow .track { height: 26px; background: var(--panel2); border-radius: 8px; border: 1px solid var(--line); overflow: hidden; }
+.brow .fill { height: 100%; background: var(--muted); border-radius: 7px; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+.brow.hero .fill { background: var(--scan); }
+.brow .val { font: 600 16px var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.story { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; counter-reset: s; }
+.step { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 8px; align-content: start; }
+.step .n { font: 700 14px var(--mono); color: var(--scan); }
+.stack { display: flex; height: 34px; border-radius: 9px; overflow: hidden; border: 1px solid var(--line); }
+.stack div { display: grid; place-items: center; font: 600 12px var(--mono); color: #fff; min-width: 0; overflow: hidden; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+
+/* scene 5: the package */
+.rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.rule { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; }
+.rule b { font: 600 13px var(--mono); }
+.rule .t { font: 500 11px var(--mono); border-radius: 999px; padding: 1px 8px; width: fit-content; }
+.t.brain { background: var(--scan); color: var(--bg); }
+.t.data { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
+.t.rule { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+.timeline { position: relative; height: 230px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.timeline .run { position: absolute; bottom: 14px; width: 9px; background: var(--scan); border-radius: 3px 3px 0 0; opacity: .85; }
+.timeline .limit { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--bad); transition: bottom .15s; }
+.timeline .limit em { position: absolute; right: 8px; top: 3px; font: 500 12px var(--mono); color: var(--bad); font-style: normal; background: var(--panel2); padding: 0 6px; }
+input[type=range] { padding: 0; accent-color: var(--scan); }
+.cmd { display: flex; gap: 10px; align-items: center; background: var(--belt); color: var(--belt-ink); border-radius: 12px; padding: 12px 14px; font: 14px var(--mono); overflow-x: auto; }
+.cmd code { flex: 1; white-space: pre; }
+.cmd button { border: 1px solid #40536f; background: #1c2a40; color: var(--belt-ink); border-radius: 8px; padding: 4px 10px; font-size: 12.5px; }
+footer { padding-block: 40px 70px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14.5px; display: grid; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<header class="bar"><div class="wrap">
+  <span class="brand">Inside PipeChecker</span>
+  <nav><a href="#what">What it is</a><a href="#checkpoint">The checkpoint</a><a href="#brain">Inside the brain</a><a href="#learned">How it learned</a><a href="#real">Real files</a><a href="#package">The package</a></nav>
+  <button class="theme" id="theme" aria-label="Switch between light and dark">Light / dark</button>
+</div></header>
+
+<main class="wrap">
+  <div class="hero">
+    <p class="eyebrow">A checker for the robots that build your software</p>
+    <h1>Mistakes in your pipeline, caught <em>before</em> they cost you.</h1>
+    <p class="lead">PipeChecker reads the instruction files that tell GitHub's robots what to do and warns you about risky or broken steps. One of its checks, the one that spots passwords and keys left in the file, now has a small brain. You can play with that brain on this page.</p>
+    <div class="stats" id="stats"></div>
+    <div class="badge" id="selfcheck"><span class="dot"></span><span>checking the brain…</span></div>
+  </div>
+
+  <section id="what">
+    <div class="head"><p class="eyebrow">Scene 1 · The problem</p><h2>A pipeline is a recipe card for a robot</h2>
+      <p class="lead">Every time programmers save their work, GitHub's robots follow a recipe: build it, test it, ship it. A typo or a careless line in that recipe can leak a password or leave a robot running for six hours. Pick a mistake and watch PipeChecker speak up.</p></div>
+    <div class="flow" id="flow"></div>
+    <div class="chips" id="mistakes" style="margin-top:18px" role="group" aria-label="Choose a mistake"></div>
+    <div class="speech" id="speech" style="margin-top:14px" aria-live="polite"></div>
+  </section>
+
+  <section id="checkpoint">
+    <div class="head"><p class="eyebrow">Scene 2 · The checkpoint</p><h2>Is this value a secret? Watch it go through security.</h2>
+      <p class="lead">Every setting in a recipe is a name and a value, like <code>password = hunter2</code>. The old rule only looked at the <b>name</b>. Now each value passes two gates: exact rules wave through anything that is obviously harmless, then a small neural network, the brain, judges the rest by what the value looks like. This is the real model, running in your browser.</p></div>
+    <p class="small" style="margin-bottom:10px">Pick an example, or type your own below.</p>
+    <div class="chips" id="presets" role="group" aria-label="Example values" style="margin-bottom:18px"></div>
+    <div class="cp">
+      <div class="card">
+        <label>Name<input id="key" autocomplete="off" spellcheck="false"></label>
+        <label>Value<input id="value" autocomplete="off" spellcheck="false"></label>
+        <label>Where it sits<select id="where"><option value="env">env list</option><option value="with">step input</option></select></label>
+        <p class="small">Type anything. Nothing leaves your browser, and the examples are made up.</p>
+      </div>
+      <div style="display:grid;gap:14px;min-width:0">
+        <div class="belt">
+          <div class="lane">
+            <div class="bag" id="bag">—</div><div class="arrow">➜</div>
+            <div class="gate" id="g1"><h4>Gate 1 · exact rules</h4><div class="say" id="g1say"></div></div><div class="arrow">➜</div>
+            <div class="gate" id="g2"><h4>Gate 2 · the brain</h4><div class="say" id="g2say"></div></div>
+          </div>
+          <div><div class="gauge" id="gauge"><i id="needle" style="left:0%"></i><span style="left:20%">20% · confirms the old rule</span><span style="left:50%">50% · sure on its own</span></div><div style="height:26px"></div></div>
+        </div>
+        <div class="verdicts">
+          <div class="verdict" id="vOld"><span class="who">The old rule (looks at the name)</span><strong></strong><span class="small"></span></div>
+          <div class="verdict" id="vNew"><span class="who">PipeChecker now</span><strong></strong><span class="small"></span></div>
+        </div>
+        <div class="note" id="why" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="brain">
+    <div class="head"><p class="eyebrow">Scene 3 · Inside the brain</p><h2>What does the brain actually look at?</h2>
+      <p class="lead">It never sees the word "password" as a magic signal. It sees small overlapping chunks of the value, its overall shape, and a few simple clues. Below is the real data for whatever you typed above.</p></div>
+    <div class="split">
+      <div class="card"><h3>Which characters made it suspicious?</h3>
+        <div class="heat" id="heat" aria-label="Character influence"></div>
+        <div class="legend"><span><i style="background:var(--bad)"></i>pushes towards “secret”</span><span><i style="background:#3b82c4"></i>pushes towards “harmless”</span></div>
+        <p class="small">Each character is blanked out in turn and the score re-computed; the colour shows how much the verdict moved.</p></div>
+      <div class="card"><h3>The clues it is handed</h3><div class="meters" id="meters"></div></div>
+    </div>
+    <div class="split" style="margin-top:22px">
+      <div class="card"><h3>The chunks it reads</h3><div class="chunks" id="chunks"></div><p class="small">Three-character pieces of the value. Letters are also turned into a “shape” (A for capitals, a for lowercase, 0 for digits) so it can recognise a key's pattern even when the letters are new.</p></div>
+      <div class="card"><h3>64 tiny detectors react</h3><div class="neurons" id="neurons" aria-label="Hidden layer activations"></div><p class="small">Each square is one neuron of the middle layer; brighter means more excited. Their weighted vote becomes the score.</p></div>
+    </div>
+  </section>
+
+  <section id="learned">
+    <div class="head"><p class="eyebrow">Scene 4 · How it learned</p><h2>Practice on examples, get corrected, repeat</h2>
+      <p class="lead">Nobody wrote rules for the brain. It was shown tens of thousands of examples with the right answers and adjusted about 116,000 internal dials until its guesses got good. Then it was tested on things it had never seen.</p></div>
+    <div class="story" id="story"></div>
+    <div class="card" style="margin-top:22px"><h3>What it practised on</h3><div class="stack" id="stack"></div><div class="legend" id="stackLegend"></div></div>
+    <div class="card" style="margin-top:22px"><h3>Did each improvement help? <span class="small">(held-out test, never used for training)</span></h3>
+      <div class="tabs" id="tabs" role="tablist"></div><div class="bars" id="ladder"></div><p class="small" id="ladderNote"></p></div>
+  </section>
+
+  <section id="real">
+    <div class="head"><p class="eyebrow">Scene 5 · The honest test</p><h2>On real files from projects it never saw</h2>
+      <p class="lead">Generated test data is easy to flatter. So the brain was also run on real settings from public projects it never trained on. Fewer alarms is only good if the alarms that remain are real, so every one was checked by hand.</p></div>
+    <div class="split">
+      <div class="card"><h3>Alarms raised on 2,875 real settings</h3><div class="bars" id="realBars"></div><p class="small">On all 31,667 real settings: 1,349 alarms from the old rule, 10 now.</p></div>
+      <div class="card"><h3>The 10 alarms the brain raises, labelled by hand</h3><div class="stack" id="flagStack"></div><div class="legend" id="flagLegend"></div>
+        <div class="note warn"><b>Where it is still weak.</b> The secrets it trained on are generated from public token recipes, not leaked ones. A real token style it has not seen can slip through, and a few identifiers can look like keys. Throwaway test passwords such as <code>hunter2</code> are treated as harmless placeholders.</div></div>
+    </div>
+  </section>
+
+  <section id="package">
+    <div class="head"><p class="eyebrow">Scene 6 · The whole package</p><h2>Most of PipeChecker is plain rules. Here is the map.</h2>
+      <p class="lead">Only one check uses a brain. The rest are exact rules that are quick, predictable and easy to explain, which is what you want for most things.</p></div>
+    <div class="tabs" id="ruleTabs" role="tablist"></div><div class="rules" id="rules" style="margin-top:14px"></div>
+
+    <div class="split" style="margin-top:40px">
+      <div class="card"><h3>PC025 · a limit far longer than the job ever runs</h3>
+        <p class="small">Not a brain: plain statistics. Drag the time limit and watch the rule decide. The bars are 40 example runs (made up).</p>
+        <div class="timeline" id="timeline" aria-label="Example run times"></div>
+        <label>Time limit (minutes)<input id="limit" type="range" min="5" max="360" value="360"></label>
+        <div class="note" id="pc025say" aria-live="polite"></div></div>
+      <div class="card"><h3>Bugs the brain helped find</h3>
+        <div class="note"><b>946 jobs</b> that call another workflow were wrongly told they had no steps.<br><span class="small">The brain learned this false alarm perfectly, which is how we noticed it.</span></div>
+        <div class="note"><b>1,574 local actions</b> were wrongly told they had no version.<br><span class="small">They live in your own repository and cannot have one.</span></div>
+        <div class="note"><b>One rule gave different answers on different runs</b> because it depended on the order jobs were read.</div>
+        <p class="small">All three are fixed, with tests.</p></div>
+    </div>
+  </section>
+
+  <section id="try">
+    <div class="head"><p class="eyebrow">Scene 7 · Try it</p><h2>Run it on your own pipeline</h2></div>
+    <div style="display:grid;gap:10px">
+      <div class="cmd"><code>pipechecker .github/workflows/ci.yml</code><button data-copy>Copy</button></div>
+      <div class="cmd"><code>pipechecker .github/workflows/ci.yml --run-history runs.json</code><button data-copy>Copy</button></div>
+      <div class="cmd"><code># .pipecheckerrc.yml
+rules:
+  ml_secret_detection: false   # switch the brain off</code><button data-copy>Copy</button></div>
+    </div>
+  </section>
+
+  <footer>
+    <p>Every number on this page comes from files in the project's <code>ml/results</code> folder. The brain and its maths are the same as in the program: the check above compares this page with PipeChecker's own test cases when it loads.</p>
+    <p>Training secrets are generated, not leaked. Credential recipes come from the gitleaks project's community rules (MIT licence).</p>
+  </footer>
+</main>
+
+<script>/*ENGINE*/</script>
+<script>
+const MODEL_JSON = /*MODEL*/;
+const GOLDEN = /*GOLDEN*/;
+const DATA = /*DATA*/;
+</script>
+<script>
+(function () {
+  'use strict';
+  const E = globalThis.PipeCheckerEngine;
+  const MODEL = E.prepareModel(MODEL_JSON);
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const fmt = (n) => n.toLocaleString('en-US');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // theme
+  $('theme').addEventListener('click', () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+  });
+
+  // hero stats + self check
+  const S = DATA.secret;
+  [[S.synthetic['new model'].f1.toFixed(2), 'accuracy score (F1) on held-out test data, up from ' + S.synthetic['original heuristic'].f1.toFixed(2)],
+   [fmt(S.real.test.original) + ' → ' + S.real.test['new model'], 'alarms on 2,875 real settings from projects it never saw'],
+   [DATA.training.providers_held_out + ' of ' + DATA.training.providers, 'secret-key styles kept hidden during training, to test it on the unknown']]
+    .forEach(([b, t]) => { const d = el('div', 'stat'); d.append(el('b', null, b), el('span', null, t)); $('stats').append(d); });
+  let ok = 0;
+  GOLDEN.forEach((g) => { if (Math.abs(E.score(MODEL, g.key, g.value, g.where) - g.score) < 2e-3) ok++; });
+  const sc = $('selfcheck');
+  sc.firstElementChild.className = 'dot' + (ok === GOLDEN.length ? ' on' : '');
+  sc.lastElementChild.textContent = ok === GOLDEN.length
+    ? `Same maths as PipeChecker: ${ok} of ${GOLDEN.length} test cases match its own results`
+    : `Warning: only ${ok} of ${GOLDEN.length} test cases match PipeChecker's own results`;
+
+  // ---------- scene 1: the pipeline ----------
+  const jobs = [
+    { id: 'build', name: 'build', code: 'steps:\n  - uses: actions/checkout@v4\n  - run: cargo build' },
+    { id: 'test', name: 'test', code: 'needs: build\nsteps:\n  - run: cargo test' },
+    { id: 'deploy', name: 'deploy', code: 'needs: test\nenv:\n  API_KEY: …\nsteps:\n  - run: ./ship.sh' }];
+  const mistakes = [
+    { id: 'timeout', label: 'No time limit', job: 'test', code: 'PC011', say: "Job 'test' has no 'timeout-minutes'. It may run indefinitely if something hangs.", why: 'A stuck robot keeps running, and you pay for every minute. A time limit stops it.' },
+    { id: 'secret', label: 'A password in the file', job: 'deploy', code: 'PC006', say: "Job 'deploy' env 'API_KEY' may contain a hardcoded secret.", why: 'Files are shared and stored for years. A key written inside is a key you have given away. Use the safe secrets store instead.' },
+    { id: 'pin', label: 'A step that can change under you', job: 'build', code: 'PC009', say: "Job 'build' uses an action without a version.", why: 'Without a version, the step can change overnight and break or even poison your build.' },
+    { id: 'cycle', label: 'Two jobs waiting for each other', job: 'test', code: 'PC005', say: "Circular dependency detected: build → test → build.", why: 'If A waits for B and B waits for A, nothing ever starts.' }];
+  const flow = $('flow');
+  jobs.forEach((j, i) => { const d = el('div', 'job'); d.id = 'job-' + j.id; const h = el('h3'); h.append(el('span', null, (i + 1) + '. ' + j.name)); d.append(h, el('pre', null, j.code)); flow.append(d); });
+  const speech = $('speech');
+  function pick(m) {
+    document.querySelectorAll('#mistakes .chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.id === m.id)));
+    document.querySelectorAll('.job').forEach((d) => { d.classList.remove('hit'); d.querySelector('.tag')?.remove(); });
+    const j = $('job-' + m.job); j.classList.add('hit'); j.firstElementChild.append(el('span', 'tag', m.code));
+    speech.replaceChildren(el('span', 'code', 'PipeChecker says · ' + m.code), el('b', null, m.say), el('span', 'small', m.why));
+  }
+  mistakes.forEach((m) => { const b = el('button', 'chip', m.label); b.dataset.id = m.id; b.setAttribute('aria-pressed', 'false'); b.onclick = () => pick(m); $('mistakes').append(b); });
+  pick(mistakes[1]);
+
+  // ---------- scene 2: the checkpoint ----------
+  const presets = [
+    ['A robot token (a reference)', 'GITHUB_TOKEN', '${{ github.token }}', 'env'],
+    ['A commit fingerprint', 'COMMIT', '3f2a9c1d4e5b6a7f8091a2b3c4d5e6f708192a3b', 'env'],
+    ['A version number', 'NODE_VERSION', '20.11.1', 'env'],
+    ['A build name', 'BUILD_NAME', 'release-candidate-nightly', 'env'],
+    ['A payment key', 'PAYMENT_KEY', 'sk_live_' + 'Zk3pQ8rT5vWn2YxB7mC4dF6h', 'env'],
+    ['A password in a login step', 'password', 'Zx9Qm2LkP7vR4tYw8NcB3hJf', 'with'],
+    ['A database address with a login', 'DATABASE_URL', 'postgres://admin:Q7x!pL2vN9@db.internal:5432/app', 'env'],
+    ['A made-up service key', 'ACME_API_KEY', 'acme_9f8d7c6b5a4e3d2c1b0a9f8e7d6c5b4a', 'env'],
+    ['An app ID (public)', 'client-id', 'Iv23liAbCdEf0123456', 'with'],
+    ['A throwaway test password', 'PASSWORD', 'hunter2', 'env']];
+  const presetBox = $('presets');
+  presets.forEach((p, i) => { const b = el('button', 'chip', p[0]); b.dataset.i = i; b.setAttribute('aria-pressed', 'false'); b.onclick = () => { setInputs(p[1], p[2], p[3]); }; presetBox.append(b); });
+  const keyIn = $('key'), valIn = $('value'), whereIn = $('where');
+  function setInputs(k, v, w) { keyIn.value = k; valIn.value = v; whereIn.value = w; run(true); }
+
+  const pct = (x) => Math.round(x * 100) + '%';
+  function describe(r, key) {
+    if (r.stage === 'exact') return `Gate 1 waves it through: ${r.reason}.` + (r.heuristic ? ' The old rule would still have shouted, because of the name.' : '');
+    const s = pct(r.score);
+    if (r.path === 'sure') return `The brain is ${s} sure this looks like a real secret, so it raises the alarm on its own.`;
+    if (r.path === 'confirmed') return `The name looked suspicious and the brain agrees (${s}), so it raises the alarm.`;
+    return r.heuristic ? `The name looked suspicious, but the brain gives only ${s}: the value does not look like a real secret, so it stays quiet. That is a false alarm the old rule would have raised.`
+      : `The brain gives ${s}. That is too low to worry about.`;
+  }
+
+  let timer;
+  function run(animate) {
+    const key = keyIn.value, value = valIn.value, where = whereIn.value === 'with' ? 'with' : 'env-step';
+    document.querySelectorAll('#presets .chip').forEach((c) => c.setAttribute('aria-pressed', String(presets[c.dataset.i][1] === key && presets[c.dataset.i][2] === value)));
+    const r = E.decide(MODEL, key, value, where);
+    $('bag').textContent = value === '' ? '(empty)' : (value.length > 46 ? value.slice(0, 43) + '…' : value);
+    const g1 = $('g1'), g2 = $('g2'), say1 = $('g1say'), say2 = $('g2say');
+    const show = () => {
+      g1.className = 'gate ' + (r.stage === 'exact' ? 'pass' : 'live');
+      say1.textContent = r.stage === 'exact' ? 'Harmless: ' + r.reason + '.' : 'Nothing obviously harmless. Passing it on.';
+      if (r.stage === 'exact') { g2.className = 'gate idle'; say2.textContent = 'Not needed.'; $('needle').style.left = '0%'; }
+      else { g2.className = 'gate ' + (r.flagged ? 'alarm' : 'pass'); say2.textContent = `Secret score ${pct(r.score)}. ` + (r.flagged ? 'Alarm.' : 'Looks fine.'); $('needle').style.left = Math.min(r.score * 100, 99) + '%'; }
+      const vo = $('vOld'), vn = $('vNew');
+      vo.className = 'verdict ' + (r.heuristic ? 'alarm' : 'ok'); vo.querySelector('strong').textContent = r.heuristic ? 'Alarm' : 'Quiet';
+      vo.querySelector('.small').textContent = r.heuristic ? 'It reacted to the name or the length.' : 'The name gave it nothing to react to.';
+      vn.className = 'verdict ' + (r.flagged ? 'alarm' : 'ok'); vn.querySelector('strong').textContent = r.flagged ? 'Alarm' : 'Quiet';
+      vn.querySelector('.small').textContent = r.flagged ? 'Worth a human look.' : 'Nothing to report.';
+      const why = $('why'); why.textContent = describe(r, key);
+      why.className = 'note' + (r.heuristic && !r.flagged ? ' good' : (!r.heuristic && r.flagged ? ' good' : ''));
+      renderBrain(r, key, value, where);
+    };
+    if (animate && !reduced) { g1.className = 'gate idle'; g2.className = 'gate idle'; say1.textContent = '…'; say2.textContent = '…'; clearTimeout(timer); timer = setTimeout(show, 260); }
+    else show();
+  }
+
+  // ---------- scene 3: inside the brain ----------
+  function renderBrain(r, key, value, where) {
+    const heat = $('heat'), meters = $('meters'), chunks = $('chunks'), neurons = $('neurons');
+    heat.replaceChildren(); meters.replaceChildren(); chunks.replaceChildren(); neurons.replaceChildren();
+    if (value.length === 0) { heat.append(el('span', null, '(type a value)')); return; }
+    if (r.stage === 'exact') {
+      heat.append(el('span', null, value.length > 60 ? value.slice(0, 57) + '…' : value));
+      meters.append(el('p', 'small', 'Gate 1 already decided, so the brain was never asked. Try a value that is not obviously harmless.'));
+      return;
+    }
+    const inf = E.influence(MODEL, key, value, where);
+    const max = Math.max(0.02, ...inf.parts.map((p) => Math.abs(p.d)));
+    inf.parts.forEach((p) => {
+      const s = el('span', null, p.c === ' ' ? '␠' : p.c), t = Math.min(Math.abs(p.d) / max, 1);
+      s.style.background = p.d >= 0 ? `color-mix(in srgb, var(--bad) ${Math.round(t * 80)}%, transparent)` : `color-mix(in srgb, #3b82c4 ${Math.round(t * 80)}%, transparent)`;
+      s.title = (p.d >= 0 ? '+' : '') + (p.d * 100).toFixed(1) + ' points';
+      heat.append(s);
+    });
+    if (Array.from(value).length > 64) heat.append(el('span', 'small', ' …only the first 64 characters are shown'));
+    const d = r.feat.dense, chars = r.feat.chars;
+    const bit = (name, v, text, scale) => { const m = el('div', 'meter'); m.append(el('span', 'small', name + ' · ' + text)); const tr = el('div', 'track'), f = el('div', 'fill'); f.style.width = Math.min(v / scale, 1) * 100 + '%'; tr.append(f); m.append(tr); meters.append(m); };
+    const bits = d[1] * 6;
+    bit('Length', chars.length, chars.length + ' characters', 64);
+    bit('Randomness', bits, bits.toFixed(1) + ' bits per character (' + (bits < 2.5 ? 'predictable, like words' : bits < 3.8 ? 'mixed' : 'very random') + ')', 5);
+    const mix = el('div', 'meter'); mix.append(el('span', 'small', 'Mix · capitals / lowercase / digits / symbols'));
+    const mt = el('div', 'track'); [['#7c5cbf', d[2]], ['#3b82c4', d[3]], ['#d98a1f', d[4]], ['#c24a6a', d[5]]].forEach(([c, v]) => { const f = el('div', 'fill'); f.style.width = v * 100 + '%'; f.style.background = c; mt.append(f); });
+    mix.append(mt); meters.append(mix);
+    const flags = [[d[6], 'only hex digits'], [d[7], 'looks like an encoded blob'], [d[9], 'is an address'], [d[11], 'has a login inside the address'], [d[10], 'contains spaces']].filter((f) => f[0]).map((f) => f[1]);
+    meters.append(el('p', 'small', flags.length ? 'Also noticed: ' + flags.join(', ') + '.' : 'Nothing special about its overall form.'));
+    const padded = ['^', ...chars.slice(0, 40), '$'];
+    for (let i = 0; i + 3 <= padded.length && i < 14; i++) chunks.append(el('b', null, padded.slice(i, i + 3).join('')));
+    const mx = Math.max(...r.act, 1e-6);
+    Array.from(r.act).forEach((a) => { const n = el('i'); n.style.opacity = (0.12 + 0.88 * Math.sqrt(a / mx)).toFixed(2); neurons.append(n); });
+  }
+  [keyIn, valIn].forEach((i) => i.addEventListener('input', () => run(false)));
+  whereIn.addEventListener('change', () => run(false));
+
+  // ---------- scene 4: how it learned ----------
+  const T = DATA.training;
+  [['1', 'Collect examples', `${fmt(T.real_train)} real settings from public projects plus ${fmt(T.hard_train)} look-alikes (fingerprints, IDs, flags) that are NOT secrets.`],
+   ['2', 'Add fake secrets', `${fmt(T.pos_train)} made-up credentials built from ${T.rules} public recipes covering ${T.providers - T.providers_held_out} services. No real leaked secret was used.`],
+   ['3', 'Practise and get corrected', 'It guesses, is told the right answer, and nudges about 116,000 dials. Wrong guesses on look-alikes count six times, so mistakes are not forgotten.'],
+   ['4', 'Test on the unknown', `${T.providers_held_out} whole services were never shown during training. Only those, plus real files from other projects, count as the test.`]]
+    .forEach(([n, t, p]) => { const d = el('div', 'step'); d.append(el('span', 'n', 'STEP ' + n), el('h3', null, t), el('p', 'small', p)); $('story').append(d); });
+  const stackItems = [['Real settings', T.real_train, '#4a6a8a'], ['Look-alike non-secrets', T.hard_train, '#7a8aa3'], ['Made-up secrets', T.pos_train, '#0a8f8f']];
+  const tot = stackItems.reduce((a, b) => a + b[1], 0);
+  stackItems.forEach(([n, v, c]) => { const d = el('div', null, Math.round(v / tot * 100) + '%'); d.style.background = c; d.style.flex = v; d.title = n + ': ' + fmt(v); $('stack').append(d); const l = el('span'); l.innerHTML = '<i style="background:' + c + '"></i>'; l.append(n + ' · ' + fmt(v)); $('stackLegend').append(l); });
+  const tabs = [
+    ['f1', 'Overall accuracy', (r) => r.f1, 'F1 score: 1.00 would be perfect. It balances missing secrets against false alarms.', false],
+    ['unseen', 'Catches styles it never saw', (r) => r.unseen_provider_recall, 'Share of never-seen secret styles that still raised an alarm.', false],
+    ['fa', 'False alarms', (r) => r.false_alarms_per_1000_hard / 1000, 'Harmless look-alikes wrongly flagged (lower is better).', true]];
+  const rows = [['original heuristic', 'Old rule (name only)'], ['heuristic + exact rules', '+ exact rules'], ['previous model', 'First brain'], ['new model', 'This brain']];
+  let tab = 'f1';
+  function drawTabs() { $('tabs').replaceChildren(); tabs.forEach(([id, label]) => { const b = el('button', 'chip', label); b.setAttribute('aria-pressed', String(id === tab)); b.setAttribute('role', 'tab'); b.onclick = () => { tab = id; drawTabs(); drawLadder(); }; $('tabs').append(b); }); }
+  function drawLadder() {
+    const t = tabs.find((x) => x[0] === tab);
+    const wrap = $('ladder'); wrap.replaceChildren();
+    rows.forEach(([k, label], i) => {
+      const v = t[2](S.synthetic[k]);
+      const r = el('div', 'brow' + (i === rows.length - 1 ? ' hero' : '')); const tr = el('div', 'track'), f = el('div', 'fill');
+      f.style.width = '0%'; tr.append(f); r.append(el('span', 'lab', label), tr, el('span', 'val', t[4] ? (v * 1000).toFixed(0) + ' / 1000' : v.toFixed(2)));
+      wrap.append(r); requestAnimationFrame(() => requestAnimationFrame(() => { f.style.width = Math.min(v, 1) * 100 + '%'; }));
+    });
+    $('ladderNote').textContent = t[3];
+  }
+  drawTabs(); drawLadder();
+
+  // ---------- scene 5: real files ----------
+  [['Old rule (name only)', S.real.test.original, false], ['+ exact rules', S.real.test.exact_rules, false], ['First brain', S.real.test['previous model'], false], ['This brain', S.real.test['new model'], true]]
+    .forEach(([n, v, h]) => { const r = el('div', 'brow' + (h ? ' hero' : '')); const tr = el('div', 'track'), f = el('div', 'fill'); f.style.width = (v / S.real.test.original * 100) + '%'; tr.append(f); r.append(el('span', 'lab', n), tr, el('span', 'val', v)); $('realBars').append(r); });
+  const fl = DATA.flags; const ft = fl.real + fl.false + fl.unclear;
+  [['Looks like a real credential (test keys in CI jobs)', fl.real, 'var(--ok)'], ['False alarm', fl.false, 'var(--bad)'], ['Unclear', fl.unclear, 'var(--warn)']]
+    .forEach(([n, v, c]) => { const d = el('div', null, v); d.style.background = c; d.style.flex = v; $('flagStack').append(d); const l = el('span'); l.innerHTML = '<i style="background:' + c + '"></i>'; l.append(n); $('flagLegend').append(l); });
+
+  // ---------- scene 6: the package ----------
+  const cats = [
+    ['Structure', [['PC001', 'Empty pipeline', 'rule'], ['PC002', 'Two jobs share a name', 'rule'], ['PC003', 'A job with no steps', 'rule'], ['PC004', 'A job waits for one that does not exist', 'rule'], ['PC005', 'Jobs waiting on each other in a loop', 'rule'], ['PC012', 'Nothing says when to run', 'rule'], ['PC013', 'No machine chosen to run on', 'rule'], ['PC015', 'The file is not valid YAML', 'rule']]],
+    ['Secrets and safety', [['PC006', 'A secret written in the file', 'brain'], ['PC007', 'A secret is used in a step', 'rule'], ['PC008', 'A variable is used but never defined', 'rule'], ['PC009', 'A step has no version', 'rule'], ['PC010', 'A container image can change under you', 'rule'], ['PC014', 'No limits on what the robot may do', 'rule'], ['PC023', 'A risky trigger that runs outsiders\' code', 'rule']]],
+    ['Time and money', [['PC011', 'No time limit', 'rule'], ['PC020', 'A time limit over 60 minutes', 'rule'], ['PC021', 'No group to cancel duplicate runs', 'rule'], ['PC016', 'Duplicate-run group never cancels', 'rule'], ['PC022', 'A huge test matrix', 'rule'], ['PC025', 'A time limit far above real run times', 'data']]],
+    ['Tidiness', [['PC017', 'A cache that never refreshes', 'rule'], ['PC018', 'Files kept longer than needed', 'rule'], ['PC019', 'Outdated features', 'rule']]]];
+  let cat = 'All';
+  const tagLabel = { brain: 'learned brain', data: 'run-history statistics', rule: 'exact rule' };
+  function drawRules() {
+    $('ruleTabs').replaceChildren(); ['All', ...cats.map((c) => c[0])].forEach((c) => { const b = el('button', 'chip', c); b.setAttribute('aria-pressed', String(c === cat)); b.onclick = () => { cat = c; drawRules(); }; $('ruleTabs').append(b); });
+    $('rules').replaceChildren(); cats.filter((c) => cat === 'All' || c[0] === cat).forEach((c) => c[1].forEach(([code, text, kind]) => { const d = el('div', 'rule'); d.append(el('b', null, code), el('span', null, text), el('span', 't ' + kind, tagLabel[kind])); $('rules').append(d); }));
+  }
+  drawRules();
+
+  // PC025 toy
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const runs = Array.from({ length: 40 }, () => { const m = 7 + 5 * rnd() + 4 * rnd() * rnd(); return { seconds: Math.round(m * 60), attempt: 1, conclusion: 'success' }; });
+  const tl = $('timeline'), maxM = 400, H = 196;
+  const longestRun = Math.max(...runs.map((r) => r.seconds)) / 60;
+  runs.forEach((r, i) => { const b = el('div', 'run'); b.style.left = (14 + i * (100 - 3) / 40 * 1) + '%'; b.style.left = (2 + i * 2.4) + '%'; b.style.height = Math.max(r.seconds / 60 / maxM * H, 5) + 'px'; tl.append(b); });
+  const limitLine = el('div', 'limit'); const lem = el('em'); limitLine.append(lem); tl.append(limitLine);
+  function pc() {
+    const t = +$('limit').value, res = E.pc025(runs, t);
+    limitLine.style.bottom = 14 + (t / maxM * H) + 'px'; lem.textContent = t + ' min';
+    const say = $('pc025say');
+    if (res.flagged) { say.className = 'note warn'; say.textContent = `PipeChecker speaks up: a ${t}-minute limit is more than 10 times the ${res.ref.toFixed(0)} minutes this job normally takes. Suggested limit: ${res.suggested} minutes.`; }
+    else { say.className = 'note good'; say.textContent = t < 15 ? 'Limits under 15 minutes are never flagged: a loose short limit costs almost nothing.' : (res.reason ? 'Silent: a real run already used half of this limit, so the limit is doing its job.' : `Silent: ${t} minutes is not more than 10 times the usual ${res.ref ? res.ref.toFixed(0) : '?'} minutes.`); }
+  }
+  $('limit').addEventListener('input', pc); pc();
+
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
+    const text = b.previousElementSibling.textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { b.textContent = 'Copied'; }).catch(() => {
+      const r = document.createRange(); r.selectNodeContents(b.previousElementSibling); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected';
+    }).finally(() => setTimeout(() => { b.textContent = 'Copy'; }, 1500));
+  }));
+
+  setInputs(presets[4][1], presets[4][2], presets[4][3]);
+})();
+</script>

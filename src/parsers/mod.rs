@@ -13,6 +13,17 @@ use crate::error::{PipecheckError, Result};
 use crate::models::{Pipeline, Provider};
 use serde_yaml::Value;
 
+/// Plain text of a YAML scalar used as a variable value (`20`, `true`), not its Rust debug form (`Number(20)`).
+pub(crate) fn scalar_text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Null => String::new(),
+        other => format!("{:?}", other),
+    }
+}
+
 /// Detect CI/CD provider from YAML content
 pub fn detect_provider(content: &str) -> Result<Provider> {
     let yaml: Value = match serde_yaml::from_str(content) {

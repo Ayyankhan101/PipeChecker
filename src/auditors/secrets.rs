@@ -65,11 +65,64 @@ pub fn hardcoded_secret_verdict(
     }
     let score = super::secret_model::score(key, value, where_);
     let heuristic = is_potential_secret(key, value);
-    let flagged = (heuristic && score >= super::secret_model::CONFIRM_THRESHOLD)
-        || score >= super::secret_model::SURE_THRESHOLD;
+    let flagged = (heuristic && score >= super::secret_model::confirm_threshold())
+        || score >= super::secret_model::sure_threshold();
     flagged.then_some(Verdict {
         ml_score: Some(score),
     })
+}
+
+/// Everything the secret check knows about one `key: value` pair, for reports and dashboards.
+pub struct ValueExplanation {
+    /// Why the exact rules ruled it out (see [`exact_skip_reason`]), if they did.
+    pub skip_reason: Option<&'static str>,
+    /// What the original name-based heuristic says.
+    pub heuristic: bool,
+    /// The learned detector's score; `None` when the exact rules decided or the detector is off.
+    pub score: Option<f32>,
+    /// The final verdict, identical to what PC006 reports.
+    pub flagged: bool,
+    /// How the verdict was reached: `skipped`, `heuristic` (detector off), `sure`, `confirmed` or `passed`.
+    pub path: &'static str,
+}
+
+/// Explain the PC006 decision for one value without producing an issue.
+pub fn explain_value(key: &str, value: &str, where_: &str, use_ml: bool) -> ValueExplanation {
+    let heuristic = is_potential_secret(key, value);
+    if !use_ml {
+        return ValueExplanation {
+            skip_reason: None,
+            heuristic,
+            score: None,
+            flagged: heuristic,
+            path: "heuristic",
+        };
+    }
+    if let Some(reason) = exact_skip_reason(key, value) {
+        return ValueExplanation {
+            skip_reason: Some(reason),
+            heuristic,
+            score: None,
+            flagged: false,
+            path: "skipped",
+        };
+    }
+    let score = super::secret_model::score(key, value, where_);
+    let sure = score >= super::secret_model::sure_threshold();
+    let confirmed = heuristic && score >= super::secret_model::confirm_threshold();
+    ValueExplanation {
+        skip_reason: None,
+        heuristic,
+        score: Some(score),
+        flagged: sure || confirmed,
+        path: if sure {
+            "sure"
+        } else if confirmed {
+            "confirmed"
+        } else {
+            "passed"
+        },
+    }
 }
 
 fn score_note(v: &Verdict) -> String {
@@ -338,26 +391,48 @@ fn scan_yaml_for_secrets(
 
 /// Check if a key-value pair looks like it might be a hardcoded secret
 /// Values that cannot be a hardcoded credential, decided by exact rules: empty, a `${{ ... }}` reference,
-/// a boolean/null word, a number, a version such as `v1.2.3` or `20.11-rc1`, or a relative path.
+/// a boolean/null word, a number, a version such as `v1.2.3` or `20.11-rc1`, a relative path, or text that
+/// contains whitespace or starts with a dash (flags, globs, regexes, config snippets).
 /// Applied before the learned scorer so the network only judges values that could really be secrets.
 pub fn clearly_not_secret(key: &str, value: &str) -> bool {
+    exact_skip_reason(key, value).is_some()
+}
+
+/// Why the exact rules rule `value` out as a credential, as a short machine-readable code, or `None` when the value
+/// has to be judged by the learned scorer. Codes: `empty`, `reference`, `word`, `number`, `version`, `path`, `text`,
+/// `fingerprint`.
+pub fn exact_skip_reason(key: &str, value: &str) -> Option<&'static str> {
     let v = value.trim();
-    if v.is_empty() || v.contains("${{") {
-        return true;
+    if v.is_empty() {
+        return Some("empty");
+    }
+    if v.contains("${{") {
+        return Some("reference");
     }
     if matches!(
         v.to_ascii_lowercase().as_str(),
         "true" | "false" | "yes" | "no" | "on" | "off" | "null" | "none" | "~"
     ) {
-        return true;
+        return Some("word");
     }
-    if v.parse::<f64>().is_ok() || is_version(v) {
-        return true;
+    if v.parse::<f64>().is_ok() {
+        return Some("number");
+    }
+    if is_version(v) {
+        return Some("version");
     }
     if v.starts_with("./") || v.starts_with("../") || v.starts_with("~/") {
-        return true;
+        return Some("path");
     }
-    is_digest_under_digest_key(key, v)
+    // Command-line flags, globs, regexes and config snippets: multi-word text or a leading dash. Credentials have
+    // neither; PEM private keys and Basic/Bearer headers are the exceptions.
+    let credential_header = ["-----BEGIN", "Basic ", "Bearer ", "token "]
+        .iter()
+        .any(|h| v.starts_with(h));
+    if !credential_header && (v.chars().any(char::is_whitespace) || v.starts_with('-')) {
+        return Some("text");
+    }
+    is_digest_under_digest_key(key, v).then_some("fingerprint")
 }
 
 /// A git object id or checksum (all hex, 32/40/56/64/96/128 chars) under a key that names a hash, such as
