@@ -4,7 +4,7 @@
 - [Start here](START_HERE.md): a quick introduction.
 - [Complete guide](COMPLETE_GUIDE.md): every feature in detail.
 - [Quick reference](QUICK_REFERENCE.md): commands and settings on one page.
-- [Terminal UI guide](TUI_GUIDE.md): the file browser (`--tui`) and the animated scan (`pipechecker hack`).
+- [Terminal UI guide](TUI_GUIDE.md): the animated scan, `pipechecker hack`.
 
 ## The learned secret detector
 - [ML secret detector](ML_SECRET_DETECTOR.md): how the neural network works, how it was trained, measured results and limits.

@@ -514,8 +514,8 @@ struct Cli {
     #[arg(long, requires = "fix")]
     fix_dry_run: bool,
 
-    /// Interactive terminal UI mode
-    #[arg(long)]
+    /// Old name of `pipechecker hack` (kept so existing scripts keep working)
+    #[arg(long, hide = true)]
     tui: bool,
 
     /// Output format (text, json, sarif)
@@ -704,14 +704,10 @@ fn main() {
     }
 
     if cli.tui {
-        let rules = load_config_rules(&cli);
-        let options = AuditOptions {
-            check_docker_images: !cli.no_pinning,
-            strict_mode: cli.effective_strict(),
-            rules: Some(rules),
-        };
-        if let Err(e) = pipechecker::tui::run_tui(options) {
-            eprintln!("TUI error: {}", e);
+        // the plain file browser was retired; --tui now opens the animated scan
+        eprintln!("note: --tui is now `pipechecker hack`");
+        if let Err(e) = pipechecker::hack::run(cli.file.as_deref()) {
+            eprintln!("hack mode error: {e}");
             process::exit(1);
         }
         return;

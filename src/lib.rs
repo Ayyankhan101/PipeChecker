@@ -35,7 +35,6 @@ pub mod gui_report;
 pub mod hack;
 pub mod models;
 pub mod parsers;
-pub mod tui;
 
 pub use auditors::runtime::{RunHistory, RunRecord};
 pub use config::load as load_config;

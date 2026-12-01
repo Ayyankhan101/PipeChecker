@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- **The old `--tui` file browser** (`src/tui.rs`). `pipechecker hack` replaces it, and `--tui` stays as a hidden alias that opens it, so existing scripts keep working.
+
 ## [0.4.4] - 2026-12-01
 
 ### Fixed
