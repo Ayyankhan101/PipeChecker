@@ -73,7 +73,7 @@ Output formats: `text`, `json`, `sarif` (`--format`). Exit code is non-zero when
  q quit · space pause · ←/→ file · r replay · s skip · +/- speed · [ ] value · ↑↓ scroll    LIVE 4/8 x1
 ```
 
-`pipechecker gui` listens on `127.0.0.1` only (default port 7878) and opens on the **Project** tab for the current folder (or `--dir DIR`). Every button runs the real CLI, and every write keeps a backup in `.pipechecker-backups/`. `--library DIR` adds a clickable folder of workflows, `--no-open` skips opening the browser.
+`pipechecker gui` listens on `127.0.0.1` only (default port 7878) and opens on the **Project** tab for the current folder (or `--dir DIR`). Every button runs the real CLI, and every write keeps a backup in `.pipechecker-backups/` (add that folder to your `.gitignore`). `--library DIR` adds a clickable folder of workflows, `--no-open` skips opening the browser.
 
 ## How it works
 

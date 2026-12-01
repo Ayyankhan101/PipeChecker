@@ -11,6 +11,8 @@ documentation = "https://docs.rs/pipechecker"
 readme = "README.md"
 keywords = ["ci", "cd", "pipeline", "audit", "yaml"]
 categories = ["command-line-utilities", "development-tools"]
+# Training code, results, docs and the npm wrapper are not needed to build or run the crate.
+exclude = ["/ml", "/docs", "/.github", "/scripts", "/bin", "/package.json", "/CLAUDE.md", "/.pipecheckerrc.example.yml"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
@@ -24,12 +26,7 @@ regex = "1.10"
 colored = "2.1"
 ratatui = "0.26"
 crossterm = "0.27"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
 notify = "8.2.0"
-
-[features]
-default = ["network"]
-network = ["reqwest"]
 
 [[bin]]
 name = "pipechecker"

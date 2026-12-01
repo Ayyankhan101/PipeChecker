@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- **The `network` feature and the `reqwest` dependency.** The "network" feature only gated the pinning auditor, which does static text checks and never touched the network; `reqwest` was used solely to define an error type nothing created. The dependency tree drops from 336 to 139 lines, and the old `--no-default-features` build failure is gone with the feature. **Breaking for library users:** `PipecheckError::NetworkError` and the `network` / `wasm` Cargo features no longer exist; the pinning auditor is always built in.
+- **Unused `tokio` dependency.**
+- **Rule code PC024** ("reusable workflow missing inputs"): it was listed by `--explain` but no check ever raised it. `rule_codes::REUSABLE_WORKFLOW_MISSING_INPUTS` is gone.
+- Stale repository files: the old project-plan `.docx`, `quickstart.sh`, `setup-npm.sh`, nine version-by-version feature notes and four outdated maintainer notes under `docs/`. `docs/RELEASING.md` replaces the publishing notes.
+
+### Changed
+- The published crate no longer includes `ml/`, `docs/`, `.github/` and the npm wrapper (179 files / 658 KB compressed down to 92 files / 405 KB).
+- `.pipecheckrc.example.yml` is now `.pipecheckerrc.example.yml` (the name PipeChecker actually reads) and lists all 11 rule toggles.
+- `ml/make_dashboard_data.py` works with the current evaluation output.
+- `.pipechecker-backups/` (written by the dashboard before it edits a file) is gitignored.
+
 ## [0.4.2] - 2026-12-01
 
 ## [Unreleased]

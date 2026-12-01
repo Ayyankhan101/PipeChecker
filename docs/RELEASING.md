@@ -1,0 +1,17 @@
+# Releasing
+
+A release publishes the same version to three places from one git tag: a GitHub release with a binary for each platform, the npm package, and crates.io.
+
+1. **Prepare on `develop`.** Bump the version in `Cargo.toml` and `package.json`, run `cargo build` so `Cargo.lock` follows (the release builds with `--locked`), and move the changelog entries under the new version. Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
+2. **Dry runs.** `cargo publish --dry-run` and `npm pack --dry-run` should both succeed.
+3. **Merge.** Open a pull request from `develop` to `main` and merge it once CI is green. Never commit to `main` directly.
+4. **Tag.** `git tag -a vX.Y.Z origin/main -m "..."` then `git push origin vX.Y.Z`. The tag must match the version in `Cargo.toml`.
+5. **Watch the Release workflow.** Four build jobs run (Linux x64, Linux ARM, macOS with both targets, Windows), then the GitHub release, npm and crates.io jobs. Publishing cannot be undone: a crates.io or npm version number is used for good once it is published.
+
+## Secrets
+`CARGO_TOKEN` and `NPM_TOKEN` are repository secrets. npm answers a rejected token with `404 Not Found` on the upload; create a new Automation token and run `gh secret set NPM_TOKEN`.
+
+## Known quirks
+- **macOS runners queue.** If a build job is cancelled after 15 minutes without starting, re-run only that job (`gh run rerun <id> --failed`). Nothing has been published at that point, because the publish jobs wait for every build.
+- **npm is slow to show a new version.** The upload prints "being processed"; the new version can take a few minutes to appear.
+- **Binary names matter.** The npm launcher looks for `npm/pipechecker-<platform>-<arch>`, and the GitHub Action downloads `pipechecker-<platform>-<arch>` from the latest release. Keep those names in sync with `release.yml`.

@@ -27,5 +27,4 @@ pub mod secrets;
 pub mod syntax;
 pub mod timeout;
 
-#[cfg(feature = "network")]
 pub mod pinning;

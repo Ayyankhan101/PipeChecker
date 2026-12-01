@@ -1,6 +1,5 @@
 //! Unit tests for pipechecker auditors
 
-#[cfg(feature = "network")]
 use pipechecker::auditors::pinning;
 use pipechecker::auditors::{dag, secrets, syntax};
 use pipechecker::models::{EnvVar, Job, Pipeline, Provider, Severity, Step};
@@ -245,7 +244,6 @@ fn test_valid_pipeline_no_issues() {
 // --- New tests for pinning, config, with_inputs, fixtures ---
 
 #[test]
-#[cfg(feature = "network")]
 fn test_pinning_detects_latest() {
     let steps = vec![create_test_step("deploy", Some("some/action:latest"), None)];
     let jobs = vec![create_test_job("deploy-job", vec![], steps)];
@@ -256,7 +254,6 @@ fn test_pinning_detects_latest() {
 }
 
 #[test]
-#[cfg(feature = "network")]
 fn test_pinning_detects_unpinned_action() {
     let steps = vec![create_test_step("checkout", Some("actions/checkout"), None)];
     let jobs = vec![create_test_job("build", vec![], steps)];
@@ -267,7 +264,6 @@ fn test_pinning_detects_unpinned_action() {
 }
 
 #[test]
-#[cfg(feature = "network")]
 fn test_pinning_detects_docker_container_latest() {
     let jobs = vec![Job {
         reusable_workflow: None,
@@ -288,7 +284,6 @@ fn test_pinning_detects_docker_container_latest() {
 }
 
 #[test]
-#[cfg(feature = "network")]
 fn test_pinning_detects_docker_container_no_tag() {
     let jobs = vec![Job {
         reusable_workflow: None,
@@ -311,7 +306,6 @@ fn test_pinning_detects_docker_container_no_tag() {
 }
 
 #[test]
-#[cfg(feature = "network")]
 fn test_pinning_detects_service_image_latest() {
     let jobs = vec![Job {
         reusable_workflow: None,
@@ -334,7 +328,6 @@ fn test_pinning_detects_service_image_latest() {
 }
 
 #[test]
-#[cfg(feature = "network")]
 fn test_pinning_detects_service_image_no_tag() {
     let jobs = vec![Job {
         reusable_workflow: None,
@@ -355,7 +348,6 @@ fn test_pinning_detects_service_image_no_tag() {
 }
 
 #[test]
-#[cfg(feature = "network")]
 fn test_pinning_detects_multiple_issues_in_one_job() {
     let steps = vec![create_test_step("checkout", Some("actions/checkout"), None)];
     let jobs = vec![Job {

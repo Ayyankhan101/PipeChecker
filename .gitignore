@@ -71,3 +71,6 @@ ml/__pycache__/
 ml/data/secrets/
 ml/secrets/__pycache__/
 ml/dashboard/dist/
+
+# backups written by the dashboard before it changes a file
+.pipechecker-backups/

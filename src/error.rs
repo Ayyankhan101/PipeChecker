@@ -34,9 +34,4 @@ pub enum PipecheckError {
     /// Feature or parser not yet implemented
     #[error("Feature not yet implemented: {0}")]
     NotImplemented(String),
-
-    /// Network request failed (only available with `network` feature)
-    #[cfg(feature = "network")]
-    #[error("Network error: {0}")]
-    NetworkError(#[from] reqwest::Error),
 }

@@ -156,18 +156,7 @@ pub fn audit_content(content: &str, options: AuditOptions) -> Result<AuditResult
             .map(|r| r.docker_latest_tag)
             .unwrap_or(true)
         {
-            #[cfg(feature = "network")]
-            {
-                issues.extend(auditors::pinning::audit(&pipeline)?);
-            }
-            #[cfg(not(feature = "network"))]
-            {
-                issues.push(Issue::new(
-                    Severity::Info,
-                    "Docker image pinning checks are disabled because the 'network' feature is not enabled.",
-                    Some("Enable the 'network' feature to run image checks".to_string()),
-                ));
-            }
+            issues.extend(auditors::pinning::audit(&pipeline)?);
         }
     }
 
