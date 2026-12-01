@@ -7,14 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-01
+
 ### Added
 - **Choose a folder or a file from the dashboard.** *Try it* and the Workbench have a folder window: a built-in browser (breadcrumbs, quick links to Home, Desktop, Documents and Downloads, a path box that also accepts a single `.yml` path) and, on macOS, a button that opens the normal system window. Choosing a folder finds **every YAML file under it** (up to 400, 8 levels deep, skipping `node_modules`, `.git`, `target` and similar), not only `.github/workflows`; each file is tagged with its kind (GitHub Actions, GitLab CI, CircleCI) or "not a pipeline". New `GET /api/browse` and `POST /api/pick`; `POST /api/open` accepts a folder or a single YAML file. Symbolic links are never followed.
 - **`pipechecker gui` picks the next free port** when the default is busy (an older dashboard is often still running) and says which one it chose.
 
 ### Changed
 - **The dashboard follows one story: 1 Why, 2 Try it, 3 Brain, 4 Proof, plus a Workbench.** Every screen starts with a short "in plain words" box; *Why* shows what a leak looks like, the old alarm (1,349) against the brain (10) and how it decides; *Try it* puts choosing what to scan first and the findings and the brain's verdict before the technical details; the Proof page is Training, Results, Exam and Code.
-
-### Changed
 - **CI no longer waits for macOS.** GitHub's Apple Silicon runners are scarce (GitHub notes "longer queue times due to capacity constraints"); a macOS job could wait 15 minutes and be cancelled, holding up every push and release. macOS tests now run in their own workflow (`macos.yml`): on pull requests into `main`, nightly, and on demand, on the older `macos-15` image (a less crowded pool than `macos-latest`, which is macOS 26) instead of on every push. Release builds use `macos-15` too, which also makes the binaries run on more Macs.
 - **Automatic retry for runner-queue cancellations** (`retry.yml`): when a CI, macOS or Release run has some jobs succeeded, none failed and at least one cancelled, only the cancelled jobs are re-run, at most twice. Real failures are never retried.
 
