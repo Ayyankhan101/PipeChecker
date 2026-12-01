@@ -77,7 +77,6 @@ pub mod rule_codes {
     pub const MISSING_CONCURRENCY: &str = "PC021";
     pub const LARGE_MATRIX_NO_FAILFAST: &str = "PC022";
     pub const PR_TARGET_INSECURE: &str = "PC023";
-    pub const REUSABLE_WORKFLOW_MISSING_INPUTS: &str = "PC024";
     pub const TIMEOUT_TOO_LOOSE: &str = "PC025";
 }
 

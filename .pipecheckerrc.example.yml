@@ -1,0 +1,22 @@
+# PipeChecker configuration
+# Copy this file to .pipecheckerrc.yml in your project root (also read: .pipecheckerrc.yaml, .pipechecker.yml).
+
+# Files to skip (glob patterns)
+ignore:
+  - .github/workflows/old-*.yml
+  - .github/workflows/experimental/
+  - .github/workflows/draft-*.yml
+
+# Turn individual checks off by setting them to false
+rules:
+  circular_dependencies: true      # PC005 job loops
+  missing_secrets: true            # PC006-PC008 secrets
+  ml_secret_detection: true        # use the learned detector for PC006
+  docker_latest_tag: true          # PC009-PC010 unpinned actions and :latest images
+  timeout_validation: true         # PC011 missing timeout-minutes
+  permissions_check: true          # PC014 missing permissions (GitHub Actions)
+  schema_validation: true          # structure of the file
+  concurrency_validation: true     # PC016 cancel-in-progress
+  artifacts_check: true            # PC017-PC018 caches and artifacts
+  deprecated_feature_check: true   # PC019 outdated actions and commands
+  cost_efficiency_check: true      # PC020-PC021 time limits and duplicate runs

@@ -441,12 +441,6 @@ fn explain_rule(code: &str) {
              -f status=completed -f per_page=100 --jq '[.workflow_runs[] | {conclusion, event, \
              attempt: .run_attempt, duration_seconds: ((.updated_at|fromdate) - (.run_started_at|fromdate))}]'",
         ),
-        (
-            rule_codes::REUSABLE_WORKFLOW_MISSING_INPUTS,
-            "Reusable workflow missing inputs",
-            "A reusable workflow call is missing required inputs. Ensure all required \
-             inputs are passed when calling a reusable workflow via 'uses:'.",
-        ),
     ];
 
     let upper = code.to_uppercase();
@@ -1610,7 +1604,7 @@ mod tests {
         let codes = [
             "PC001", "PC002", "PC003", "PC004", "PC005", "PC006", "PC007", "PC008", "PC009",
             "PC010", "PC011", "PC012", "PC013", "PC014", "PC015", "PC016", "PC017", "PC018",
-            "PC019", "PC020", "PC021", "PC022", "PC023", "PC024",
+            "PC019", "PC020", "PC021", "PC022", "PC023", "PC025",
         ];
         for code in &codes {
             // Should not panic for any valid code

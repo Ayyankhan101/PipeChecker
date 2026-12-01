@@ -73,10 +73,13 @@ json.dump(bugs, open(OUT / "bugs.json", "w"), indent=1)
 
 # --- learned secret detector (PC006) and the run-history rule (PC025)
 pol = json.load(open(R / "secret_policies.json"))
-policy_names = {"P0": "Original heuristic", "P1": "Heuristic + exact rules", "P3": "Shipped policy (network)"}
-secret = [dict(policy=policy_names[k], f1=round(pol["synthetic_test"][k]["f1"], 3),
-               false_alarms_per_1000=round(pol["synthetic_test"][k]["false_alarms_per_1000_real"], 2),
-               real_flags=pol["real_values"][k], total_real=pol["real_values"]["total"]) for k in ("P0", "P1", "P3")]
+# evaluate.py writes `synthetic` (held-out generated test) and `real` (real workflow values by split)
+policy_names = {"original heuristic": "Original heuristic", "heuristic + exact rules": "Heuristic + exact rules", "new model": "Shipped policy (network)"}
+real_all = pol["real"]["all"]
+real_key = {"original heuristic": "original", "heuristic + exact rules": "exact_rules", "new model": "new model"}
+secret = [dict(policy=policy_names[k], f1=round(pol["synthetic"][k]["f1"], 3),
+               false_alarms_per_1000=round(pol["synthetic"][k]["false_alarms_per_1000_real"], 2),
+               real_flags=real_all[real_key[k]], total_real=real_all["values"]) for k in policy_names]
 json.dump(secret, open(OUT / "secret.json", "w"), indent=1)
 val = json.load(open(R / "pc025_validation.json"))
 pc025 = [dict(measure="Workflows with 20+ runs checked", value=val["workflows"]),

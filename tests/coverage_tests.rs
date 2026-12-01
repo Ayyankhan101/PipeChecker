@@ -1967,7 +1967,7 @@ jobs:
         }),
         ..Default::default()
     };
-    // Should complete without error regardless of network feature
+    // Should complete without error
     let _result = audit_content(content, opts).unwrap();
 }
 
@@ -1987,10 +1987,7 @@ jobs:
         ..Default::default()
     };
     let result = audit_content(content, opts).unwrap();
-    assert!(!result
-        .issues
-        .iter()
-        .any(|i| i.message.contains("network feature")));
+    assert!(!result.issues.iter().any(|i| i.rule_code == Some("PC010")));
 }
 
 // =============================================================================
