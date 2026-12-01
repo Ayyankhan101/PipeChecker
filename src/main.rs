@@ -658,10 +658,25 @@ fn main() {
     }) = &cli.command
     {
         let base = std::path::PathBuf::from(dir.clone().unwrap_or_else(|| ".".to_string()));
-        match pipechecker::gui::Server::bind(*port, base) {
+        // if the port is taken (often an older dashboard still running), try the next ones
+        let mut bound = pipechecker::gui::Server::bind(*port, base.clone());
+        let mut tried = *port;
+        while *port != 0
+            && matches!(&bound, Err(e) if e.kind() == std::io::ErrorKind::AddrInUse)
+            && tried < port.saturating_add(20)
+        {
+            tried += 1;
+            bound = pipechecker::gui::Server::bind(tried, base.clone());
+        }
+        match bound {
             Ok(server) => {
                 let server = server.with_library(library.as_ref().map(std::path::PathBuf::from));
                 let url = format!("http://127.0.0.1:{}", server.addr().port());
+                if tried != *port {
+                    println!(
+                        "Port {port} is busy (an older dashboard may still be running), using {tried} instead."
+                    );
+                }
                 println!("PipeChecker dashboard: {url}");
                 println!("It only listens on this computer. Press Ctrl+C to stop.");
                 if !*no_open {

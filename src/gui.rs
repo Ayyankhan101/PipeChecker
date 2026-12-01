@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::gui_report::build_report;
-use crate::{discover_workflows, load_from, AuditOptions, DiscoveryOptions};
+use crate::{load_from, AuditOptions};
 
 const PAGE: &str = include_str!("gui/index.html");
 const SAMPLES: &str = include_str!("gui/samples.json");
@@ -185,10 +185,7 @@ fn same_origin_host(host: &str, port: u16) -> bool {
 }
 
 fn workflow_files(base: &Path) -> Vec<PathBuf> {
-    discover_workflows(base, &DiscoveryOptions::default())
-        .into_iter()
-        .map(PathBuf::from)
-        .collect()
+    crate::gui_ops::yaml_files(base)
 }
 
 /// Rule settings come from the chosen folder, not from where the command was started.
@@ -319,16 +316,48 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 Some(rest) => std::env::var("HOME")
                     .map(|h| PathBuf::from(h).join(rest))
                     .unwrap_or_else(|_| PathBuf::from(&path)),
-                None => PathBuf::from(&path),
+                None => PathBuf::from(path.trim()),
+            };
+            let set_base = |dir: &Path| {
+                if let Ok(mut b) = cfg.base.write() {
+                    *b = dir.to_path_buf();
+                }
             };
             match expanded.canonicalize() {
+                // a folder: look for every YAML file under it
                 Ok(p) if p.is_dir() => {
-                    if let Ok(mut b) = cfg.base.write() {
-                        *b = p.clone();
-                    }
+                    set_base(&p);
                     Response::json(200, &crate::gui_ops::project(&p))
                 }
-                _ => Response::error(404, "that folder does not exist"),
+                // one YAML file: open its folder and tell the page which file to select
+                Ok(p) if p.is_file() && crate::gui_ops::is_yaml_name(&p.to_string_lossy()) => {
+                    let Some(dir) = p.parent() else {
+                        return Response::error(404, "that file has no folder");
+                    };
+                    set_base(dir);
+                    let mut project = crate::gui_ops::project(dir);
+                    project["select"] =
+                        serde_json::json!(p.file_name().map(|n| n.to_string_lossy().into_owned()));
+                    Response::json(200, &project)
+                }
+                Ok(_) => Response::error(422, "choose a folder or a .yml / .yaml file"),
+                Err(_) => Response::error(404, "that path does not exist"),
+            }
+        }
+        ("GET", "/api/browse") => {
+            match crate::gui_ops::browse(req.query.get("path").map(String::as_str)) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(404, &e),
+            }
+        }
+        ("POST", "/api/pick") => {
+            let kind = json_body(&req.body)
+                .and_then(|v| v.get("kind").and_then(|k| k.as_str()).map(str::to_string))
+                .unwrap_or_else(|| "folder".to_string());
+            match crate::gui_ops::native_pick(&kind) {
+                Ok(Some(path)) => Response::json(200, &serde_json::json!({ "path": path })),
+                Ok(None) => Response::json(200, &serde_json::json!({ "cancelled": true })),
+                Err(e) => Response::error(501, &e),
             }
         }
         ("POST", "/api/run") => {
@@ -467,7 +496,8 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
             _,
             "/" | "/api/health" | "/api/samples" | "/api/files" | "/api/file" | "/api/audit"
             | "/api/proof" | "/api/lab" | "/api/brain" | "/api/library" | "/api/project"
-            | "/api/open" | "/api/run" | "/api/config" | "/api/save" | "/api/lib",
+            | "/api/open" | "/api/run" | "/api/config" | "/api/save" | "/api/lib" | "/api/browse"
+            | "/api/pick",
         ) => Response::error(405, "method not allowed"),
         _ => Response::error(404, "not found"),
     }
@@ -675,6 +705,88 @@ mod tests {
                 "{bad}: {r}"
             );
         }
+    }
+
+    #[test]
+    fn opens_a_folder_or_a_single_yaml_file_and_browses() {
+        let dir = project("open");
+        fs::create_dir_all(dir.join("deploy")).unwrap();
+        fs::write(
+            dir.join("deploy/release.yml"),
+            "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        )
+        .unwrap();
+        fs::write(dir.join("notes.txt"), "not yaml").unwrap();
+        let port = start(std::env::temp_dir());
+        let host = format!("127.0.0.1:{port}");
+        let post = |path: &str, body: &str| {
+            raw(
+                port,
+                &format!(
+                    "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                ),
+            )
+        };
+        // a folder: every YAML file under it, even outside .github/workflows
+        let folder = post(
+            "/api/open",
+            &serde_json::json!({ "path": dir.to_string_lossy() }).to_string(),
+        );
+        assert!(folder.starts_with("HTTP/1.1 200"), "{folder}");
+        assert!(
+            folder.contains("deploy/release.yml") && folder.contains(".github/workflows/ci.yml")
+        );
+        // the read and list routes serve those files too, not only the standard layout
+        let read = get(port, "/api/file?path=deploy%2Frelease.yml", &host);
+        assert!(
+            read.starts_with("HTTP/1.1 200") && read.contains("runs-on"),
+            "{read}"
+        );
+        let listing = get(port, "/api/files", &host);
+        assert!(listing.contains("deploy/release.yml"), "{listing}");
+        let outside = get(port, "/api/file?path=notes.txt", &host);
+        assert!(!outside.starts_with("HTTP/1.1 200"), "{outside}");
+        // one YAML file: its folder opens and the file is selected
+        let file = post(
+            "/api/open",
+            &serde_json::json!({ "path": dir.join("deploy/release.yml").to_string_lossy() })
+                .to_string(),
+        );
+        assert!(file.starts_with("HTTP/1.1 200"), "{file}");
+        assert!(file.contains("\"select\":\"release.yml\""), "{file}");
+        // not a pipeline file, and not there
+        let txt = post(
+            "/api/open",
+            &serde_json::json!({ "path": dir.join("notes.txt").to_string_lossy() }).to_string(),
+        );
+        assert!(txt.starts_with("HTTP/1.1 422"), "{txt}");
+        let missing = post("/api/open", r#"{"path":"/definitely/not/here"}"#);
+        assert!(missing.starts_with("HTTP/1.1 404"), "{missing}");
+        // the in-page folder picker
+        let list = get(
+            port,
+            &format!(
+                "/api/browse?path={}",
+                dir.to_string_lossy().replace('/', "%2F")
+            ),
+            &host,
+        );
+        assert!(
+            list.starts_with("HTTP/1.1 200") && list.contains("\"deploy\""),
+            "{list}"
+        );
+        assert!(!list.contains("notes.txt"));
+        assert!(
+            get(port, "/api/browse?path=%2Fdefinitely%2Fnot%2Fhere", &host)
+                .starts_with("HTTP/1.1 404")
+        );
+        // a cross-origin page cannot open a system window
+        let evil = raw(
+            port,
+            &format!("POST /api/pick HTTP/1.1\r\nHost: {host}\r\nOrigin: http://evil.example\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}"),
+        );
+        assert!(evil.starts_with("HTTP/1.1 403"), "{evil}");
     }
 
     #[test]
