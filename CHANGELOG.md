@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-01
+
+### Changed
+- **npm install is quieter.** The package no longer has a `postinstall` script (newer npm versions warned that it had not been approved). It only downloaded a binary, and every platform binary already ships inside the package, so `scripts/install.js` is removed. The launcher now prints a clear message (`cargo install pipechecker`) on a platform without a prebuilt binary, reports a binary that cannot start, and passes termination signals through.
+
 ## [0.4.5] - 2026-12-01
 
 ### Removed

@@ -1,23 +1,30 @@
 #!/usr/bin/env node
+// Launcher: runs the prebuilt binary that ships inside this package (npm/pipechecker-<platform>-<arch>).
 
 const { spawn } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 
-const baseDir = path.resolve(__dirname, '..');
-const binPath = path.join(baseDir, 'npm', getBinaryName());
+const name =
+  process.platform === 'win32'
+    ? `pipechecker-${process.arch}.exe`
+    : `pipechecker-${process.platform}-${process.arch}`;
+const bin = path.join(__dirname, '..', 'npm', name);
 
-const child = spawn(binPath, process.argv.slice(2), { stdio: 'inherit' });
+if (!fs.existsSync(bin)) {
+  console.error(`pipechecker: no prebuilt binary for ${process.platform}-${process.arch}.`);
+  console.error('Build it from source instead:  cargo install pipechecker');
+  process.exit(1);
+}
 
-child.on('exit', (code) => {
-  process.exit(code);
+const child = spawn(bin, process.argv.slice(2), { stdio: 'inherit' });
+
+child.on('error', (err) => {
+  console.error(`pipechecker: could not start ${bin}: ${err.message}`);
+  process.exit(1);
 });
 
-function getBinaryName() {
-  const platform = process.platform;
-  const arch = process.arch;
-  
-  if (platform === 'win32') {
-    return `pipechecker-${arch}.exe`;
-  }
-  return `pipechecker-${platform}-${arch}`;
-}
+child.on('exit', (code, signal) => {
+  if (signal) process.kill(process.pid, signal);
+  else process.exit(code);
+});

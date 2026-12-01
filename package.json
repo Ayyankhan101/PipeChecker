@@ -1,13 +1,12 @@
 {
   "name": "pipechecker",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "CI/CD Pipeline Auditor - Catch errors before you push",
   "readme": "README.md",
   "bin": {
     "pipechecker": "./bin/pipechecker.js"
   },
   "scripts": {
-    "postinstall": "node ./scripts/install.js",
     "build": "cargo build --release"
   },
   "keywords": [
@@ -41,7 +40,6 @@
   ],
   "files": [
     "bin/",
-    "scripts/",
     "npm/"
   ]
 }
