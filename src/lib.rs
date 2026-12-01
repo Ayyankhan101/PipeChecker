@@ -29,6 +29,7 @@ pub mod error;
 pub mod fix;
 pub mod graph_dump;
 pub mod gui;
+pub mod gui_ops;
 pub mod gui_proof;
 pub mod gui_report;
 pub mod hack;

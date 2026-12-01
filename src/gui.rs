@@ -29,7 +29,7 @@ pub struct Server {
 }
 
 struct Cfg {
-    base: PathBuf,
+    base: std::sync::RwLock<PathBuf>,
     library: Option<PathBuf>,
 }
 
@@ -88,7 +88,7 @@ impl Server {
     pub fn run(self) {
         let port = self.addr().port();
         let cfg = std::sync::Arc::new(Cfg {
-            base: self.base,
+            base: std::sync::RwLock::new(self.base),
             library: self.library,
         });
         for stream in self.listener.incoming().flatten() {
@@ -192,7 +192,7 @@ fn workflow_files(base: &Path) -> Vec<PathBuf> {
 }
 
 /// Rule settings come from the chosen folder, not from where the command was started.
-fn options(base: &Path) -> AuditOptions {
+fn options(base: &Path, overrides: Option<&serde_json::Value>) -> AuditOptions {
     let config = [
         ".pipecheckerrc.yml",
         ".pipecheckerrc.yaml",
@@ -203,15 +203,33 @@ fn options(base: &Path) -> AuditOptions {
     .find(|p| p.exists())
     .map(|p| load_from(&p.to_string_lossy()))
     .unwrap_or_default();
+    let flag = |k: &str| {
+        overrides
+            .and_then(|o| o.get(k))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    };
+    let mut rules = config.rules;
+    if flag("no_permissions") {
+        rules.permissions_check = false;
+    }
+    if flag("no_schema") {
+        rules.schema_validation = false;
+    }
     AuditOptions {
-        check_docker_images: true,
-        strict_mode: false,
-        rules: Some(config.rules),
+        check_docker_images: !flag("no_pinning"),
+        strict_mode: flag("strict"),
+        rules: Some(rules),
     }
 }
 
+fn json_body(body: &[u8]) -> Option<serde_json::Value> {
+    serde_json::from_slice(body).ok()
+}
+
 fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
-    let base = cfg.base.as_path();
+    let base_buf = cfg.base.read().map(|b| b.clone()).unwrap_or_default();
+    let base = base_buf.as_path();
     let host_ok = req
         .headers
         .get("host")
@@ -288,6 +306,66 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                     &serde_json::json!({ "name": name, "content": content }),
                 ),
                 Err(_) => Response::error(404, "no such file"),
+            }
+        }
+        ("GET", "/api/project") => Response::json(200, &crate::gui_ops::project(base)),
+        ("POST", "/api/open") => {
+            let Some(path) = json_body(&req.body)
+                .and_then(|v| v.get("path").and_then(|p| p.as_str()).map(str::to_string))
+            else {
+                return Response::error(400, "missing \"path\"");
+            };
+            let expanded = match path.strip_prefix("~/") {
+                Some(rest) => std::env::var("HOME")
+                    .map(|h| PathBuf::from(h).join(rest))
+                    .unwrap_or_else(|_| PathBuf::from(&path)),
+                None => PathBuf::from(&path),
+            };
+            match expanded.canonicalize() {
+                Ok(p) if p.is_dir() => {
+                    if let Ok(mut b) = cfg.base.write() {
+                        *b = p.clone();
+                    }
+                    Response::json(200, &crate::gui_ops::project(&p))
+                }
+                _ => Response::error(404, "that folder does not exist"),
+            }
+        }
+        ("POST", "/api/run") => {
+            let Some(args) = json_body(&req.body).and_then(|v| {
+                v.get("args")?
+                    .as_array()?
+                    .iter()
+                    .map(|a| a.as_str().map(str::to_string))
+                    .collect::<Option<Vec<String>>>()
+            }) else {
+                return Response::error(400, "\"args\" must be a list of strings");
+            };
+            match crate::gui_ops::run_cli(base, &args) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(422, &e),
+            }
+        }
+        ("POST", "/api/config") => match json_body(&req.body) {
+            Some(v) => match crate::gui_ops::save_config(base, &v) {
+                Ok(r) => Response::json(200, &r),
+                Err(e) => Response::error(422, &e),
+            },
+            None => Response::error(400, "body must be JSON"),
+        },
+        ("POST", "/api/save") => {
+            let Some(v) = json_body(&req.body) else {
+                return Response::error(400, "body must be JSON");
+            };
+            let (Some(path), Some(content)) = (
+                v.get("path").and_then(|x| x.as_str()),
+                v.get("content").and_then(|x| x.as_str()),
+            ) else {
+                return Response::error(400, "need \"path\" and \"content\"");
+            };
+            match crate::gui_ops::save_file(base, path, content) {
+                Ok(r) => Response::json(200, &r),
+                Err(e) => Response::error(422, &e),
             }
         }
         ("GET", "/api/proof") => Response::json(200, &crate::gui_proof::proof()),
@@ -373,7 +451,7 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 .get("name")
                 .and_then(|n| n.as_str())
                 .unwrap_or("pasted.yml");
-            match build_report(content, name, options(base)) {
+            match build_report(content, name, options(base, v.get("options"))) {
                 Ok(report) => match serde_json::to_value(&report) {
                     Ok(value) => Response::json(200, &value),
                     Err(e) => Response::error(500, &e.to_string()),
@@ -388,7 +466,8 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
         (
             _,
             "/" | "/api/health" | "/api/samples" | "/api/files" | "/api/file" | "/api/audit"
-            | "/api/proof" | "/api/lab" | "/api/brain" | "/api/library" | "/api/lib",
+            | "/api/proof" | "/api/lab" | "/api/brain" | "/api/library" | "/api/project"
+            | "/api/open" | "/api/run" | "/api/config" | "/api/save" | "/api/lib",
         ) => Response::error(405, "method not allowed"),
         _ => Response::error(404, "not found"),
     }
