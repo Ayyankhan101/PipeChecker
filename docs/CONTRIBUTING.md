@@ -1,11 +1,11 @@
-# Contributing to Pipecheck
+# Contributing to PipeChecker
 
 Thank you for your interest in contributing! 🎉
 
 ## Quick Start
 
 1. Fork the repository
-2. Clone your fork: `git clone https://github.com/Ayyankhan101/PipeCheck.git`
+2. Clone your fork: `git clone https://github.com/Ayyankhan101/PipeChecker.git`
 3. Create a branch: `git checkout -b feature/my-feature`
 4. Make your changes
 5. Run tests: `cargo test`

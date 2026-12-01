@@ -30,14 +30,7 @@ Exit code is non-zero when errors are found (or warnings, with `--strict`).
 
 ## What it checks
 
-| Group | Rules |
-|---|---|
-| Structure | PC001 empty pipeline, PC002 duplicate job, PC003 job without steps, PC012 no trigger, PC013 no `runs-on`, PC015 invalid YAML |
-| Job graph | PC004 missing dependency, PC005 circular dependency |
-| Secrets | PC006 hardcoded secret (learned detector), PC007 secret reference, PC008 undeclared env var, PC023 insecure `pull_request_target` |
-| Reproducibility | PC009 unpinned action, PC010 Docker `:latest`, PC019 deprecated action or command |
-| Time and cost | PC011 no timeout, PC020 timeout over 60 min, PC021 no concurrency, PC022 large matrix without `fail-fast`, PC025 timeout far above real run times (`--run-history`) |
-| Safety | PC014 no `permissions:`, PC016 no `cancel-in-progress`, PC017 static cache key, PC018 artifact without retention |
+Structure, the job graph, secrets, pinned versions, time limits, permissions and cost: 24 rules, `PC001` to `PC025`. The full table is in the [Complete guide](COMPLETE_GUIDE.md#rules); `pipechecker --explain PC006` explains any one of them.
 
 ## Everyday commands
 
@@ -67,4 +60,4 @@ rules:
 
 GitHub Actions (`.github/workflows/*.yml`), GitLab CI (`.gitlab-ci.yml`) and CircleCI (`.circleci/config.yml`).
 
-More: [Complete guide](COMPLETE_GUIDE.md) · [Quick reference](QUICK_REFERENCE.md) · [Terminal UI](TUI_GUIDE.md) · [Secret detector](ML_SECRET_DETECTOR.md)
+More: [Complete guide](COMPLETE_GUIDE.md) · [Terminal UI](TUI_GUIDE.md) · [Secret detector](ML_SECRET_DETECTOR.md)

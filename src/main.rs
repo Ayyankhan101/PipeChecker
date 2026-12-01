@@ -908,7 +908,7 @@ fn install_git_hook() {
     }
 
     let hook_content = r#"#!/bin/bash
-# Pipecheck pre-commit hook
+# PipeChecker pre-commit hook
 
 echo "🔍 Checking workflows with pipechecker..."
 
@@ -953,7 +953,7 @@ fi
     }
 
     eprintln!("✅ Pre-commit hook installed!");
-    eprintln!("   Pipecheck will run before every commit");
+    eprintln!("   PipeChecker will run before every commit");
     eprintln!("   Use 'git commit --no-verify' to skip");
 }
 

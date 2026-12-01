@@ -20,7 +20,7 @@
     "yaml",
     "validation"
   ],
-  "author": "Pipecheck Contributors",
+  "author": "PipeChecker Contributors",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",

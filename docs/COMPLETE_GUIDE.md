@@ -142,7 +142,5 @@ The hook is automatically made executable on Unix. On Windows, manually set perm
 
 ## Further Reading
 
-- `QUICK_REFERENCE.md` — Cheat sheet
 - `TUI_GUIDE.md` — Terminal UI usage
-- `docs/` — Full documentation
 - `pipechecker --help` — CLI reference
