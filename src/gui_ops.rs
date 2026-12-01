@@ -28,6 +28,7 @@ fn rel(base: &Path, p: &Path) -> String {
     p.strip_prefix(base)
         .unwrap_or(p)
         .to_string_lossy()
+        .replace('\\', "/")
         .trim_start_matches("./")
         .to_string()
 }
