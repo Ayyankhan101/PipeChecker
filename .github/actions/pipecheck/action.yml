@@ -29,33 +29,49 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install Rust
-      uses: dtolnay/rust-toolchain@stable
-
+    # Download the prebuilt binary (seconds). Only if that fails, build from source (minutes).
     - name: Install PipeChecker
       shell: bash
+      env:
+        OS_NAME: ${{ runner.os }}
+        ARCH_NAME: ${{ runner.arch }}
       run: |
-        cargo install pipechecker
+        case "$OS_NAME-$ARCH_NAME" in
+          Linux-X64)    ASSET=pipechecker-linux-x64 ;;
+          Linux-ARM64)  ASSET=pipechecker-linux-arm64 ;;
+          macOS-ARM64)  ASSET=pipechecker-darwin-arm64 ;;
+          macOS-X64)    ASSET=pipechecker-darwin-x64 ;;
+          Windows-X64)  ASSET=pipechecker-x64.exe ;;
+          *)            ASSET="" ;;
+        esac
+        DEST="$RUNNER_TEMP/pipechecker-bin"
+        mkdir -p "$DEST"
+        BIN="$DEST/pipechecker"; [ "$OS_NAME" = "Windows" ] && BIN="$BIN.exe"
+        if [ -n "$ASSET" ] && curl -fsSL --retry 2 -o "$BIN" \
+             "https://github.com/Ayyankhan101/PipeChecker/releases/latest/download/$ASSET"; then
+          chmod +x "$BIN"
+          echo "$DEST" >> "$GITHUB_PATH"
+        else
+          echo "No prebuilt binary for $OS_NAME-$ARCH_NAME, building from source"
+          cargo install pipechecker --locked
+        fi
 
     - name: Run PipeChecker
       shell: bash
+      env:
+        IN_PATH: ${{ inputs.path }}
+        IN_ARGS: ${{ inputs.args }}
+        IN_STRICT: ${{ inputs.strict }}
+        IN_WARN: ${{ inputs.fail-on-warning }}
+        IN_DIFF: ${{ inputs.diff }}
+        IN_BRANCH: ${{ inputs.diff-branch }}
       run: |
         set -e
-        ARGS="${{ inputs.args }}"
-        
-        if [ "${{ inputs.strict }}" = "true" ]; then
-          ARGS="$ARGS --strict"
+        ARGS=()
+        if [ -n "$IN_ARGS" ]; then read -r -a ARGS <<< "$IN_ARGS"; fi
+        if [ "$IN_STRICT" = "true" ] || [ "$IN_WARN" = "true" ]; then ARGS+=(--strict); fi
+        if [ "$IN_DIFF" = "true" ]; then
+          ARGS+=(--diff)
+          if [ -n "$IN_BRANCH" ]; then ARGS+=(--diff-branch "$IN_BRANCH"); fi
         fi
-        
-        if [ "${{ inputs.diff }}" = "true" ]; then
-          ARGS="$ARGS --diff"
-          if [ -n "${{ inputs.diff-branch }}" ]; then
-            ARGS="$ARGS --diff-branch ${{ inputs.diff-branch }}"
-          fi
-        fi
-        
-        if [ "${{ inputs.fail-on-warning }}" = "true" ]; then
-          ARGS="$ARGS --strict"
-        fi
-        
-        pipechecker ${{ inputs.path }} $ARGS
+        pipechecker "$IN_PATH" "${ARGS[@]}"

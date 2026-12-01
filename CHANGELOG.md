@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Changed
+- **Faster CI.** All jobs now start at once (tests no longer wait for lint, security and docs); one `Swatinem/rust-cache` replaces four hand-rolled caches plus sccache; `cargo test` no longer follows a redundant `cargo build`; lint and docs share one job; cargo-audit, cargo-deny and tarpaulin install as prebuilt binaries; aarch64 Linux tests run on a native ARM runner instead of `cross` and Docker; docs-only changes (`*.md`, `docs/`, `ml/`) skip CI. `Cargo.lock` is now tracked, so builds are reproducible and cache keys are real.
+- **Faster release.** Both macOS targets build in one job (one scarce-runner wait instead of two), aarch64 Linux builds natively, and npm packaging no longer needs a flatten step.
+- **GitHub Action** downloads the prebuilt binary (seconds) instead of installing Rust and compiling PipeChecker (minutes); it falls back to `cargo install` only when no binary exists for the runner. Inputs are passed through environment variables instead of being pasted into the shell script.
+
 ## [0.4.1] - 2026-11-30
 
 ### Fixed
