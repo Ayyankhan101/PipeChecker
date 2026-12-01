@@ -69,7 +69,6 @@ pipechecker --diff --diff-branch main
 | `--diff` | Only check changed files |
 | `--diff-branch <name>` | Base branch for diff (default: main) |
 | `--watch` | Watch for changes and re-check |
-| `--tui` | Plain terminal file browser |
 | `hack` (subcommand) | Animated terminal scan |
 | `gui` (subcommand) | Browser control panel (`--port`, `--dir`, `--library`, `--no-open`) |
 | `--fix-dry-run` | With `--fix`, show the changes without writing |

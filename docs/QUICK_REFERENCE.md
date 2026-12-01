@@ -19,7 +19,6 @@ npm install -g pipechecker
 | `pipechecker --all` | Check all workflows |
 | `pipechecker hack` | Animated terminal scan |
 | `pipechecker gui` | Browser control panel |
-| `pipechecker --tui` | Plain terminal file browser |
 | `pipechecker --version` | Show version |
 | `pipechecker --help` | Show help |
 
@@ -29,7 +28,7 @@ npm install -g pipechecker
 |---------|-------------|
 | `pipechecker --install-hook` | Install pre-commit hook |
 | `pipechecker --watch` | Watch for file changes |
-| `pipechecker --tui` | Interactive TUI mode |
+| `pipechecker hack` | Animated terminal scan |
 
 ## Output Options
 
@@ -96,7 +95,8 @@ pipechecker --all --strict
 
 ### Interactive Exploration
 ```bash
-pipechecker --tui
+pipechecker hack      # animated terminal scan
+pipechecker gui       # browser control panel
 ```
 
 ### Development with Auto-reload
@@ -162,9 +162,9 @@ pipechecker --diff
    pipechecker --watch
    ```
 
-3. **Use TUI** for exploring multiple workflows
+3. **Use the animated scan** to see what a check does
    ```bash
-   pipechecker --tui
+   pipechecker hack
    ```
 
 4. **Use strict mode** in CI
