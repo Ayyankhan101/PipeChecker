@@ -364,9 +364,85 @@ textarea.plain { position: static; display: block; width: 100%; height: clamp(32
 @keyframes pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--bad) 30%, transparent); } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ===== HACKER THEME: same look as `pipechecker hack` (black screen, phosphor green, rain, scanlines) ===== */
+html:root:root {
+  --bg:#000805; --panel:#020f09; --panel2:#04180f; --ink:#d4ffe9; --muted:#4fb386; --line:#0e5a37;
+  --scan:#00ff8c; --scan-soft:#03301c; --ok:#00ff8c; --ok-soft:#03301c; --bad:#ff4646; --bad-soft:#3a0c0c;
+  --warn:#ffbe28; --warn-soft:#382803; --info:#46e1ff; --info-soft:#062a38; --belt:#000604; --belt-ink:#b8ffd9;
+  --sans: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: dark;
+}
+body { background: var(--bg); font-family: var(--mono); font-size: 14.5px; letter-spacing: .01em; text-shadow: 0 0 6px rgba(0,255,140,.18); position: relative; }
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 60; background: repeating-linear-gradient(0deg, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,.22) 3px, rgba(0,0,0,0) 4px); }
+html[data-fx="off"] body::after, html[data-fx="off"] #rain { display: none; }
+#rain { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; opacity: .5; }
+header.top, main.wrap { position: relative; z-index: 1; }
+.top { background: rgba(0,8,5,.88); border-bottom: 1px solid var(--line); box-shadow: 0 1px 0 rgba(0,255,140,.25), 0 8px 24px rgba(0,255,140,.05); }
+.brand { text-transform: uppercase; letter-spacing: .14em; font-weight: 800; color: var(--scan); text-shadow: 0 0 10px rgba(0,255,140,.7); animation: glitch 7s infinite; }
+.brand b { color: var(--scan); }
+.brand::after { content: "█"; margin-left: 4px; animation: blink 1s steps(1) infinite; }
+.sub { color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+@media (max-width: 760px) { .sub { display: none; } }
+h2 { color: var(--scan); letter-spacing: .14em; text-shadow: 0 0 8px rgba(0,255,140,.55); }
+h2::before { content: "╡ "; color: var(--muted); } h2::after { content: " ╞"; color: var(--muted); }
+/* boxes: square corners, glowing 1px borders */
+.card, .sample, .editor, .map, .tile, .fchip, .find, .detail, .banner, .fcol, .case, .stat, .vcard, .lf, .pjfile, .pjrow, .pjmore, .cons, .cmd, .step, .ht, .empty, .lg, .limit, .badge2, .chip, .btn, .run, .tab, .tabs, .mode, .time, .pill-btn, .icon-btn, .cnt, .ph .dot, .stack-bar, .stack-bar i, .hrow .bar, .hrow .bar i, .track, .mb div, .skipped .sk, .tag, .sev, .allclear { border-radius: 2px !important; }
+.pj input[type=text], .pj select, .libhead input, input[type=text], select, textarea.plain { border-radius: 2px !important; background: var(--panel2); color: var(--ink); border-color: var(--line); }
+.card { border: 1px solid var(--line); background: rgba(2,15,9,.93); box-shadow: 0 0 0 1px rgba(0,255,140,.05), inset 0 0 26px rgba(0,255,140,.035), 0 0 18px rgba(0,255,140,.04); position: relative; }
+.card::before, .card::after { content: ""; position: absolute; width: 10px; height: 10px; border: 2px solid var(--scan); opacity: .8; pointer-events: none; }
+.card::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; } .card::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
+.btn, .chip, .run, .tab, .pill-btn, .icon-btn, .sample, .step { text-transform: uppercase; letter-spacing: .08em; background: rgba(0,255,140,.03); border: 1px solid var(--line); color: var(--ink); font-weight: 700; }
+.btn:hover, .chip:hover, .sample:hover, .step:hover, .icon-btn:hover { border-color: var(--scan); box-shadow: 0 0 12px rgba(0,255,140,.35); color: var(--scan); text-shadow: 0 0 8px rgba(0,255,140,.8); }
+.btn.primary, .run, .chip[aria-pressed="true"], .tab[aria-selected="true"], .step.on, .sample[aria-pressed="true"], .icon-btn[aria-pressed="true"] { background: var(--scan); color: #00140b; border-color: var(--scan); box-shadow: 0 0 16px rgba(0,255,140,.55); text-shadow: none; }
+.run { font-size: 15px; letter-spacing: .16em; } .run .ic { fill: currentColor; }
+.btn.danger { color: var(--bad); border-color: var(--bad); } .btn.danger:hover { box-shadow: 0 0 12px rgba(255,70,70,.45); color: var(--bad); }
+.tabs { background: transparent; border: 1px solid var(--line); padding: 2px; }
+.tab { border: 0; background: transparent; box-shadow: none; }
+.mode { text-transform: uppercase; letter-spacing: .12em; font-size: 11.5px; background: transparent; border-color: var(--line); }
+.mode.live i { animation: blink 1.4s ease-in-out infinite; }
+.gutter { background: #00140b; border-right: 1px solid var(--line); color: #2f9c68; }
+.editor { border-color: var(--line); box-shadow: 0 0 20px rgba(0,255,140,.08); }
+textarea { caret-color: var(--scan); text-shadow: 0 0 5px rgba(0,255,140,.25); }
+.beam { box-shadow: 0 0 24px 8px rgba(0,255,140,.6); }
+.band { opacity: .3; }
+.sample .ic, .tile .ic { filter: drop-shadow(0 0 4px currentColor); }
+.ph .dot { background: #00140b; } .ph.done .dot { box-shadow: 0 0 12px rgba(0,255,140,.6); color: #00140b; }
+.link { background: var(--line); } .link i { box-shadow: 0 0 8px var(--scan); }
+.ring .bg { stroke: #062014; } .ring .fg { filter: drop-shadow(0 0 7px currentColor); }
+.cnt b, .bigpct, .hero b, .stat b { text-shadow: 0 0 14px currentColor; font-family: var(--mono); }
+.hero b { letter-spacing: -.02em; }
+.node { background: rgba(2,15,9,.95); } .node.clean, .node.error, .node.warning, .node.info { box-shadow: 0 0 14px currentColor; }
+.node.clean { color: var(--ok); } .node.error { color: var(--bad); } .node.warning { color: var(--warn); } .node.info { color: var(--info); }
+.node b, .node span { color: var(--ink); }
+path.edge { filter: drop-shadow(0 0 3px var(--scan)); }
+.tile.clear { box-shadow: 0 0 10px rgba(0,255,140,.18); } .tile.found { box-shadow: 0 0 14px rgba(255,70,70,.35); animation: alarm 1.6s ease-in-out infinite; }
+.find { background: rgba(2,15,9,.9); }
+.fchip { text-transform: none; }
+.track { border-color: var(--line); } .bead { border-color: #00140b; } .bead.alarm { box-shadow: 0 0 14px var(--bad); }
+.neuron { box-shadow: 0 0 8px currentColor; }
+.hrow .bar i { box-shadow: 0 0 10px currentColor; }
+.cons { background: #000604; border: 1px solid var(--line); color: #b8ffd9; box-shadow: inset 0 0 24px rgba(0,255,140,.05); }
+.cons .cmd2 { color: var(--scan); } .cons::after { content: ""; }
+pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; border-radius: 2px; }
+.toast { background: var(--scan); color: #00140b; border-radius: 2px; box-shadow: 0 0 20px rgba(0,255,140,.6); text-transform: uppercase; letter-spacing: .08em; }
+.pjfile.sel, .lf.sel { background: var(--scan-soft); box-shadow: 0 0 12px rgba(0,255,140,.3); }
+.xdot { box-shadow: 0 0 8px currentColor; }
+::selection { background: var(--scan); color: #00140b; }
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-track { background: #00140b; } ::-webkit-scrollbar-thumb { background: var(--line); border: 1px solid #00140b; } ::-webkit-scrollbar-thumb:hover { background: var(--scan); }
+/* boot sequence */
+#boot { position: fixed; inset: 0; z-index: 100; background: #000805; display: grid; place-items: center; transition: opacity .4s; cursor: pointer; }
+#boot.out { opacity: 0; pointer-events: none; }
+#boot pre { margin: 0; font: 14px/1.7 var(--mono); color: var(--scan); text-shadow: 0 0 8px rgba(0,255,140,.7); min-width: min(520px, 86vw); }
+#boot .dim { color: var(--muted); } #boot .skip { color: var(--muted); font-size: 12px; margin-top: 14px; }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes glitch { 0%, 90%, 100% { text-shadow: 0 0 10px rgba(0,255,140,.7); transform: none; } 91% { text-shadow: -2px 0 #ff4646, 2px 0 #46e1ff; transform: translateX(1px); } 93% { text-shadow: 2px 0 #ff4646, -2px 0 #46e1ff; transform: translateX(-1px); } 95% { text-shadow: 0 0 10px rgba(0,255,140,.7); transform: none; } }
+@keyframes alarm { 50% { box-shadow: 0 0 22px rgba(255,70,70,.6); } }
 </style>
 </head>
 <body>
+<canvas id="rain" aria-hidden="true"></canvas>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
@@ -408,12 +484,12 @@ textarea.plain { position: static; display: block; width: 100%; height: clamp(32
 </svg>
 
 <header class="top"><div class="wrap">
-  <span class="brand">Pipe<b>Checker</b></span>
+  <span class="brand">Pipe<b>Checker</b></span><span class="sub">// CI/CD threat scanner</span>
   <span class="mode" id="mode"><i></i><span>…</span></span>
   <div class="tabs" role="tablist"><button class="tab" id="tab-project" role="tab" aria-selected="false" hidden><svg class="ic"><use href="#i-term"/></svg>Project</button><button class="tab" id="tab-scan" role="tab" aria-selected="true"><svg class="ic"><use href="#i-flow"/></svg>Scan</button><button class="tab" id="tab-proof" role="tab" aria-selected="false"><svg class="ic"><use href="#i-proof"/></svg>Proof</button></div>
   <span class="grow"></span>
   <button class="icon-btn" id="skip" aria-pressed="false" title="Skip animation" aria-label="Skip animation"><svg class="ic"><use href="#i-skip"/></svg></button>
-  <button class="icon-btn" id="theme" title="Light / dark" aria-label="Light or dark"><svg class="ic"><use href="#i-moon"/></svg></button>
+  <button class="icon-btn" id="theme" title="CRT effects on / off" aria-label="Turn the rain and scanlines on or off"><svg class="ic"><use href="#i-moon"/></svg></button>
 </div></header>
 
 <main class="wrap">
@@ -797,7 +873,9 @@ textarea.plain { position: static; display: block; width: 100%; height: clamp(32
   ['dragleave', 'drop'].forEach((t) => ed.addEventListener(t, (e) => { e.preventDefault(); ed.classList.remove('drop'); }));
   ed.addEventListener('drop', (e) => { if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
   $('skip').onclick = () => { const b = $('skip'); b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); };
-  $('theme').onclick = () => { const r = document.documentElement; const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; };
+  const fxSet = (on) => { document.documentElement.dataset.fx = on ? 'on' : 'off'; try { localStorage.setItem('pc-fx', on ? 'on' : 'off'); } catch (e) { /* ignore */ } };
+  try { if (localStorage.getItem('pc-fx') === 'off' || reducedMotion) document.documentElement.dataset.fx = 'off'; } catch (e) { if (reducedMotion) document.documentElement.dataset.fx = 'off'; }
+  $('theme').onclick = () => fxSet(document.documentElement.dataset.fx === 'off');
 
   // live-only: files found in the project folder, as heat tiles
   async function liveFiles() {
@@ -1157,10 +1235,39 @@ textarea.plain { position: static; display: block; width: 100%; height: clamp(32
     };
   }
 
+
+  // ---- hacker theme: matrix rain + boot sequence ----
+  (function rain() {
+    const cv = $('rain'); if (!cv || !cv.getContext) return; const cx = cv.getContext('2d'); const SIZE = 16; const G = '0123456789abcdef#$%&*+=<>/|';
+    let cols = 0, drops = [], timer = null;
+    const fit = () => { cv.width = innerWidth; cv.height = innerHeight; cols = Math.ceil(cv.width / SIZE); drops = Array.from({ length: cols }, () => Math.random() * -40); cx.fillStyle = '#000805'; cx.fillRect(0, 0, cv.width, cv.height); };
+    const frame = () => {
+      cx.fillStyle = 'rgba(0,8,5,.16)'; cx.fillRect(0, 0, cv.width, cv.height); cx.font = SIZE + 'px ui-monospace, Menlo, monospace';
+      for (let i = 0; i < cols; i++) {
+        if (drops[i] < 0) { drops[i] += 1; continue; }
+        const y = drops[i] * SIZE, ch = G[Math.floor(Math.random() * G.length)];
+        cx.fillStyle = 'rgba(190,255,225,.9)'; cx.fillText(ch, i * SIZE, y);
+        cx.fillStyle = 'rgba(0,255,140,.5)'; cx.fillText(G[Math.floor(Math.random() * G.length)], i * SIZE, y - SIZE);
+        if (y > cv.height && Math.random() > .975) drops[i] = -Math.random() * 20; else drops[i] += 1;
+      }
+    };
+    const run = () => { clearInterval(timer); if (document.hidden || document.documentElement.dataset.fx === 'off') return; timer = setInterval(frame, 70); };
+    addEventListener('resize', fit); document.addEventListener('visibilitychange', run); new MutationObserver(run).observe(document.documentElement, { attributes: true, attributeFilter: ['data-fx'] });
+    fit(); run();
+  })();
+  (function boot() {
+    let seen = false; try { seen = sessionStorage.getItem('pc-booted') === '1'; } catch (e) { /* ignore */ }
+    if (seen || reducedMotion) return;
+    const b = el('div'); b.id = 'boot'; const pre = el('pre'); b.append(pre); document.body.append(b);
+    const lines = ['> PIPECHECKER // CI/CD threat scanner', '> loading neural core ........ 64 neurons  [ OK ]', '> loading rules .............. PC001-PC025  [ OK ]', '> network .................... 127.0.0.1 only  [ OK ]', '> ready_'];
+    let i = 0; const done = () => { clearInterval(t); b.classList.add('out'); setTimeout(() => b.remove(), 450); try { sessionStorage.setItem('pc-booted', '1'); } catch (e) { /* ignore */ } };
+    const t = setInterval(() => { if (i < lines.length) { pre.append(el('div', i === lines.length - 1 ? '' : '', lines[i])); i++; } else done(); }, 230);
+    b.onclick = done; addEventListener('keydown', done, { once: true });
+  })();
   (async function init() {
     await detect();
     const m = $('mode'); m.className = 'mode ' + (mode === 'live' ? 'live' : mode === 'recorded' ? 'rec' : '');
-    m.lastChild.textContent = mode === 'live' ? 'Live' : mode === 'recorded' ? 'Replay' : 'Offline';
+    m.lastChild.textContent = mode === 'live' ? 'Online' : mode === 'recorded' ? 'Replay' : 'Offline';
     m.title = mode === 'live' ? 'Running the real PipeChecker on this computer' : mode === 'recorded' ? 'Recorded real runs of the examples. Run pipechecker gui to check your own files.' : '';
     drawSamples(); drawGutter();
     const cards = document.querySelectorAll('.sample'); if (cards[1]) cards[1].click();
