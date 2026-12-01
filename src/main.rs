@@ -326,7 +326,7 @@ fn explain_rule(code: &str) {
             rule_codes::DOCKER_LATEST_TAG,
             "Docker image uses :latest tag",
             "Using ':latest' makes builds non-reproducible — the image can change on \
-             any push. Pin to a specific version tag (e.g. 'node:20-alpine') to ensure \
+             any push. Pin to a specific version tag (e.g. 'node:24-alpine') to ensure \
              consistent behaviour. Run 'pipechecker --fix' to apply known pinned versions \
              automatically.",
         ),
@@ -393,8 +393,8 @@ fn explain_rule(code: &str) {
             "Deprecated GitHub Actions feature",
             "This workflow uses a deprecated GitHub Actions feature. 'set-output' and \
              'save-state' commands are deprecated — use '$GITHUB_OUTPUT' and \
-             '$GITHUB_STATE' environment files instead. Node.js 12 and 16 are \
-             end-of-life — upgrade to node:20 or later. Old action versions (@v1, @v2) \
+             '$GITHUB_STATE' environment files instead. Node.js 20 and older are \
+             end-of-life — upgrade to node:22 or later. Old action versions (@v1, @v2) \
              may have security vulnerabilities.",
         ),
         (

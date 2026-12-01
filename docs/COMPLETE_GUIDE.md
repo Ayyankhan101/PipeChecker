@@ -105,8 +105,8 @@ PC006 combines exact rules (skip references, numbers, versions, hashes) with a s
 
 `--fix` adds a version to a known action that has none, and pins a `:latest` Docker image (`image:` lines and the one-line `container: node:latest`) to a known version:
 
-- `uses: actions/checkout` → `uses: actions/checkout@v4`
-- `node:latest` → `node:20-alpine`
+- `uses: actions/checkout` → `uses: actions/checkout@v7`
+- `node:latest` → `node:24-alpine`
 - `postgres:latest` → `postgres:16-alpine`
 - and about 50 more actions and images
 

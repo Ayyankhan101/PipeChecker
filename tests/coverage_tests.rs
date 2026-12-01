@@ -1698,7 +1698,7 @@ fn test_fix_dry_run_false() {
     let result = pipechecker::fix::fix_file(path.to_str().unwrap(), false).unwrap();
     assert_eq!(result.fixed, 1);
     let content = std::fs::read_to_string(&path).unwrap();
-    assert!(content.contains("actions/checkout@v4"));
+    assert!(content.contains("actions/checkout@v7"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1715,7 +1715,7 @@ fn test_fix_docker_image_prefix() {
     let input = "    - image: node:latest\n";
     let result = pipechecker::fix::fix_content(input);
     assert_eq!(result.fixed, 1);
-    assert!(result.changes.iter().any(|c| c.contains("node:20-alpine")));
+    assert!(result.changes.iter().any(|c| c.contains("node:24-alpine")));
 }
 
 #[test]
@@ -1740,7 +1740,7 @@ fn test_fix_no_trailing_newline() {
     let input = "      - uses: actions/checkout";
     let result = pipechecker::fix::fix_content(input);
     assert_eq!(result.fixed, 1);
-    assert!(result.changes.iter().any(|c| c.contains("@v4")));
+    assert!(result.changes.iter().any(|c| c.contains("@v7")));
 }
 
 // =============================================================================
