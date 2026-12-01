@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Project view in `pipechecker gui`** — operate the whole package from the browser on a real project folder: pick or switch the folder, see every workflow with its status, edit and save files (timestamped backup in `.pipechecker-backups/` first), check with strict / skip-pinning / skip-permissions / skip-schema, preview and apply `--fix`, audit all, changed-files-only (`--diff`), create a workflow from a template, install the git hook, explain any rule, export JSON or SARIF, toggle rules and ignore patterns into `.pipecheckerrc.yml`, watch for changes on disk, and a console that runs the real CLI (no shell; interactive modes and paths outside the project are refused).
+
 ### Changed
 - **Faster CI.** All jobs now start at once (tests no longer wait for lint, security and docs); one `Swatinem/rust-cache` replaces four hand-rolled caches plus sccache; `cargo test` no longer follows a redundant `cargo build`; lint and docs share one job; cargo-audit, cargo-deny and tarpaulin install as prebuilt binaries; aarch64 Linux tests run on a native ARM runner instead of `cross` and Docker; docs-only changes (`*.md`, `docs/`, `ml/`) skip CI. `Cargo.lock` is now tracked, so builds are reproducible and cache keys are real.
 - **Faster release.** Both macOS targets build in one job (one scarce-runner wait instead of two), aarch64 Linux builds natively, and npm packaging no longer needs a flatten step.

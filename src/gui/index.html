@@ -322,6 +322,39 @@ pre.code { margin: 0; background: var(--belt); color: var(--belt-ink); border-ra
 .lf .nums .sp.test { background: var(--scan); color: var(--bg); }
 
 @keyframes popfade { from { transform: scale(0); opacity: 0; } }
+/* project (operate) view */
+.pj { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr) minmax(270px, 1.15fr); gap: 16px; padding-block: 16px 48px; align-items: start; }
+@media (max-width: 1150px) { .pj { grid-template-columns: 1fr; } }
+.pj input[type=text], .pj select { font: 13.5px var(--mono); background: var(--panel2); color: var(--ink); border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 10px; min-width: 0; }
+.pj input[type=text].grow, .pj .grow-in { flex: 1; }
+.pjfiles { display: grid; gap: 6px; max-height: 300px; overflow: auto; }
+.pjfile { border: 1.5px solid var(--line); background: var(--panel2); border-radius: 10px; padding: 7px 10px; display: flex; gap: 8px; align-items: center; text-align: left; min-width: 0; }
+.pjfile:hover { border-color: var(--scan); } .pjfile.sel { border-color: var(--scan); background: var(--scan-soft); }
+.pjfile b { font: 600 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.pjfile .st { font: 700 12px var(--sans); display: inline-flex; gap: 6px; }
+.pjfile .st .e { color: var(--bad); } .pjfile .st .w { color: var(--warn); } .pjfile .st .z { color: var(--ok); }
+.pjfile .dirty { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+textarea.plain { position: static; display: block; width: 100%; height: clamp(320px, 46vh, 560px); background: var(--belt); color: var(--belt-ink); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; font: 12.5px/1.55 var(--mono); resize: vertical; white-space: pre; overflow: auto; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { border: 1.5px solid var(--line); background: var(--panel2); border-radius: 10px; padding: 7px 12px; font-weight: 700; font-size: 13.5px; display: inline-flex; gap: 6px; align-items: center; }
+.btn:hover { border-color: var(--scan); } .btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--scan); border-color: var(--scan); color: var(--bg); }
+.btn.danger { border-color: var(--bad); color: var(--bad); }
+.btn .ic { width: 16px; height: 16px; }
+.pjrow { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; border: 1.5px solid var(--line); border-left-width: 5px; border-radius: 10px; padding: 7px 10px; background: var(--panel2); text-align: left; width: 100%; font-size: 13.5px; }
+.pjrow.error { border-left-color: var(--bad); } .pjrow.warning { border-left-color: var(--warn); } .pjrow.info { border-left-color: var(--info); }
+.pjrow .code { font: 700 11.5px var(--mono); color: var(--muted); }
+.pjrow .ln { font: 600 11.5px var(--mono); background: var(--panel); border-radius: 6px; padding: 1px 6px; }
+.pjrow .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pjmore { border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--panel); font-size: 13.5px; display: grid; gap: 4px; margin-top: -2px; }
+.toggles { display: grid; gap: 6px; }
+.tg { display: flex; gap: 8px; align-items: center; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.tg input { width: 18px; height: 18px; accent-color: var(--scan); }
+.opts { display: flex; gap: 6px; flex-wrap: wrap; }
+.cons { margin: 0; background: var(--belt); color: var(--belt-ink); border-radius: 12px; padding: 10px 12px; font: 12px/1.5 var(--mono); max-height: 340px; min-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cons .cmd2 { color: var(--scan); font-weight: 700; } .cons .err { color: #ff9b85; } .cons .meta { color: #6b7f9b; }
+.toast { position: fixed; right: 16px; bottom: 16px; background: var(--ink); color: var(--bg); border-radius: 12px; padding: 10px 16px; font-weight: 700; z-index: 50; animation: rise .2s; }
+
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 @keyframes bandIn { to { opacity: .22; } }
 @keyframes flash { 0%,100% { opacity: .22; } 30% { opacity: .65; } }
@@ -366,19 +399,76 @@ pre.code { margin: 0; background: var(--belt); color: var(--belt-ink); border-ra
   <symbol id="i-proof" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
   <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
   <symbol id="i-copy2" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5h10"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h12l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></symbol>
+  <symbol id="i-fix" viewBox="0 0 24 24"><path d="M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 0-2-2z"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
 </svg>
 
 <header class="top"><div class="wrap">
   <span class="brand">Pipe<b>Checker</b></span>
   <span class="mode" id="mode"><i></i><span>…</span></span>
-  <div class="tabs" role="tablist"><button class="tab" id="tab-scan" role="tab" aria-selected="true"><svg class="ic"><use href="#i-flow"/></svg>Scan</button><button class="tab" id="tab-proof" role="tab" aria-selected="false"><svg class="ic"><use href="#i-proof"/></svg>Proof</button></div>
+  <div class="tabs" role="tablist"><button class="tab" id="tab-project" role="tab" aria-selected="false" hidden><svg class="ic"><use href="#i-term"/></svg>Project</button><button class="tab" id="tab-scan" role="tab" aria-selected="true"><svg class="ic"><use href="#i-flow"/></svg>Scan</button><button class="tab" id="tab-proof" role="tab" aria-selected="false"><svg class="ic"><use href="#i-proof"/></svg>Proof</button></div>
   <span class="grow"></span>
   <button class="icon-btn" id="skip" aria-pressed="false" title="Skip animation" aria-label="Skip animation"><svg class="ic"><use href="#i-skip"/></svg></button>
   <button class="icon-btn" id="theme" title="Light / dark" aria-label="Light or dark"><svg class="ic"><use href="#i-moon"/></svg></button>
 </div></header>
 
 <main class="wrap">
+  <section id="project" hidden>
+    <div class="pj">
+      <div class="stack">
+        <div class="card">
+          <div class="row"><svg class="ic"><use href="#i-open"/></svg><input type="text" id="pjPath" class="grow" aria-label="Project folder"><button class="btn" id="pjOpen">Open</button></div>
+          <div class="row" id="pjMeta"></div>
+          <div class="pjfiles" id="pjFiles"></div>
+          <div class="btns"><button class="btn primary" id="pjAll"><svg class="ic"><use href="#i-play"/></svg>Audit all</button><button class="btn" id="pjRefresh"><svg class="ic"><use href="#i-order"/></svg>Refresh</button><label class="btn tg" style="gap:6px"><input type="checkbox" id="pjWatch">Watch</label></div>
+        </div>
+        <div class="card">
+          <h2>Actions</h2>
+          <div class="btns"><button class="btn" id="pjDiff">Changed files only</button><button class="btn" id="pjHook">Install git hook</button></div>
+          <div class="row"><select id="pjTpl" aria-label="Template"></select><button class="btn" id="pjInit"><svg class="ic"><use href="#i-plus"/></svg>Create workflow</button></div>
+          <div class="row"><input type="text" id="pjExplain" class="grow" list="pjCodes" placeholder="PC006" aria-label="Rule code"><datalist id="pjCodes"></datalist><button class="btn" id="pjExplainBtn">Explain rule</button></div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card">
+          <div class="row"><b class="mono" id="pjName">No file selected</b><span class="grow" style="flex:1"></span><span class="small" id="pjDirty"></span></div>
+          <textarea class="plain" id="pjEdit" spellcheck="false" aria-label="Workflow file" disabled></textarea>
+          <div class="btns">
+            <button class="btn primary" id="pjSave" disabled><svg class="ic"><use href="#i-save"/></svg>Save</button>
+            <button class="btn" id="pjCheck" disabled><svg class="ic"><use href="#i-check"/></svg>Check</button>
+            <button class="btn" id="pjFixDry" disabled><svg class="ic"><use href="#i-fix"/></svg>Preview fix</button>
+            <button class="btn danger" id="pjFix" disabled>Apply fix</button>
+            <button class="btn" id="pjAnim" disabled><svg class="ic"><use href="#i-play"/></svg>Animate</button>
+            <button class="btn" id="pjJson" disabled><svg class="ic"><use href="#i-down"/></svg>JSON</button>
+            <button class="btn" id="pjSarif" disabled><svg class="ic"><use href="#i-down"/></svg>SARIF</button>
+          </div>
+        </div>
+        <div class="card"><h2>Findings</h2><div class="counters" id="pjCounts"></div><div class="findings" id="pjFind"><div class="empty"><svg class="ic"><use href="#i-shield"/></svg></div></div></div>
+      </div>
+      <div class="stack">
+        <div class="card">
+          <h2>Options</h2>
+          <div class="opts" id="pjOpts"></div>
+          <div class="row"><input type="text" id="pjHistory" class="grow" placeholder="run-history.json (PC025)" aria-label="Run history file"></div>
+        </div>
+        <div class="card">
+          <h2>Rules</h2>
+          <div class="toggles" id="pjRules"></div>
+          <textarea class="plain" id="pjIgnore" style="height:70px" spellcheck="false" placeholder="ignore patterns, one per line" aria-label="Ignore patterns"></textarea>
+          <div class="btns"><button class="btn primary" id="pjCfgSave"><svg class="ic"><use href="#i-save"/></svg>Save config</button></div>
+        </div>
+        <div class="card">
+          <h2>Console</h2>
+          <pre class="cons" id="pjCons"><span class="meta">Every button runs the real pipechecker. Output appears here.</span></pre>
+          <div class="row"><span class="mono small">pipechecker</span><input type="text" id="pjCmd" class="grow" placeholder="--all --strict" aria-label="Command arguments"><button class="btn" id="pjRun">Run</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
   <div class="layout" id="layout">
     <div class="stack">
       <div class="card" id="libCard" hidden>
@@ -732,12 +822,13 @@ pre.code { margin: 0; background: var(--belt); color: var(--belt-ink); border-ra
   // ---- views ----
   const fmt = (n) => Number(n).toLocaleString('en-US');
   function show(v) {
-    $('layout').hidden = v !== 'scan'; $('proof').hidden = v !== 'proof';
-    $('tab-scan').setAttribute('aria-selected', String(v === 'scan')); $('tab-proof').setAttribute('aria-selected', String(v === 'proof'));
-    try { history.replaceState(null, '', v === 'proof' ? '#proof' : '#scan'); } catch (e) { /* ignore */ }
+    $('layout').hidden = v !== 'scan'; $('proof').hidden = v !== 'proof'; $('project').hidden = v !== 'project';
+    ['project', 'scan', 'proof'].forEach((k) => $('tab-' + k).setAttribute('aria-selected', String(k === v)));
+    try { history.replaceState(null, '', '#' + v); } catch (e) { /* ignore */ }
+    if (v === 'project' && !PJ.info) loadProject().catch(() => {});
     if (v === 'proof') loadProof();
   }
-  $('tab-scan').onclick = () => show('scan'); $('tab-proof').onclick = () => show('proof');
+  $('tab-project').onclick = () => show('project'); $('tab-scan').onclick = () => show('scan'); $('tab-proof').onclick = () => show('proof');
   $('wide').onclick = () => { const b = $('wide'); const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); $('layout').classList.toggle('wide', on); };
 
 
@@ -923,6 +1014,149 @@ pre.code { margin: 0; background: var(--belt); color: var(--belt-ink); border-ra
     q.addEventListener('input', draw); draw();
   }
 
+
+  // ---- project: operate the whole package ----
+  const PJ = { info: null, sel: null, orig: '', opts: { strict: false, no_pinning: false, no_permissions: false, no_schema: false }, status: {}, stamp: {}, armed: false };
+  const RULE_LABELS = { circular_dependencies: 'Job loops', missing_secrets: 'Secrets', docker_latest_tag: 'Floating images', timeout_validation: 'Time limits', permissions_check: 'Permissions', schema_validation: 'Structure', concurrency_validation: 'Duplicate runs', artifacts_check: 'Caches & files', deprecated_feature_check: 'Outdated', cost_efficiency_check: 'Cost', ml_secret_detection: 'Learned secret detector' };
+  const call = async (path, body) => { const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; };
+  function toast(msg) { const t = el('div', 'toast', msg); document.body.append(t); setTimeout(() => t.remove(), 2600); }
+  const flags = () => { const f = []; if (PJ.opts.strict) f.push('--strict'); if (PJ.opts.no_pinning) f.push('--no-pinning'); if (PJ.opts.no_permissions) f.push('--no-permissions'); if (PJ.opts.no_schema) f.push('--no-schema'); const h = $('pjHistory').value.trim(); if (h) f.push('--run-history', h); return f; };
+  function consoleOut(r) {
+    const c = $('pjCons'); c.replaceChildren();
+    c.append(el('span', 'cmd2', '$ ' + r.command + '\n'));
+    if (r.stdout) c.append(document.createTextNode(r.stdout)); if (r.stderr) c.append(el('span', 'err', r.stderr));
+    c.append(el('span', 'meta', `\nexit ${r.code === null ? 'killed' : r.code} · ${r.ms} ms${r.timed_out ? ' · timed out' : ''}`)); c.scrollTop = 0;
+  }
+  async function runCli(args) {
+    try { const r = await call('/api/run', { args }); consoleOut(r); return r; }
+    catch (e) { const c = $('pjCons'); c.replaceChildren(el('span', 'err', 'Not run: ' + e.message)); return null; }
+  }
+  const dirty = () => PJ.sel && $('pjEdit').value !== PJ.orig;
+  function syncButtons() {
+    const on = !!PJ.sel; ['pjSave', 'pjCheck', 'pjFixDry', 'pjFix', 'pjAnim', 'pjJson', 'pjSarif'].forEach((id) => { $(id).disabled = !on; });
+    $('pjDirty').textContent = dirty() ? 'unsaved changes' : ''; renderFiles();
+  }
+  function renderMeta() {
+    const m = $('pjMeta'); m.replaceChildren(); const i = PJ.info; if (!i) return;
+    const chip = (ic, t, title) => { const c = el('span', 'limit'); c.style.color = 'var(--scan)'; c.style.background = 'var(--scan-soft)'; c.append(icon(ic), document.createTextNode(t)); if (title) c.title = title; m.append(c); };
+    if (i.git.branch) chip('branch', i.git.branch, 'git branch'); if (i.git.changed != null) chip('file', i.git.changed + ' changed', 'uncommitted changes'); chip('shield', i.config_file || 'default rules', 'config file'); chip('proof', 'v' + i.version);
+  }
+  function renderFiles() {
+    const box = $('pjFiles'); box.replaceChildren(); const files = (PJ.info && PJ.info.files) || [];
+    if (!files.length) { box.append(el('div', 'empty', 'No workflow files here')); return; }
+    files.forEach((f) => {
+      const b = el('button', 'pjfile' + (PJ.sel === f.path ? ' sel' : '')); b.append(el('b', null, f.path)); b.title = f.path;
+      const s = PJ.status[f.path]; if (s) { const st = el('span', 'st'); if (s.errors || s.warnings) { st.append(el('span', 'e', '✕' + s.errors), el('span', 'w', '!' + s.warnings)); } else st.append(el('span', 'z', '✓')); b.append(st); }
+      if (PJ.sel === f.path && dirty()) b.append(el('span', 'dirty'));
+      b.onclick = () => selectFile(f.path); box.append(b);
+    });
+  }
+  async function loadProject(path) {
+    PJ.info = path ? await call('/api/open', { path }) : await call('/api/project');
+    $('pjPath').value = PJ.info.base; PJ.stamp = Object.fromEntries(PJ.info.files.map((f) => [f.path, f.mtime]));
+    const tpl = $('pjTpl'); tpl.replaceChildren(); PJ.info.templates.forEach((t) => { const o = el('option', null, t); o.value = t; tpl.append(o); });
+    const rules = PJ.info.config.rules, box = $('pjRules'); box.replaceChildren();
+    Object.keys(RULE_LABELS).forEach((k) => { if (!(k in rules)) return; const l = el('label', 'tg'); const c = el('input'); c.type = 'checkbox'; c.checked = !!rules[k]; c.dataset.k = k; l.append(c, document.createTextNode(RULE_LABELS[k])); box.append(l); });
+    $('pjIgnore').value = (PJ.info.config.ignore || []).join('\n');
+    if (PJ.sel && !PJ.info.files.some((f) => f.path === PJ.sel)) { PJ.sel = null; $('pjEdit').value = ''; $('pjEdit').disabled = true; $('pjName').textContent = 'No file selected'; }
+    renderMeta(); syncButtons();
+  }
+  async function selectFile(path) {
+    if (dirty() && !confirm('Discard unsaved changes?')) return;
+    const r = await call('/api/file?path=' + encodeURIComponent(path)); PJ.sel = path; PJ.orig = r.content;
+    $('pjEdit').value = r.content; $('pjEdit').disabled = false; $('pjName').textContent = path; syncButtons(); checkFile();
+  }
+  function renderFindings(report) {
+    const cn = $('pjCounts'); cn.replaceChildren();
+    [['error', 'x', report.counts.errors], ['warning', 'warn', report.counts.warnings], ['info', 'tip', report.counts.infos]].forEach(([k, ic, n]) => { const d = el('div', 'cnt ' + k + (n ? '' : ' zero')); d.append(icon(ic), el('b', null, String(n))); cn.append(d); });
+    const t = el('span', 'time'); t.append(icon('clock'), el('span', null, report.elapsed_ms.toFixed(1) + ' ms · ' + report.provider)); cn.append(t);
+    const box = $('pjFind'); box.replaceChildren();
+    if (!report.issues.length) { const a = el('div', 'allclear'); a.append(icon('check')); box.append(a); return; }
+    const order = { error: 0, warning: 1, info: 2 };
+    [...report.issues].sort((a, b) => order[a.severity] - order[b.severity]).forEach((i) => {
+      const [title, meaning] = (i.code && RULES[i.code]) || ['Look here', 'PipeChecker flagged this.'];
+      const row = el('button', 'pjrow ' + i.severity); const sv = el('span', 'sev ' + i.severity); sv.append(icon(SEV[i.severity])); sv.style.cssText = 'width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;padding:0;background:var(--' + (i.severity === 'error' ? 'bad' : i.severity === 'warning' ? 'warn' : 'info') + ')';
+      row.append(sv, el('span', 'code', i.code || ''), el('span', 'msg', title + ' · ' + i.message), el('span', 'ln', i.whole_file ? 'file' : 'L' + i.line));
+      let open = null;
+      row.onclick = () => {
+        if (open) { open.remove(); open = null; return; }
+        open = el('div', 'pjmore'); open.append(el('div', null, meaning)); if (i.suggestion) open.append(el('div', null, 'Fix: ' + i.suggestion)); open.append(el('div', 'small mono', i.message));
+        if (!i.whole_file) { const ta = $('pjEdit'); const lines = ta.value.split('\n'); const start = lines.slice(0, i.line - 1).join('\n').length + (i.line > 1 ? 1 : 0); ta.focus(); ta.setSelectionRange(start, start + (lines[i.line - 1] || '').length); ta.scrollTop = Math.max((i.line - 4) * 19, 0); }
+        row.after(open);
+      };
+      box.append(row);
+    });
+  }
+  async function checkFile(quiet) {
+    if (!PJ.sel) return null;
+    try {
+      const report = await call('/api/audit', { name: PJ.sel, content: $('pjEdit').value, options: PJ.opts });
+      PJ.status[PJ.sel] = { errors: report.counts.errors, warnings: report.counts.warnings }; renderFindings(report); renderFiles(); return report;
+    } catch (e) {
+      $('pjCounts').replaceChildren(); const b = $('pjFind'); b.replaceChildren(); const d = el('div', 'detail error'); d.append(el('b', null, 'Cannot read this file'), el('div', 'raw', e.message)); b.append(d); PJ.status[PJ.sel] = { errors: 1, warnings: 0 }; renderFiles(); return null;
+    }
+  }
+  async function auditAll() {
+    const files = PJ.info.files; runCli(['--all', ...flags()]);
+    for (const f of files) {
+      try { const c = (await call('/api/file?path=' + encodeURIComponent(f.path))).content; const r = await call('/api/audit', { name: f.path, content: c, options: PJ.opts }); PJ.status[f.path] = { errors: r.counts.errors, warnings: r.counts.warnings }; } catch (e) { PJ.status[f.path] = { errors: 1, warnings: 0 }; }
+      renderFiles();
+    }
+  }
+  const download = (name, text, type) => { const a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); };
+  async function exportAs(fmt) {
+    const r = await runCli(['--format', fmt, PJ.sel, ...flags()]); if (r && r.stdout) download(PJ.sel.split('/').pop().replace(/\.ya?ml$/, '') + '.' + (fmt === 'sarif' ? 'sarif' : 'json'), r.stdout, 'application/json');
+  }
+  async function saveFile() {
+    try { const r = await call('/api/save', { path: PJ.sel, content: $('pjEdit').value }); PJ.orig = $('pjEdit').value; toast('Saved' + (r.backup ? ' · backup kept' : '')); await loadProject(); syncButtons(); checkFile(); }
+    catch (e) { toast('Not saved: ' + e.message); }
+  }
+  let fixArmed = null;
+  async function applyFix() {
+    const b = $('pjFix');
+    if (!fixArmed) { b.textContent = 'Click again to apply'; fixArmed = setTimeout(() => { fixArmed = null; b.textContent = 'Apply fix'; }, 4000); return; }
+    clearTimeout(fixArmed); fixArmed = null; b.textContent = 'Apply fix';
+    if (dirty()) { toast('Save or revert your edits first'); return; }
+    try { await call('/api/save', { path: PJ.sel, content: PJ.orig }); } catch (e) { toast('No backup, fix cancelled: ' + e.message); return; }   // the backup of the original
+    const was = PJ.orig; await runCli(['--fix', PJ.sel]); const r = await call('/api/file?path=' + encodeURIComponent(PJ.sel)); PJ.orig = r.content; $('pjEdit').value = r.content; syncButtons(); checkFile(); toast(r.content === was ? 'Nothing to fix in this file' : 'Fix applied · backup kept');
+  }
+  function splitArgs(t) { const out = []; t.replace(/"([^"]*)"|(\S+)/g, (_, q, w) => { out.push(q !== undefined ? q : w); return ''; }); return out; }
+  function wireProject() {
+    $('pjOpen').onclick = () => loadProject($('pjPath').value.trim()).catch((e) => toast(e.message));
+    $('pjPath').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pjOpen').click(); });
+    $('pjRefresh').onclick = () => loadProject().catch((e) => toast(e.message));
+    $('pjAll').onclick = auditAll; $('pjSave').onclick = saveFile; $('pjCheck').onclick = () => checkFile();
+    $('pjEdit').addEventListener('input', syncButtons);
+    $('pjFixDry').onclick = () => runCli(['--fix', '--fix-dry-run', PJ.sel]); $('pjFix').onclick = applyFix;
+    $('pjAnim').onclick = () => { show('scan'); document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', 'false')); setText($('pjEdit').value, null); run(); };
+    $('pjJson').onclick = () => exportAs('json'); $('pjSarif').onclick = () => exportAs('sarif');
+    $('pjDiff').onclick = () => runCli(['--diff', ...flags()]);
+    $('pjHook').onclick = () => runCli(['--install-hook']);
+    $('pjInit').onclick = async () => { await runCli(['--init', '--template', $('pjTpl').value]); loadProject().catch(() => {}); };
+    $('pjExplainBtn').onclick = () => { const c = $('pjExplain').value.trim().toUpperCase(); if (c) runCli(['--explain', c]); };
+    Object.keys(RULES).forEach((k) => { const o = el('option'); o.value = k; $('pjCodes').append(o); });
+    const opts = $('pjOpts'); [['strict', 'Strict'], ['no_pinning', 'Skip pinning'], ['no_permissions', 'Skip permissions'], ['no_schema', 'Skip schema']].forEach(([k, l]) => { const b = el('button', 'chip', l); b.setAttribute('aria-pressed', 'false'); b.onclick = () => { PJ.opts[k] = !PJ.opts[k]; b.setAttribute('aria-pressed', String(PJ.opts[k])); checkFile(); }; opts.append(b); });
+    $('pjCfgSave').onclick = async () => {
+      const rules = {}; $('pjRules').querySelectorAll('input').forEach((c) => { rules[c.dataset.k] = c.checked; });
+      const ignore = $('pjIgnore').value.split('\n').map((x) => x.trim()).filter(Boolean);
+      try { const r = await call('/api/config', { rules, ignore }); toast('Saved ' + r.saved + (r.backup ? ' · backup kept' : '')); await loadProject(); checkFile(); } catch (e) { toast('Not saved: ' + e.message); }
+    };
+    $('pjRun').onclick = () => { const a = splitArgs($('pjCmd').value); if (a.length) runCli(a); };
+    $('pjCmd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pjRun').click(); });
+    let timer = null;
+    $('pjWatch').onchange = (e) => {
+      clearInterval(timer); if (!e.target.checked) return;
+      timer = setInterval(async () => {
+        try {
+          const before = PJ.stamp, info = await call('/api/project'); const changed = info.files.filter((f) => before[f.path] !== f.mtime).map((f) => f.path);
+          if (!changed.length && info.files.length === Object.keys(before).length) return;
+          PJ.info = info; PJ.stamp = Object.fromEntries(info.files.map((f) => [f.path, f.mtime])); renderMeta(); renderFiles();
+          if (PJ.sel && changed.includes(PJ.sel) && !dirty()) { const r = await call('/api/file?path=' + encodeURIComponent(PJ.sel)); PJ.orig = r.content; $('pjEdit').value = r.content; checkFile(); toast('Changed on disk, re-checked'); }
+        } catch (err) { /* server gone */ }
+      }, 2000);
+    };
+  }
+
   (async function init() {
     await detect();
     const m = $('mode'); m.className = 'mode ' + (mode === 'live' ? 'live' : mode === 'recorded' ? 'rec' : '');
@@ -932,7 +1166,8 @@ pre.code { margin: 0; background: var(--belt); color: var(--belt-ink); border-ra
     const cards = document.querySelectorAll('.sample'); if (cards[1]) cards[1].click();
     if (mode === 'live') { liveFiles().catch(() => {}); liveLibrary().catch(() => {}); }
     updateRun();
-    if (location.hash === '#proof') show('proof');
+    if (mode === 'live') { $('tab-project').hidden = false; wireProject(); }
+    if (location.hash === '#proof') show('proof'); else if (mode === 'live' && location.hash !== '#scan') show('project');
   })();
 })();
 </script>
