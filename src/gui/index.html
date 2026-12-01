@@ -1125,7 +1125,7 @@ details.more.inline[open] { display: block; flex-basis: 100%; }
     const fa = rows.map((r) => r.false_alarms_per_1000), faMax = Math.max(...fa); const rc = rows.map((r) => r.unseen_provider_recall);
     wrap.append(
       plainChart('Wrong alarms, out of 1,000 harmless look-alikes', 'warn', [['Old rule', fa[0] / faMax * 100, String(Math.round(fa[0])), ''], ['Brain', fa[3] / faMax * 100, String(Math.round(fa[3])), 'brain']]),
-      plainChart('Real keys caught, even kinds it never saw while learning', 'check', [['Old rule', rc[0] * 100, Math.round(rc[0] * 100) + '%', ''], ['Brain', rc[3] * 100, Math.round(rc[3] * 100) + '%', 'brain']])
+      plainChart('Keys caught, including kinds it never saw while learning', 'check', [['Old rule', rc[0] * 100, Math.round(rc[0] * 100) + '%', ''], ['Brain', rc[3] * 100, Math.round(rc[3] * 100) + '%', 'brain']])
     );
     st.append(wrap);
     const fold = el('details', 'more'); fold.append(el('summary', null, 'More scores (F1, ROC-AUC, every method)')); const inn = el('div', 'inner'); const w2 = el('div', 'minis');
