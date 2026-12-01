@@ -7,21 +7,29 @@ inputs:
     required: false
     default: 'false'
   path:
-    description: 'Path to workflow file(s)'
+    description: 'A workflow file, or a folder of them'
     required: false
     default: '.github/workflows'
+  format:
+    description: 'Output: github (annotations on the pull request), text, json or sarif'
+    required: false
+    default: 'github'
+  baseline:
+    description: 'Baseline file made with --write-baseline: fail only on findings that are not in it'
+    required: false
+    default: ''
   fail-on-warning:
     description: 'Treat warnings as errors'
     required: false
     default: 'false'
   diff:
-    description: 'Check only files changed since base branch'
+    description: 'Check only workflow files changed in this pull request (check out with fetch-depth: 0)'
     required: false
     default: 'false'
   diff-branch:
-    description: 'Base branch for diff mode'
+    description: 'Base branch for diff mode (default: the pull request target)'
     required: false
-    default: 'main'
+    default: ''
   args:
     description: 'Additional arguments to pass to pipechecker'
     required: false
@@ -65,11 +73,15 @@ runs:
         IN_WARN: ${{ inputs.fail-on-warning }}
         IN_DIFF: ${{ inputs.diff }}
         IN_BRANCH: ${{ inputs.diff-branch }}
+        IN_FORMAT: ${{ inputs.format }}
+        IN_BASELINE: ${{ inputs.baseline }}
       run: |
         set -e
         ARGS=()
         if [ -n "$IN_ARGS" ]; then read -r -a ARGS <<< "$IN_ARGS"; fi
         if [ "$IN_STRICT" = "true" ] || [ "$IN_WARN" = "true" ]; then ARGS+=(--strict); fi
+        if [ -n "$IN_FORMAT" ]; then ARGS+=(--format "$IN_FORMAT"); fi
+        if [ -n "$IN_BASELINE" ]; then ARGS+=(--baseline "$IN_BASELINE"); fi
         if [ "$IN_DIFF" = "true" ]; then
           ARGS+=(--diff)
           if [ -n "$IN_BRANCH" ]; then ARGS+=(--diff-branch "$IN_BRANCH"); fi

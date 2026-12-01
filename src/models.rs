@@ -78,6 +78,16 @@ pub mod rule_codes {
     pub const LARGE_MATRIX_NO_FAILFAST: &str = "PC022";
     pub const PR_TARGET_INSECURE: &str = "PC023";
     pub const TIMEOUT_TOO_LOOSE: &str = "PC025";
+    pub const UNKNOWN_KEY: &str = "PC026";
+    pub const MISSING_KEY: &str = "PC027";
+    pub const GITLAB_INCLUDE: &str = "PC028";
+
+    /// Every code a finding can carry (PC024 was retired and is not reused). Config checks against this.
+    pub const ALL: &[&str] = &[
+        "PC001", "PC002", "PC003", "PC004", "PC005", "PC006", "PC007", "PC008", "PC009", "PC010",
+        "PC011", "PC012", "PC013", "PC014", "PC015", "PC016", "PC017", "PC018", "PC019", "PC020",
+        "PC021", "PC022", "PC023", "PC025", "PC026", "PC027", "PC028",
+    ];
 }
 
 impl Issue {
@@ -244,6 +254,13 @@ pub struct AuditResult {
     /// Time taken to perform the audit
     #[serde(skip)]
     pub elapsed: Duration,
+}
+
+impl AuditResult {
+    /// Recount the one-line summary after `issues` was filtered or re-levelled.
+    pub fn refresh_summary(&mut self) {
+        self.summary = crate::generate_summary(&self.issues);
+    }
 }
 
 /// Common pipeline representation

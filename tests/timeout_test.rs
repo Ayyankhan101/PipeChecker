@@ -186,13 +186,13 @@ jobs:
 
 #[test]
 fn test_gitlab_timeout_non_numeric_warns() {
-    // Non-numeric timeout like "30m" should be treated as missing/invalid and produce warning
+    // A timeout that is not a duration at all counts as missing and produces a warning
     let yaml = r#"
 image: node:20
 
 build:
   stage: build
-  timeout: "30m"
+  timeout: "soon"
   script:
     - npm test
 "#;
@@ -205,8 +205,25 @@ build:
         .any(|i| i.message.to_lowercase().contains("timeout"));
     assert!(
         has_warning,
-        "Should warn when gitlab timeout is non-numeric"
+        "Should warn when gitlab timeout is not a duration"
     );
+}
+
+#[test]
+fn test_gitlab_timeout_written_with_a_unit_is_a_timeout() {
+    // GitLab accepts "30m", "15 minutes", "1h 30m": none of them is a missing timeout
+    for value in ["30m", "15 minutes", "1h 30m"] {
+        let yaml = format!(
+            "image: node:20\n\nbuild:\n  stage: build\n  timeout: \"{value}\"\n  script:\n    - npm test\n"
+        );
+        let provider = detect_provider(&yaml).unwrap();
+        let pipeline = parse(&yaml, provider).unwrap();
+        let issues = timeout::audit(&pipeline).unwrap();
+        assert!(
+            issues.is_empty(),
+            "timeout: {value} should be accepted, got {issues:?}"
+        );
+    }
 }
 
 #[test]

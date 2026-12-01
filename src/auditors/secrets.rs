@@ -179,6 +179,9 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
     for job in &pipeline.jobs {
         // Env declared in one job is not visible in another: start each job from the workflow's env.
         let mut declared_env = workflow_env.clone();
+        // Set once a step writes variables to $GITHUB_ENV that cannot be named from the text: after
+        // that point we cannot tell a typo from a real variable, so PC008 stays quiet for the job.
+        let mut env_names_unreadable = false;
         // Add job-level env vars to declared set
         for env_var in &job.env {
             declared_env.insert(env_var.key.clone());
@@ -250,7 +253,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
 
                 for cap in env_pattern.captures_iter(run) {
                     let env_name = &cap[1];
-                    if !declared_env.contains(env_name) {
+                    if !env_names_unreadable && !declared_env.contains(env_name) {
                         let (line, col) = pipeline.find_job_line(&job.id, "run");
                         issues.push(Issue::for_job_with_code(
                             Severity::Warning,
@@ -305,9 +308,17 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                     secret_pattern,
                     env_pattern,
                     &declared_env,
+                    !env_names_unreadable,
                     pipeline,
                     &mut issues,
                 );
+            }
+
+            // Variables this step writes to $GITHUB_ENV are visible to the steps after it, not to itself.
+            if let Some(run) = &step.run {
+                let (written, unreadable) = github_env_writes(run);
+                declared_env.extend(written);
+                env_names_unreadable |= unreadable;
             }
         }
     }
@@ -315,13 +326,66 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
     Ok(issues)
 }
 
+/// The variable names a `run:` script writes to the `$GITHUB_ENV` file (visible to later steps as
+/// `${{ env.NAME }}`), and whether it also writes names that cannot be read from the text (`cat file >>
+/// $GITHUB_ENV`, `tee`, PowerShell). Handles `echo "NAME=v"`, `printf 'NAME=%s\n' v` and the multi-line
+/// `echo "NAME<<EOF"` form, with the usual quoting of the file variable.
+fn github_env_writes(script: &str) -> (Vec<String>, bool) {
+    static REDIRECT: OnceLock<Regex> = OnceLock::new();
+    static NAME: OnceLock<Regex> = OnceLock::new();
+    let redirect = REDIRECT.get_or_init(|| {
+        Regex::new(r#"^\s*(?:echo|printf)\s+(.*?)\s*>>\s*["']?\$\{?GITHUB_ENV\}?["']?\s*$"#)
+            .expect("valid regex")
+    });
+    let name = NAME.get_or_init(|| {
+        Regex::new(r#"^(?:-[A-Za-z]+\s+)*["']?([A-Za-z_][A-Za-z0-9_]*)(?:=|(<<)\s*([A-Za-z_][A-Za-z0-9_]*)?)"#)
+            .expect("valid regex")
+    });
+
+    let mut names = Vec::new();
+    let mut unreadable = false;
+    let mut delimiter: Option<String> = None;
+    for line in script.lines() {
+        if !line.contains("GITHUB_ENV") || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let Some(c) = redirect.captures(line) else {
+            unreadable = true;
+            continue;
+        };
+        let args = c[1].trim();
+        if let Some(end) = &delimiter {
+            // inside a multi-line value: only the closing delimiter matters
+            if args.trim_matches(|ch| ch == '"' || ch == '\'') == end {
+                delimiter = None;
+            }
+            continue;
+        }
+        match name.captures(args) {
+            Some(n) => {
+                names.push(n[1].to_string());
+                if n.get(2).is_some() {
+                    match n.get(3) {
+                        Some(d) => delimiter = Some(d.as_str().to_string()),
+                        None => unreadable = true,
+                    }
+                }
+            }
+            None => unreadable = true,
+        }
+    }
+    (names, unreadable)
+}
+
 /// Recursively scan a YAML value for secret patterns
+#[allow(clippy::too_many_arguments)]
 fn scan_yaml_for_secrets(
     val: &serde_yaml::Value,
     job_id: &str,
     secret_pattern: &Regex,
     env_pattern: &Regex,
     declared_env: &HashSet<String>,
+    check_env: bool,
     pipeline: &Pipeline,
     issues: &mut Vec<Issue>,
 ) {
@@ -342,7 +406,7 @@ fn scan_yaml_for_secrets(
             }
             for cap in env_pattern.captures_iter(s) {
                 let env_name = &cap[1];
-                if !declared_env.contains(env_name) {
+                if check_env && !declared_env.contains(env_name) {
                     let (line, col) = pipeline.find_job_line(job_id, "with");
                     issues.push(Issue::for_job_with_code(
                         Severity::Warning,
@@ -367,6 +431,7 @@ fn scan_yaml_for_secrets(
                     secret_pattern,
                     env_pattern,
                     declared_env,
+                    check_env,
                     pipeline,
                     issues,
                 );
@@ -380,6 +445,7 @@ fn scan_yaml_for_secrets(
                     secret_pattern,
                     env_pattern,
                     declared_env,
+                    check_env,
                     pipeline,
                     issues,
                 );

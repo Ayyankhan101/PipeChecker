@@ -3,6 +3,17 @@
 //! Supports `.pipecheckerrc.yml`, `.pipecheckerrc.yaml`, or `.pipechecker.yml`
 //! configuration files for specifying ignore patterns and rule settings.
 //!
+//! ```yaml
+//! ignore:
+//!   - .github/workflows/old-*.yml
+//! rules:
+//!   timeout_validation: false   # switch a whole check off by name
+//!   PC011: info                 # or set one rule code: off, info, warning or error
+//! ```
+//!
+//! The command-line program stops with a clear message when the file cannot be parsed or has a key it
+//! does not know ([`try_load`]); [`load`] and [`load_from`] are the forgiving versions for library users.
+//!
 //! # Example
 //! ```no_run
 //! use pipechecker::config::load;
@@ -11,20 +22,35 @@
 //! assert!(config.should_ignore(".github/workflows/old-test.yml"));
 //! ```
 
+use crate::models::{rule_codes, Issue, Severity};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// What to do with the findings of one rule code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    /// Do not report it at all.
+    Off,
+    Info,
+    Warning,
+    Error,
+}
 
 /// Pipechecker configuration loaded from a `.pipecheckerrc.yml` file.
 ///
-/// Supports glob patterns for ignoring files and toggling individual rules.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// Supports glob patterns for ignoring files, toggling individual checks and setting the level of
+/// individual rule codes.
+#[derive(Debug, Clone, Default)]
 pub struct Config {
-    #[serde(default)]
     pub ignore: Vec<String>,
 
-    #[serde(default)]
     pub rules: Rules,
+
+    /// Per-rule-code levels from the `rules:` section, e.g. `PC011` set to [`Level::Info`].
+    pub codes: BTreeMap<String, Level>,
 }
 
 /// Rule configuration toggling individual audit checks on or off.
@@ -87,49 +113,213 @@ impl Default for Rules {
     }
 }
 
-/// Load configuration from file or return defaults
-///
-/// Searches for `.pipecheckerrc.yml`, `.pipecheckerrc.yaml`, or `.pipechecker.yml`
-/// in the current directory. Returns default config if none found.
-pub fn load() -> Config {
-    let paths = [
-        ".pipecheckerrc.yml",
-        ".pipecheckerrc.yaml",
-        ".pipechecker.yml",
-    ];
+impl Rules {
+    /// Switch by name, as written in the config file. `false` if the name is not a known check.
+    fn set(&mut self, name: &str, on: bool) -> bool {
+        match name {
+            "circular_dependencies" => self.circular_dependencies = on,
+            "missing_secrets" => self.missing_secrets = on,
+            "docker_latest_tag" => self.docker_latest_tag = on,
+            "timeout_validation" => self.timeout_validation = on,
+            "permissions_check" => self.permissions_check = on,
+            "schema_validation" => self.schema_validation = on,
+            "concurrency_validation" => self.concurrency_validation = on,
+            "artifacts_check" => self.artifacts_check = on,
+            "deprecated_feature_check" => self.deprecated_feature_check = on,
+            "cost_efficiency_check" => self.cost_efficiency_check = on,
+            "ml_secret_detection" => self.ml_secret_detection = on,
+            _ => return false,
+        }
+        true
+    }
 
-    for path in &paths {
-        if Path::new(path).exists() {
-            if let Ok(content) = fs::read_to_string(path) {
-                if let Ok(config) = serde_yaml::from_str(&content) {
-                    return config;
+    const NAMES: &'static str = "circular_dependencies, missing_secrets, docker_latest_tag, \
+        timeout_validation, permissions_check, schema_validation, concurrency_validation, \
+        artifacts_check, deprecated_feature_check, cost_efficiency_check, ml_secret_detection";
+}
+
+// ---------------------------------------------------------------------------
+// Reading and writing: `rules:` holds both the old on/off names and rule codes
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Entry {
+    Flag(bool),
+    Word(String),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawConfig {
+    #[serde(default)]
+    ignore: Vec<String>,
+    #[serde(default)]
+    rules: BTreeMap<String, Entry>,
+}
+
+impl<'de> Deserialize<'de> for Config {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let raw = RawConfig::deserialize(d)?;
+        let mut config = Config {
+            ignore: raw.ignore,
+            ..Config::default()
+        };
+        for (key, entry) in raw.rules {
+            let upper = key.to_uppercase();
+            let looks_like_code = upper.len() == 5
+                && upper.starts_with("PC")
+                && upper[2..].bytes().all(|b| b.is_ascii_digit());
+            if looks_like_code {
+                if !rule_codes::ALL.contains(&upper.as_str()) {
+                    return Err(D::Error::custom(format!(
+                        "unknown rule code `{key}` (known codes: PC001 to PC028, without PC024)"
+                    )));
+                }
+                let level = match entry {
+                    Entry::Flag(false) => Level::Off,
+                    // `true` means "on, as usual": nothing to record
+                    Entry::Flag(true) => continue,
+                    Entry::Word(w) => match w.to_lowercase().as_str() {
+                        "off" => Level::Off,
+                        "info" => Level::Info,
+                        "warning" | "warn" => Level::Warning,
+                        "error" => Level::Error,
+                        other => {
+                            return Err(D::Error::custom(format!(
+                            "rule `{key}`: expected off, info, warning or error, found `{other}`"
+                        )))
+                        }
+                    },
+                };
+                config.codes.insert(upper, level);
+            } else {
+                let on = match entry {
+                    Entry::Flag(b) => b,
+                    Entry::Word(w) => {
+                        return Err(D::Error::custom(format!(
+                            "rule `{key}`: expected true or false, found `{w}`"
+                        )))
+                    }
+                };
+                if !config.rules.set(&key, on) {
+                    return Err(D::Error::custom(format!(
+                        "unknown rule option `{key}`. Use a rule code such as PC011, or one of: {}",
+                        Rules::NAMES
+                    )));
                 }
             }
         }
+        Ok(config)
     }
+}
 
-    Config::default()
+impl Serialize for Config {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct RulesOut<'a> {
+            #[serde(flatten)]
+            toggles: &'a Rules,
+            #[serde(flatten)]
+            codes: &'a BTreeMap<String, Level>,
+        }
+        #[derive(Serialize)]
+        struct Out<'a> {
+            ignore: &'a Vec<String>,
+            rules: RulesOut<'a>,
+        }
+        Out {
+            ignore: &self.ignore,
+            rules: RulesOut {
+                toggles: &self.rules,
+                codes: &self.codes,
+            },
+        }
+        .serialize(s)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Finding the file
+// ---------------------------------------------------------------------------
+
+const FILE_NAMES: [&str; 3] = [
+    ".pipecheckerrc.yml",
+    ".pipecheckerrc.yaml",
+    ".pipechecker.yml",
+];
+
+/// The config file that applies to `start`: in that folder, or in a parent folder up to the root of
+/// the git repository it is in. Outside a git repository only `start` itself is searched, so a stray
+/// file in a parent folder (for example your home folder) is never picked up by accident.
+pub fn find_from(start: &Path) -> Option<PathBuf> {
+    let git_root = start.ancestors().find(|d| d.join(".git").exists());
+    let last = git_root.unwrap_or(start);
+    for dir in start.ancestors() {
+        for name in FILE_NAMES {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        if dir == last {
+            break;
+        }
+    }
+    None
+}
+
+fn find_here() -> Option<PathBuf> {
+    match std::env::current_dir() {
+        Ok(cwd) => find_from(&cwd),
+        Err(_) => FILE_NAMES.iter().map(PathBuf::from).find(|p| p.is_file()),
+    }
+}
+
+/// Load configuration from file or return defaults
+///
+/// Searches for `.pipecheckerrc.yml`, `.pipecheckerrc.yaml`, or `.pipechecker.yml` in the current
+/// directory and, inside a git repository, its parents. Returns default config if none found or if the
+/// file cannot be read: use [`try_load`] to learn why.
+pub fn load() -> Config {
+    try_load().unwrap_or_default()
 }
 
 /// Load configuration from a specific path
 ///
-/// Returns default config if the file doesn't exist or can't be parsed.
+/// Returns default config if the file doesn't exist or can't be parsed: use [`try_load_from`] to learn why.
 pub fn load_from(path: &str) -> Config {
-    if let Ok(content) = fs::read_to_string(path) {
-        if let Ok(config) = serde_yaml::from_str(&content) {
-            return config;
-        }
-    }
+    try_load_from(path).unwrap_or_default()
+}
 
-    Config::default()
+/// Like [`load`], but a file that exists and cannot be used is an error naming the file and the problem.
+pub fn try_load() -> Result<Config, String> {
+    match find_here() {
+        Some(path) => try_load_from(&path.to_string_lossy()),
+        None => Ok(Config::default()),
+    }
+}
+
+/// Like [`load_from`], but a missing, unreadable or invalid file is an error naming the file and the problem.
+pub fn try_load_from(path: &str) -> Result<Config, String> {
+    let content =
+        fs::read_to_string(path).map_err(|e| format!("{path}: cannot read config: {e}"))?;
+    serde_yaml::from_str(&content).map_err(|e| format!("{path}: {e}"))
 }
 
 impl Config {
     /// Check if a file should be ignored based on configured patterns
+    ///
+    /// A pattern with `*` must match the whole path; any other pattern matches when the path contains it.
+    /// Paths are compared the way they are printed: `/` separators, no leading `./`.
     pub fn should_ignore(&self, file: &str) -> bool {
+        let file = file.replace('\\', "/");
+        let file = file.strip_prefix("./").unwrap_or(&file);
         self.ignore.iter().any(|pattern| {
+            let pattern = pattern.strip_prefix("./").unwrap_or(pattern);
             if pattern.contains('*') {
-                let re = format!("^{}$", pattern.replace("*", ".*"));
+                let re = format!("^{}$", pattern.replace('*', ".*"));
                 regex::Regex::new(&re)
                     .map(|r| r.is_match(file))
                     .unwrap_or(false)
@@ -138,11 +328,37 @@ impl Config {
             }
         })
     }
+
+    /// Apply the per-rule-code levels: drop findings of codes set to `off`, re-level the rest.
+    pub fn apply_levels(&self, issues: &mut Vec<Issue>) {
+        if self.codes.is_empty() {
+            return;
+        }
+        issues.retain_mut(|issue| {
+            let Some(level) = issue.rule_code.and_then(|c| self.codes.get(c)) else {
+                return true;
+            };
+            match level {
+                Level::Off => return false,
+                Level::Info => issue.severity = Severity::Info,
+                Level::Warning => issue.severity = Severity::Warning,
+                Level::Error => issue.severity = Severity::Error,
+            }
+            true
+        });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn with_ignore(patterns: &[&str]) -> Config {
+        Config {
+            ignore: patterns.iter().map(|s| s.to_string()).collect(),
+            ..Config::default()
+        }
+    }
 
     // --- should_ignore tests ---
 
@@ -155,20 +371,14 @@ mod tests {
 
     #[test]
     fn test_should_ignore_exact_match() {
-        let config = Config {
-            ignore: vec![".github/workflows/old.yml".to_string()],
-            rules: Rules::default(),
-        };
+        let config = with_ignore(&[".github/workflows/old.yml"]);
         assert!(config.should_ignore(".github/workflows/old.yml"));
         assert!(!config.should_ignore(".github/workflows/new.yml"));
     }
 
     #[test]
     fn test_should_ignore_contains_match() {
-        let config = Config {
-            ignore: vec!["old".to_string()],
-            rules: Rules::default(),
-        };
+        let config = with_ignore(&["old"]);
         assert!(config.should_ignore(".github/workflows/old-test.yml"));
         assert!(config.should_ignore("old-deploy.yml"));
         assert!(!config.should_ignore(".github/workflows/new.yml"));
@@ -176,10 +386,7 @@ mod tests {
 
     #[test]
     fn test_should_ignore_wildcard_github_style() {
-        let config = Config {
-            ignore: vec!["*.yml".to_string()],
-            rules: Rules::default(),
-        };
+        let config = with_ignore(&["*.yml"]);
         assert!(config.should_ignore("ci.yml"));
         assert!(config.should_ignore(".github/workflows/deploy.yml"));
         assert!(!config.should_ignore("script.sh"));
@@ -187,10 +394,7 @@ mod tests {
 
     #[test]
     fn test_should_ignore_wildcard_path_pattern() {
-        let config = Config {
-            ignore: vec![".*test.*".to_string()],
-            rules: Rules::default(),
-        };
+        let config = with_ignore(&[".*test.*"]);
         assert!(config.should_ignore(".github/workflows/test-ci.yml"));
         assert!(config.should_ignore("my-test-file.yml"));
         assert!(!config.should_ignore(".github/workflows/ci.yml"));
@@ -198,14 +402,7 @@ mod tests {
 
     #[test]
     fn test_should_ignore_multiple_patterns() {
-        let config = Config {
-            ignore: vec![
-                "old".to_string(),
-                "*.bak.yml".to_string(),
-                "temp".to_string(),
-            ],
-            rules: Rules::default(),
-        };
+        let config = with_ignore(&["old", "*.bak.yml", "temp"]);
         assert!(config.should_ignore("old-pipeline.yml"));
         assert!(config.should_ignore("backup.bak.yml"));
         assert!(config.should_ignore("temp-deploy.yml"));
@@ -214,10 +411,7 @@ mod tests {
 
     #[test]
     fn test_should_ignore_wildcard_complex_path() {
-        let config = Config {
-            ignore: vec![".github/workflows/*draft*".to_string()],
-            rules: Rules::default(),
-        };
+        let config = with_ignore(&[".github/workflows/*draft*"]);
         assert!(config.should_ignore(".github/workflows/draft-pr.yml"));
         assert!(config.should_ignore(".github/workflows/my-draft-pipeline.yml"));
         assert!(!config.should_ignore(".github/workflows/ci.yml"));
@@ -226,11 +420,15 @@ mod tests {
     #[test]
     fn test_should_ignore_invalid_regex() {
         // Invalid regex pattern should return false (not panic)
-        let config = Config {
-            ignore: vec!["[invalid".to_string()],
-            rules: Rules::default(),
-        };
+        let config = with_ignore(&["[invalid"]);
         assert!(!config.should_ignore("any-file.yml"));
+    }
+
+    #[test]
+    fn anchored_patterns_match_paths_that_start_with_dot_slash() {
+        let config = with_ignore(&[".github/workflows/*draft*"]);
+        assert!(config.should_ignore("./.github/workflows/draft.yml"));
+        assert!(config.should_ignore(".\\.github\\workflows\\draft.yml"));
     }
 
     // --- Rules defaults ---
@@ -252,5 +450,106 @@ mod tests {
         assert!(config.rules.circular_dependencies);
         assert!(config.rules.missing_secrets);
         assert!(config.rules.docker_latest_tag);
+        assert!(config.codes.is_empty());
+    }
+
+    // --- reading ---
+
+    #[test]
+    fn rules_can_mix_old_names_and_codes() {
+        let c: Config = serde_yaml::from_str(
+            "rules:\n  timeout_validation: false\n  PC011: info\n  pc007: off\n",
+        )
+        .unwrap();
+        assert!(!c.rules.timeout_validation);
+        assert_eq!(c.codes.get("PC011"), Some(&Level::Info));
+        assert_eq!(c.codes.get("PC007"), Some(&Level::Off));
+    }
+
+    #[test]
+    fn unknown_names_codes_and_levels_are_errors_that_say_what_was_wrong() {
+        let e = |y: &str| serde_yaml::from_str::<Config>(y).unwrap_err().to_string();
+        assert!(e("rules:\n  timeout_validaton: false\n").contains("timeout_validaton"));
+        assert!(e("rules:\n  PC999: off\n").contains("PC999"));
+        assert!(e("rules:\n  PC024: off\n").contains("PC024"));
+        assert!(e("rules:\n  PC011: loud\n").contains("loud"));
+        assert!(e("ignor: []\n").contains("ignor"));
+        assert!(e("rules:\n  timeout_validation: maybe\n").contains("maybe"));
+    }
+
+    #[test]
+    fn writing_and_reading_back_gives_the_same_config() {
+        let mut c = Config::default();
+        c.ignore.push("x".into());
+        c.rules.artifacts_check = false;
+        c.codes.insert("PC011".into(), Level::Warning);
+        let back: Config = serde_yaml::from_str(&serde_yaml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back.ignore, c.ignore);
+        assert!(!back.rules.artifacts_check);
+        assert_eq!(back.codes, c.codes);
+    }
+
+    #[test]
+    fn apply_levels_drops_and_relevels() {
+        let mut c = Config::default();
+        c.codes.insert("PC011".into(), Level::Off);
+        c.codes.insert("PC007".into(), Level::Error);
+        let mut issues = vec![
+            Issue::with_code(Severity::Warning, "a", None, "PC011"),
+            Issue::with_code(Severity::Info, "b", None, "PC007"),
+            Issue::with_code(Severity::Warning, "c", None, "PC014"),
+        ];
+        c.apply_levels(&mut issues);
+        assert_eq!(issues.len(), 2);
+        assert_eq!(issues[0].severity, Severity::Error);
+        assert_eq!(issues[1].severity, Severity::Warning);
+    }
+
+    // --- finding the file ---
+
+    fn temp(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("pc_cfg_{tag}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_search_climbs_to_the_git_root_and_no_further() {
+        let root = temp("climb");
+        fs::create_dir_all(root.join("repo/.git")).unwrap();
+        fs::create_dir_all(root.join("repo/a/b")).unwrap();
+        fs::write(root.join(".pipechecker.yml"), "ignore: []\n").unwrap();
+        // the file above the repository is out of reach
+        assert_eq!(find_from(&root.join("repo/a/b")), None);
+        fs::write(root.join("repo/.pipecheckerrc.yml"), "ignore: []\n").unwrap();
+        assert_eq!(
+            find_from(&root.join("repo/a/b")),
+            Some(root.join("repo/.pipecheckerrc.yml"))
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn outside_a_repository_only_the_folder_itself_is_searched() {
+        let root = temp("nogit");
+        fs::create_dir_all(root.join("a")).unwrap();
+        fs::write(root.join(".pipechecker.yml"), "ignore: []\n").unwrap();
+        assert_eq!(find_from(&root.join("a")), None);
+        assert_eq!(find_from(&root), Some(root.join(".pipechecker.yml")));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn try_load_from_names_the_file_in_every_failure() {
+        let e = try_load_from("/definitely/not/here.yml").unwrap_err();
+        assert!(e.contains("/definitely/not/here.yml"), "{e}");
+        let root = temp("bad");
+        let p = root.join("c.yml");
+        fs::write(&p, "rules: [\n").unwrap();
+        assert!(try_load_from(&p.to_string_lossy())
+            .unwrap_err()
+            .contains("c.yml"));
+        let _ = fs::remove_dir_all(&root);
     }
 }

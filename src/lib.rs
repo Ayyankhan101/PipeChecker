@@ -27,18 +27,29 @@ pub mod auditors;
 pub mod config;
 pub mod error;
 pub mod fix;
-pub mod graph_dump;
-pub mod gui;
-pub mod gui_ops;
-pub mod gui_proof;
-pub mod gui_report;
-pub mod hack;
 pub mod models;
 pub mod parsers;
+mod suppress;
+
+// The dashboard, the animated terminal screen and the ML data export are part of the command-line
+// program. They are public only because the binary lives in the same package, so they are not
+// documented and carry no stability promise.
+#[doc(hidden)]
+pub mod graph_dump;
+#[doc(hidden)]
+pub mod gui;
+#[doc(hidden)]
+pub mod gui_ops;
+#[doc(hidden)]
+pub mod gui_proof;
+#[doc(hidden)]
+pub mod gui_report;
+#[doc(hidden)]
+pub mod hack;
 
 pub use auditors::runtime::{RunHistory, RunRecord};
 pub use config::load as load_config;
-pub use config::{load_from, Config, Rules};
+pub use config::{load_from, try_load, try_load_from, Config, Level, Rules};
 pub use error::{PipecheckError, Result};
 pub use models::{rule_codes, AuditOptions, AuditResult, Issue, Severity};
 
@@ -179,6 +190,9 @@ pub fn audit_content(content: &str, options: AuditOptions) -> Result<AuditResult
         issues.extend(auditors::cost::audit(&pipeline)?);
     }
 
+    // comments in the file itself ("# pipechecker: ignore PC011") get the last word
+    suppress::apply(content, &mut issues);
+
     let summary = generate_summary(&issues);
     let elapsed = start.elapsed();
 
@@ -214,12 +228,13 @@ pub fn audit_content_with_history(
         result
             .issues
             .extend(auditors::runtime::audit(&pipeline, runs));
-        result.summary = generate_summary(&result.issues);
+        suppress::apply(content, &mut result.issues);
+        result.refresh_summary();
     }
     Ok(result)
 }
 
-fn generate_summary(issues: &[Issue]) -> String {
+pub(crate) fn generate_summary(issues: &[Issue]) -> String {
     let errors = issues
         .iter()
         .filter(|i| i.severity == Severity::Error)
@@ -258,6 +273,9 @@ impl Default for DiscoveryOptions {
 /// - `.github/workflows/*.yml` and `*.yaml`
 /// - `.gitlab-ci.yml`
 /// - `.circleci/config.yml`
+///
+/// The list is sorted and written the way a person would type the path (`.github/workflows/ci.yml`,
+/// not `./.github/workflows/ci.yml`), so results are the same on every machine and run.
 pub fn discover_workflows(base: &Path, options: &DiscoveryOptions) -> Vec<String> {
     let mut files = Vec::new();
 
@@ -295,6 +313,12 @@ pub fn discover_workflows(base: &Path, options: &DiscoveryOptions) -> Vec<String
         }
     }
 
+    for f in &mut files {
+        if let Some(rest) = f.strip_prefix("./").or_else(|| f.strip_prefix(".\\")) {
+            *f = rest.to_string();
+        }
+    }
+    files.sort();
     files
 }
 

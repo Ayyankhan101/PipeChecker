@@ -7,7 +7,7 @@
 //! - Missing allow_failure for critical includes
 
 use crate::error::Result;
-use crate::models::{Issue, Pipeline, Severity};
+use crate::models::{rule_codes, Issue, Pipeline, Severity};
 use crate::parsers::gitlab::parse_includes;
 use std::path::Path;
 
@@ -43,13 +43,14 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
 
         if !path.exists() {
             let (line, _) = pipeline.find_line("include:");
-            issues.push(Issue::for_job(
+            issues.push(Issue::for_job_with_code(
                 Severity::Warning,
                 &format!("Local include not found: {}", local),
                 "",
                 line,
                 1,
                 Some("Ensure the file exists or check the path".to_string()),
+                rule_codes::GITLAB_INCLUDE,
             ));
         }
     }
@@ -57,20 +58,21 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     // Warn about remote includes
     for remote in &include_info.remote {
         let (line, _) = pipeline.find_line("include:");
-        issues.push(Issue::for_job(
+        issues.push(Issue::for_job_with_code(
             Severity::Info,
             &format!("Remote include: {}", remote),
             "",
             line,
             1,
             Some("Remote includes require network access - add allow_failure: true for resilient pipelines".to_string()),
+            rule_codes::GITLAB_INCLUDE,
         ));
     }
 
     // Warn about project includes
     for project in &include_info.project {
         let (line, _) = pipeline.find_line("include:");
-        issues.push(Issue::for_job(
+        issues.push(Issue::for_job_with_code(
             Severity::Info,
             &format!("Project include: {}", project),
             "",
@@ -80,6 +82,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                 "Project includes depend on external repository - ensure it's accessible"
                     .to_string(),
             ),
+            rule_codes::GITLAB_INCLUDE,
         ));
     }
 

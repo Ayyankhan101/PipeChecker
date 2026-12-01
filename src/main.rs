@@ -1,12 +1,18 @@
+mod baseline;
+mod gitdiff;
+mod report;
+
+use baseline::Baseline;
 use clap::Parser;
 use clap_complete::{generate, Shell};
 use pipechecker::{
-    audit_file, audit_file_with_history, discover_workflows, load_config, load_from, rule_codes,
-    AuditOptions, DiscoveryOptions, RunHistory,
+    audit_file, audit_file_with_history, config, discover_workflows, rule_codes, AuditOptions,
+    Config, DiscoveryOptions, RunHistory,
 };
+use report::{FileReport, Format, Style};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
-use std::{fs, io, path::Path, process, time::Instant};
+use std::{fs, io, path::Path, process, time::Duration, time::Instant};
 
 /// Run history given with `--run-history`, shared by every audit in this process.
 static RUN_HISTORY: OnceLock<RunHistory> = OnceLock::new();
@@ -21,6 +27,13 @@ fn audit_one(file: &str, options: AuditOptions) -> pipechecker::Result<pipecheck
         }
     }
     audit_file(file, options)
+}
+
+/// Stop with exit code 2 when the way the tool was called, configured or run is wrong. Exit code 1 is
+/// reserved for "the check ran and found a problem".
+fn usage_error(msg: impl std::fmt::Display) -> ! {
+    eprintln!("pipechecker: {msg}");
+    process::exit(2)
 }
 
 fn init_from_template(template: Option<String>, force: bool) {
@@ -90,17 +103,21 @@ fn auto_detect_workflow() -> String {
         ".circleci/config.yml",
     ];
 
-    for pattern in &common_patterns {
-        if files.iter().any(|f| f == pattern) {
-            eprintln!("✓ Auto-detected: {}", pattern);
-            return pattern.to_string();
-        }
-    }
+    let chosen = common_patterns
+        .iter()
+        .find(|p| files.iter().any(|f| f == *p))
+        .map(|p| p.to_string())
+        .or_else(|| files.first().cloned());
 
-    // Return first discovered file
-    if let Some(first) = files.first() {
-        eprintln!("✓ Auto-detected: {}", first);
-        return first.clone();
+    if let Some(file) = chosen {
+        eprintln!("✓ Auto-detected: {}", file);
+        if files.len() > 1 {
+            eprintln!(
+                "  Checked 1 of {} workflow files. Use --all to check every one.",
+                files.len()
+            );
+        }
+        return file;
     }
 
     eprintln!("❌ No workflow files found. Please specify a file:");
@@ -112,142 +129,114 @@ fn auto_detect_workflow() -> String {
     process::exit(1)
 }
 
-/// Get workflow files changed since the given base branch
-fn get_changed_workflows(base_branch: &str) -> Vec<String> {
-    let output = std::process::Command::new("git")
-        .args(["diff", "--name-only", &format!("{}...", base_branch)])
-        .output();
-
-    match output {
-        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter(|f| {
-                f.contains(".github/workflows")
-                    || f.contains(".gitlab-ci")
-                    || f.contains(".circleci")
-            })
-            .filter(|f| f.ends_with(".yml") || f.ends_with(".yaml"))
-            .map(String::from)
-            .collect(),
-        _ => Vec::new(),
-    }
+/// A path the way a person would type it: `/` separators, no leading `./`.
+fn plain(file: &str) -> String {
+    let f = file.replace('\\', "/");
+    f.strip_prefix("./").unwrap_or(&f).to_string()
 }
 
-// ---------------------------------------------------------------------------
-// Shared output helpers
-// ---------------------------------------------------------------------------
-
-/// Load config from --config path or default, then apply CLI overrides
-fn load_config_rules(cli: &Cli) -> pipechecker::Rules {
-    let mut rules = if let Some(ref config_path) = cli.config {
-        load_from(config_path).rules
-    } else {
-        load_config().rules
-    };
-    if cli.no_permissions {
-        rules.permissions_check = false;
-    }
-    if cli.no_schema {
-        rules.schema_validation = false;
-    }
-    rules
+/// One file to check: where to read it, and the name to show.
+struct Target {
+    path: String,
+    display: String,
 }
 
-/// Format an AuditResult as SARIF 2.1.0 JSON
-fn format_sarif(result: &pipechecker::AuditResult, file_path: &str) -> String {
-    let sarif_results: Vec<serde_json::Value> = result
-        .issues
-        .iter()
-        .map(|issue| {
-            let rule_id = issue.rule_code.unwrap_or("PC000");
-            let level = match issue.severity {
-                pipechecker::Severity::Error => "error",
-                pipechecker::Severity::Warning => "warning",
-                pipechecker::Severity::Info => "note",
-            };
-
-            let mut location_obj = serde_json::json!({
-                "physicalLocation": {
-                    "artifactLocation": {
-                        "uri": file_path,
-                        "uriBaseId": "%SRCROOT%"
-                    }
-                }
-            });
-
-            if let Some(loc) = &issue.location {
-                if loc.line > 0 {
-                    location_obj["physicalLocation"]["region"] = serde_json::json!({
-                        "startLine": loc.line,
-                        "startColumn": loc.column,
-                    });
-                }
-            }
-
-            let mut result_obj = serde_json::json!({
-                "ruleId": rule_id,
-                "level": level,
-                "message": {
-                    "text": issue.message
-                },
-                "locations": [location_obj],
-            });
-
-            if let Some(suggestion) = &issue.suggestion {
-                result_obj["fixes"] = serde_json::json!([{
-                    "description": { "text": suggestion },
-                }]);
-            }
-
-            result_obj
-        })
-        .collect();
-
-    let sarif = serde_json::json!({
-        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [{
-            "tool": {
-                "driver": {
-                    "name": "pipechecker",
-                    "version": env!("CARGO_PKG_VERSION"),
-                    "rules": []
-                }
-            },
-            "results": sarif_results
-        }]
-    });
-
-    serde_json::to_string_pretty(&sarif).unwrap()
-}
-
-/// Print a single issue in text format.
-fn print_issue(issue: &pipechecker::Issue, quiet: bool) {
-    if quiet && issue.severity != pipechecker::Severity::Error {
-        return;
-    }
-    let prefix = match issue.severity {
-        pipechecker::Severity::Error => "\u{274c} ERROR",
-        pipechecker::Severity::Warning => "\u{26a0}\u{fe0f}  WARNING",
-        pipechecker::Severity::Info => "\u{2139}\u{fe0f}  INFO",
-    };
-    print!("{}: {}", prefix, issue.message);
-    if let Some(loc) = &issue.location {
-        if let Some(job) = &loc.job {
-            print!(" (job: {})", job);
-        }
-        if loc.line > 0 {
-            print!(" [line {}]", loc.line);
+impl Target {
+    fn at(path: &str) -> Target {
+        Target {
+            path: path.to_string(),
+            display: plain(path),
         }
     }
-    if let Some(code) = issue.rule_code {
-        print!(" [{}]", code);
+}
+
+/// What a run is going to check.
+struct Plan {
+    targets: Vec<Target>,
+    /// A folder, `--all` or `--diff`: the answer is a list of files, and `ignore:` applies.
+    multi: bool,
+    /// What to say when there is nothing to check (only `--diff` can get there).
+    nothing_to_do: String,
+}
+
+/// The workflow files in a project folder, or the YAML files directly in a folder such as `.github/workflows`.
+fn files_in_folder(dir: &str) -> Vec<Target> {
+    let root = Path::new(dir);
+    let mut found = discover_workflows(root, &DiscoveryOptions::default());
+    if found.is_empty() {
+        if let Ok(entries) = fs::read_dir(root) {
+            found = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.is_file()
+                        && matches!(p.extension().and_then(|e| e.to_str()), Some("yml" | "yaml"))
+                })
+                .filter_map(|p| p.to_str().map(str::to_string))
+                .collect();
+            found.sort();
+        }
     }
-    println!();
-    if let Some(suggestion) = &issue.suggestion {
-        println!("   \u{1f4a1} {}", suggestion);
+    found.iter().map(|f| Target::at(f)).collect()
+}
+
+fn plan(cli: &Cli) -> Plan {
+    if cli.diff {
+        let changed = gitdiff::changed_workflows(cli.diff_branch.as_deref())
+            .unwrap_or_else(|e| usage_error(e));
+        if !changed.files.is_empty() {
+            eprintln!(
+                "📁 Checking {} workflow file(s) changed since {}...\n",
+                changed.files.len(),
+                changed.base
+            );
+        }
+        return Plan {
+            targets: changed
+                .files
+                .iter()
+                .map(|f| Target {
+                    path: changed.root.join(f).to_string_lossy().into_owned(),
+                    display: f.clone(),
+                })
+                .collect(),
+            multi: true,
+            nothing_to_do: format!("No workflow files changed since {}", changed.base),
+        };
     }
-    println!();
+
+    let folder = cli
+        .file
+        .as_deref()
+        .filter(|f| Path::new(f).is_dir())
+        .or(if cli.all { Some(".") } else { None });
+    if let Some(dir) = folder {
+        let targets = files_in_folder(dir);
+        if targets.is_empty() {
+            eprintln!("❌ No workflow files found in {}", plain(dir));
+            process::exit(1);
+        }
+        if cli.verbose {
+            eprintln!("📄 Discovered {} workflow file(s)", targets.len());
+            for t in &targets {
+                eprintln!("   - {}", t.display);
+            }
+            eprintln!();
+        }
+        eprintln!("Checking {} workflow file(s)...\n", targets.len());
+        return Plan {
+            targets,
+            multi: true,
+            nothing_to_do: String::new(),
+        };
+    }
+
+    let file = cli.file.clone().unwrap_or_else(auto_detect_workflow);
+    Plan {
+        targets: vec![Target::at(&file)],
+        multi: false,
+        nothing_to_do: String::new(),
+    }
 }
 
 /// Print detailed explanation for a rule code.
@@ -441,6 +430,29 @@ fn explain_rule(code: &str) {
              -f status=completed -f per_page=100 --jq '[.workflow_runs[] | {conclusion, event, \
              attempt: .run_attempt, duration_seconds: ((.updated_at|fromdate) - (.run_started_at|fromdate))}]'",
         ),
+        (
+            rule_codes::UNKNOWN_KEY,
+            "Unknown top-level key",
+            "The file has a top-level key this CI system does not define. It is usually a typo \
+             (for example 'job:' instead of 'jobs:') or a setting that was moved. Check the \
+             spelling against the provider's documentation. Keys that start with '.' are treated as \
+             hidden templates and are not reported.",
+        ),
+        (
+            rule_codes::MISSING_KEY,
+            "A key this CI system expects is missing",
+            "A setting that the provider requires or recommends is absent: 'stages' in GitLab CI, \
+             'version' in CircleCI, or an executor for a CircleCI job. Add it, or silence this \
+             rule with `PC027: off` in .pipecheckerrc.yml if you rely on the provider's default.",
+        ),
+        (
+            rule_codes::GITLAB_INCLUDE,
+            "GitLab include needs a look",
+            "A GitLab 'include:' entry points at a local file that does not exist, or at a remote or \
+             project file that PipeChecker cannot read from here, so the jobs inside it were not \
+             checked. For local includes fix the path; for remote ones make sure the address works \
+             in your runner and consider 'allow_failure' for resilience.",
+        ),
     ];
 
     let upper = code.to_uppercase();
@@ -452,37 +464,10 @@ fn explain_rule(code: &str) {
         }
         None => {
             eprintln!("Unknown rule code: '{}'", code);
-            eprintln!("Known codes: PC001-PC025");
+            eprintln!("Known codes: PC001-PC028 (PC024 is retired)");
             process::exit(1);
         }
     }
-}
-
-/// Run audits on a list of files and print results. Returns true if any errors found.
-fn run_audits_on_files(files: &[String], options: AuditOptions, quiet: bool, strict: bool) -> bool {
-    let mut has_error = false;
-    for file in files {
-        match audit_one(file, options) {
-            Ok(result) => {
-                let file_has_errors = result
-                    .issues
-                    .iter()
-                    .any(|i| i.severity == pipechecker::Severity::Error);
-                has_error = has_error || file_has_errors;
-
-                if file_has_errors || (strict && !result.issues.is_empty()) {
-                    for issue in &result.issues {
-                        print_issue(issue, quiet);
-                    }
-                }
-            }
-            Err(e) => {
-                eprintln!("Error auditing {}: {}", file, e);
-                has_error = true;
-            }
-        }
-    }
-    has_error
 }
 
 #[derive(Parser)]
@@ -490,7 +475,7 @@ fn run_audits_on_files(files: &[String], options: AuditOptions, quiet: bool, str
 #[command(version)]
 #[command(about = "CI/CD Pipeline Auditor - Catch errors before you push", long_about = None)]
 struct Cli {
-    /// Path to pipeline configuration file (auto-detects if not provided)
+    /// A pipeline file, or a folder of them such as .github/workflows (auto-detects if not provided)
     #[arg(value_name = "FILE")]
     file: Option<String>,
 
@@ -518,15 +503,15 @@ struct Cli {
     #[arg(long, hide = true)]
     tui: bool,
 
-    /// Output format (text, json, sarif)
-    #[arg(short, long, default_value = "text")]
-    format: String,
+    /// Output format: text (default), json, sarif, or github (workflow annotations)
+    #[arg(short, long, value_name = "FORMAT")]
+    format: Option<String>,
 
     /// Skip action pinning and Docker image checks
     #[arg(long)]
     no_pinning: bool,
 
-    /// Enable strict mode (warnings as errors)
+    /// Fail on warnings too (errors always fail)
     #[arg(short, long)]
     strict: bool,
 
@@ -538,23 +523,31 @@ struct Cli {
     #[arg(long)]
     verbose: bool,
 
-    /// CI mode — implies --quiet --strict --format json (ideal for automation)
+    /// CI mode — implies --quiet --strict, and JSON output unless --format says otherwise
     #[arg(long)]
     ci: bool,
 
-    /// Check only files changed since base branch
+    /// Check only files changed since base branch (committed or not)
     #[arg(short, long)]
     diff: bool,
 
-    /// Base branch for diff mode
-    #[arg(long, default_value = "main")]
-    diff_branch: String,
+    /// Base branch for diff mode (default: the pull request's target, origin/HEAD, main or master)
+    #[arg(long, value_name = "BRANCH")]
+    diff_branch: Option<String>,
+
+    /// Only fail on findings that are not listed in this baseline file
+    #[arg(long, value_name = "FILE")]
+    baseline: Option<String>,
+
+    /// Save the current findings as a baseline file, then exit 0
+    #[arg(long, value_name = "FILE", conflicts_with = "baseline")]
+    write_baseline: Option<String>,
 
     /// Initialize a new workflow from template
     #[arg(long)]
     init: bool,
 
-    /// Template name (node, rust, docker, gitlab-node)
+    /// Template name (node, rust, docker, gitlab-node, python, go, java, circleci)
     #[arg(long, requires = "init")]
     template: Option<String>,
 
@@ -629,14 +622,83 @@ impl Cli {
         self.strict || self.ci
     }
 
-    /// Effective output format — "json" when --ci is set
-    fn effective_format(&self) -> &str {
-        if self.ci {
-            "json"
-        } else {
-            &self.format
+    /// How to print: the format asked for, else JSON in --ci mode, else text.
+    fn style(&self) -> Style {
+        let format = match self.format.as_deref() {
+            Some(f) => Format::parse(f).unwrap_or_else(|e| usage_error(e)),
+            None if self.ci => Format::Json,
+            None => Format::Text,
+        };
+        Style {
+            format,
+            quiet: self.effective_quiet(),
+            verbose: self.verbose,
         }
     }
+}
+
+/// The config file in force, with the command-line switches applied on top.
+fn load_config(cli: &Cli) -> Result<Config, String> {
+    let mut config = match &cli.config {
+        Some(path) => config::try_load_from(path)?,
+        None => config::try_load()?,
+    };
+    if cli.no_permissions {
+        config.rules.permissions_check = false;
+    }
+    if cli.no_schema {
+        config.rules.schema_validation = false;
+    }
+    Ok(config)
+}
+
+fn audit_options(cli: &Cli, config: &Config) -> AuditOptions {
+    AuditOptions {
+        check_docker_images: !cli.no_pinning,
+        strict_mode: cli.effective_strict(),
+        rules: Some(config.rules),
+    }
+}
+
+/// Audit every target and apply, in this order: the rule-code levels from the config file, then the
+/// baseline. (Comments in the file itself are applied by the audit.) Returns the reports and whether
+/// any file could not be read or parsed.
+fn audit_targets(
+    plan: &Plan,
+    config: &Config,
+    options: AuditOptions,
+    mut baseline: Option<&mut Baseline>,
+    verbose: bool,
+) -> (Vec<FileReport>, bool) {
+    let mut reports = Vec::new();
+    let mut unreadable = false;
+    for target in &plan.targets {
+        if plan.multi && config.should_ignore(&target.display) {
+            continue;
+        }
+        if verbose {
+            eprintln!("📄 Auditing: {}", target.display);
+        }
+        match audit_one(&target.path, options) {
+            Ok(mut result) => {
+                config.apply_levels(&mut result.issues);
+                let baselined = baseline
+                    .as_deref_mut()
+                    .map_or(0, |b| b.filter(&target.display, &mut result.issues));
+                result.refresh_summary();
+                reports.push(FileReport {
+                    file: target.display.clone(),
+                    result,
+                    baselined,
+                });
+            }
+            Err(e) => {
+                eprintln!("Error auditing {}: {}", target.display, e);
+                unreadable = true;
+            }
+        }
+    }
+    (reports, unreadable)
 }
 
 fn main() {
@@ -767,13 +829,10 @@ fn main() {
         process::exit(0);
     }
 
-    let rules = load_config_rules(&cli);
-
-    let options = AuditOptions {
-        check_docker_images: !cli.no_pinning,
-        strict_mode: cli.effective_strict(),
-        rules: Some(rules),
-    };
+    let config = load_config(&cli).unwrap_or_else(|e| usage_error(e));
+    let options = audit_options(&cli, &config);
+    let style = cli.style();
+    let plan = plan(&cli);
 
     if let Some(path) = &cli.run_history {
         let history = fs::read_to_string(path)
@@ -781,15 +840,14 @@ fn main() {
             .and_then(|text| RunHistory::from_json(&text).map_err(|e| e.to_string()));
         match history {
             Ok(h) => {
-                let multi = cli.all || cli.diff;
-                if h.is_bare_array() && multi {
+                if h.is_bare_array() && plan.multi {
                     eprintln!(
                         "--run-history: a bare array applies to one file only. With --all or --diff \
                          use an object of workflow file name to runs."
                     );
                     process::exit(2);
                 }
-                SINGLE_FILE.store(!multi, Ordering::Relaxed);
+                SINGLE_FILE.store(!plan.multi, Ordering::Relaxed);
                 let _ = RUN_HISTORY.set(h);
             }
             Err(e) => {
@@ -799,103 +857,50 @@ fn main() {
         }
     }
 
-    if cli.diff {
-        let changed_files = get_changed_workflows(&cli.diff_branch);
-        if changed_files.is_empty() {
-            println!("No workflow files changed since {}", cli.diff_branch);
-            return;
+    let mut baseline = cli
+        .baseline
+        .as_deref()
+        .map(|p| Baseline::read(p).unwrap_or_else(|e| usage_error(e)));
+
+    if plan.targets.is_empty() {
+        if style.format == Format::Text {
+            println!("{}", plan.nothing_to_do);
+        } else {
+            report::emit(&[], true, &style, Duration::ZERO);
         }
-        println!(
-            "📁 Checking {} file(s) changed since {}...\n",
-            changed_files.len(),
-            cli.diff_branch
-        );
-        let has_error = run_audits_on_files(
-            &changed_files,
-            options,
-            cli.effective_quiet(),
-            cli.effective_strict(),
-        );
-        if has_error {
-            process::exit(1);
-        }
-        println!("✅ All changed workflows valid!");
         return;
     }
 
-    if cli.all {
-        audit_all_workflows(
-            options,
-            cli.effective_format(),
-            cli.effective_strict(),
-            cli.effective_quiet(),
-            cli.verbose,
+    let started = Instant::now();
+    let (reports, unreadable) =
+        audit_targets(&plan, &config, options, baseline.as_mut(), cli.verbose);
+
+    if let Some(path) = &cli.write_baseline {
+        let recorded = Baseline::record(&reports);
+        recorded.write(path).unwrap_or_else(|e| usage_error(e));
+        eprintln!(
+            "Baseline written to {path}: {} finding(s) in {} file(s). From now on, run with --baseline {path} to fail only on new findings.",
+            recorded.total(),
+            reports.len()
         );
-        return;
+        process::exit(if unreadable { 1 } else { 0 });
     }
 
-    let file = cli.file.clone().unwrap_or_else(auto_detect_workflow);
-
-    if cli.verbose {
-        eprintln!("📄 Auditing: {}", file);
+    if reports.is_empty() && !plan.multi {
+        // the one file could not be checked: the error is already printed, there is nothing to report
+        process::exit(1);
     }
 
-    match audit_one(&file, options) {
-        Ok(result) => {
-            if cli.verbose {
-                eprintln!("🔍 Auditors ran: syntax, dag, secrets, timeout, permissions, schema, concurrency, artifacts, pinning");
-                eprintln!(
-                    "📊 Found: {} errors, {} warnings, {} info",
-                    result
-                        .issues
-                        .iter()
-                        .filter(|i| i.severity == pipechecker::Severity::Error)
-                        .count(),
-                    result
-                        .issues
-                        .iter()
-                        .filter(|i| i.severity == pipechecker::Severity::Warning)
-                        .count(),
-                    result
-                        .issues
-                        .iter()
-                        .filter(|i| i.severity == pipechecker::Severity::Info)
-                        .count(),
-                );
-            }
+    report::emit(&reports, plan.multi, &style, started.elapsed());
 
-            if cli.effective_format() == "json" {
-                println!("{}", serde_json::to_string_pretty(&result).unwrap());
-            } else if cli.effective_format() == "sarif" {
-                println!("{}", format_sarif(&result, &file));
-            } else {
-                println!("Provider: {:?}", result.provider);
-                println!("\n{}", result.summary);
-                println!();
-
-                for issue in &result.issues {
-                    print_issue(issue, cli.effective_quiet());
-                }
-
-                // Only show timing in non-quiet mode
-                if !cli.effective_quiet() {
-                    println!("⏱️  Checked in {:.1}ms", result.elapsed.as_millis());
-                }
-            }
-
-            let has_errors = result
-                .issues
-                .iter()
-                .any(|i| i.severity == pipechecker::Severity::Error);
-
-            if has_errors || (cli.effective_strict() && !result.issues.is_empty()) {
-                process::exit(1);
-            }
+    if cli.verbose && !plan.multi {
+        if let Some(r) = reports.first() {
+            eprintln!("📊 {}", r.result.summary);
         }
-        Err(e) => {
-            eprintln!("Error: {}", e);
-            process::exit(1);
-        }
+    }
+
+    if unreadable || report::failed(&reports, cli.effective_strict()) {
+        process::exit(1);
     }
 }
 
@@ -961,51 +966,39 @@ fn watch_mode(cli: &Cli) {
     eprintln!("👀 Watching for workflow changes...");
     eprintln!("   Press Ctrl+C to stop\n");
 
-    let rules = load_config_rules(cli);
-    let options = AuditOptions {
-        check_docker_images: !cli.no_pinning,
-        strict_mode: cli.effective_strict(),
-        rules: Some(rules),
+    // what a pass prints: always text, whatever --format says
+    let style = Style {
+        format: Format::Text,
+        quiet: cli.effective_quiet(),
+        verbose: cli.verbose,
+    };
+    let pass = |plan: &Plan| {
+        let config = match load_config(cli) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("pipechecker: {e}");
+                return;
+            }
+        };
+        let started = Instant::now();
+        let (reports, _) = audit_targets(plan, &config, audit_options(cli, &config), None, false);
+        if reports.is_empty() && !plan.nothing_to_do.is_empty() {
+            println!("{}", plan.nothing_to_do);
+        } else {
+            report::emit(&reports, plan.multi, &style, started.elapsed());
+        }
     };
 
-    // Initial audit pass
-    if cli.diff {
-        let changed_files = get_changed_workflows(&cli.diff_branch);
-        if changed_files.is_empty() {
-            println!("No workflow files changed since {}", cli.diff_branch);
-            return;
-        }
-        println!(
-            "📁 Checking {} file(s) changed since {}...\n",
-            changed_files.len(),
-            cli.diff_branch
-        );
-        run_audits_on_files(
-            &changed_files,
-            options,
-            cli.effective_quiet(),
-            cli.effective_strict(),
-        );
-        return;
+    // Initial audit pass, for what was asked for on the command line
+    if cli.diff || cli.all || cli.file.is_some() {
+        pass(&plan(cli));
     }
 
-    if cli.all {
-        audit_all_workflows(
-            options,
-            cli.effective_format(),
-            cli.effective_strict(),
-            cli.effective_quiet(),
-            cli.verbose,
-        );
-    } else if let Some(file) = &cli.file {
-        let _ = audit_file(file, options);
-    }
-
-    use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
+    use notify::{Config as WatchConfig, RecommendedWatcher, RecursiveMode, Watcher};
     use std::sync::mpsc::channel;
 
     let (tx, rx) = channel();
-    let mut watcher = match RecommendedWatcher::new(tx, Config::default()) {
+    let mut watcher = match RecommendedWatcher::new(tx, WatchConfig::default()) {
         Ok(w) => w,
         Err(e) => {
             eprintln!("Failed to initialize file watcher: {}", e);
@@ -1024,6 +1017,7 @@ fn watch_mode(cli: &Cli) {
         process::exit(1);
     }
 
+    let cwd = std::env::current_dir().ok();
     loop {
         match rx.recv() {
             Ok(Ok(event)) => {
@@ -1039,14 +1033,22 @@ fn watch_mode(cli: &Cli) {
                             || path_str.contains(".gitlab-ci")
                             || path_str.contains(".circleci"))
                             && (path_str.ends_with(".yml") || path_str.ends_with(".yaml"))
+                            && path.is_file()
                         {
                             eprintln!("\n🔄 File changed: {}", path.display());
-                            let opts = AuditOptions {
-                                check_docker_images: !cli.no_pinning,
-                                strict_mode: cli.effective_strict(),
-                                rules: Some(load_config_rules(cli)),
-                            };
-                            let _ = audit_file(&path_str, opts);
+                            let shown = cwd
+                                .as_ref()
+                                .and_then(|c| path.strip_prefix(c).ok())
+                                .map(|p| plain(&p.to_string_lossy()))
+                                .unwrap_or_else(|| plain(&path_str));
+                            pass(&Plan {
+                                targets: vec![Target {
+                                    path: path_str.to_string(),
+                                    display: shown,
+                                }],
+                                multi: false,
+                                nothing_to_do: String::new(),
+                            });
                         }
                     }
                 }
@@ -1060,632 +1062,127 @@ fn watch_mode(cli: &Cli) {
     }
 }
 
-fn audit_all_workflows(
-    options: AuditOptions,
-    format: &str,
-    strict: bool,
-    quiet: bool,
-    verbose: bool,
-) {
-    let all_files = discover_workflows(Path::new("."), &DiscoveryOptions::default());
-
-    if all_files.is_empty() {
-        eprintln!("❌ No workflow files found");
-        process::exit(1);
-    }
-
-    if verbose {
-        eprintln!("📄 Discovered {} workflow file(s)", all_files.len());
-        for f in &all_files {
-            eprintln!("   - {}", f);
-        }
-        eprintln!();
-    }
-
-    eprintln!("Checking {} workflow file(s)...\n", all_files.len());
-
-    let total_start = Instant::now();
-    let mut total_errors = 0;
-    let mut total_warnings = 0;
-
-    let config = load_config();
-
-    for file in &all_files {
-        if config.should_ignore(file) {
-            continue;
-        }
-
-        let opts = AuditOptions {
-            check_docker_images: options.check_docker_images,
-            strict_mode: options.strict_mode,
-            rules: options.rules,
-        };
-        match audit_one(file, opts) {
-            Ok(result) => {
-                if format == "json" {
-                    println!("{}", serde_json::to_string_pretty(&result).unwrap());
-                } else {
-                    let errors = result
-                        .issues
-                        .iter()
-                        .filter(|i| i.severity == pipechecker::Severity::Error)
-                        .count();
-                    let warnings = result
-                        .issues
-                        .iter()
-                        .filter(|i| i.severity == pipechecker::Severity::Warning)
-                        .count();
-
-                    total_errors += errors;
-                    total_warnings += warnings;
-
-                    if quiet {
-                        // Only print errors in quiet mode
-                        for issue in &result.issues {
-                            if issue.severity == pipechecker::Severity::Error {
-                                println!("❌ {} (in {})", issue.message, file);
-                            }
-                        }
-                    } else {
-                        println!("📄 {}", file);
-                        println!("   Provider: {:?}", result.provider);
-
-                        if errors > 0 || warnings > 0 {
-                            println!("   {} errors, {} warnings", errors, warnings);
-                            for issue in &result.issues {
-                                if issue.severity != pipechecker::Severity::Info {
-                                    let prefix = match issue.severity {
-                                        pipechecker::Severity::Error => "❌",
-                                        pipechecker::Severity::Warning => "⚠️",
-                                        _ => "ℹ️",
-                                    };
-                                    println!("   {} {}", prefix, issue.message);
-                                }
-                            }
-                        } else {
-                            println!("   ✅ No issues found");
-                        }
-                        println!();
-                    }
-                }
-            }
-            Err(e) => {
-                eprintln!("❌ Error checking {}: {}", file, e);
-                total_errors += 1;
-            }
-        }
-    }
-
-    if format != "json" {
-        println!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-        println!(
-            "Total: {} errors, {} warnings across {} files",
-            total_errors,
-            total_warnings,
-            all_files.len()
-        );
-        println!("⏱️  Checked in {:.1}ms", total_start.elapsed().as_millis());
-    }
-
-    if total_errors > 0 || (strict && total_warnings > 0) {
-        process::exit(1);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pipechecker::{Issue, Severity};
 
-    // --- format_sarif tests ---
-
-    fn make_test_result(issues: Vec<Issue>) -> pipechecker::AuditResult {
-        pipechecker::AuditResult {
-            provider: pipechecker::models::Provider::GitHubActions,
-            issues,
-            summary: "test".to_string(),
-            elapsed: std::time::Duration::from_millis(0),
-        }
+    fn cli(args: &[&str]) -> Cli {
+        Cli::parse_from(std::iter::once("pipechecker").chain(args.iter().copied()))
     }
 
     #[test]
-    fn test_format_sarif_empty() {
-        let result = make_test_result(vec![]);
-        let sarif = format_sarif(&result, "ci.yml");
-        let parsed: serde_json::Value = serde_json::from_str(&sarif).unwrap();
-        assert_eq!(parsed["version"], "2.1.0");
-        assert_eq!(parsed["runs"][0]["results"], serde_json::json!([]));
-    }
-
-    #[test]
-    fn test_format_sarif_with_error() {
-        let issue = Issue::for_job_with_code(
-            Severity::Error,
-            "test error",
-            "build",
-            10,
-            3,
-            Some("fix it".to_string()),
-            "PC001",
+    fn defaults_are_text_and_lenient() {
+        let c = cli(&[]);
+        assert!(!c.effective_quiet());
+        assert!(!c.effective_strict());
+        assert_eq!(c.style().format, Format::Text);
+        assert!(
+            c.diff_branch.is_none(),
+            "the base branch is found, not assumed"
         );
-        let result = make_test_result(vec![issue]);
-        let sarif = format_sarif(&result, "ci.yml");
-        let parsed: serde_json::Value = serde_json::from_str(&sarif).unwrap();
-        let results = parsed["runs"][0]["results"].as_array().unwrap();
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0]["ruleId"], "PC001");
-        assert_eq!(results[0]["level"], "error");
-        assert_eq!(results[0]["message"]["text"], "test error");
+    }
+
+    #[test]
+    fn ci_means_quiet_strict_and_json() {
+        let c = cli(&["--ci"]);
+        assert!(c.effective_quiet());
+        assert!(c.effective_strict());
+        assert_eq!(c.style().format, Format::Json);
+    }
+
+    #[test]
+    fn ci_does_not_override_an_explicit_format() {
         assert_eq!(
-            results[0]["locations"][0]["physicalLocation"]["region"]["startLine"],
-            10
+            cli(&["--ci", "--format", "sarif"]).style().format,
+            Format::Sarif
         );
         assert_eq!(
-            results[0]["locations"][0]["physicalLocation"]["region"]["startColumn"],
-            3
+            cli(&["--ci", "-f", "github"]).style().format,
+            Format::Github
         );
-        assert_eq!(results[0]["fixes"][0]["description"]["text"], "fix it");
     }
 
     #[test]
-    fn test_format_sarif_warning() {
-        let issue = Issue::for_job_with_code(
-            Severity::Warning,
-            "test warning",
-            "build",
-            5,
-            1,
-            None,
-            "PC009",
+    fn strict_and_quiet_flags_work_alone() {
+        assert!(cli(&["--strict"]).effective_strict());
+        assert!(!cli(&["--strict"]).effective_quiet());
+        assert!(cli(&["--quiet"]).effective_quiet());
+        assert!(!cli(&["--quiet"]).effective_strict());
+    }
+
+    #[test]
+    fn baseline_flags_exclude_each_other() {
+        assert!(
+            Cli::try_parse_from(["pipechecker", "--baseline", "a", "--write-baseline", "b"])
+                .is_err()
         );
-        let result = make_test_result(vec![issue]);
-        let sarif = format_sarif(&result, "test.yml");
-        let parsed: serde_json::Value = serde_json::from_str(&sarif).unwrap();
-        let r = &parsed["runs"][0]["results"][0];
-        assert_eq!(r["level"], "warning");
-        assert_eq!(r["ruleId"], "PC009");
+        assert!(Cli::try_parse_from(["pipechecker", "--baseline", "a"]).is_ok());
     }
 
     #[test]
-    fn test_format_sarif_info() {
-        let issue = Issue::new(Severity::Info, "info message", None);
-        let result = make_test_result(vec![issue]);
-        let sarif = format_sarif(&result, "test.yml");
-        let parsed: serde_json::Value = serde_json::from_str(&sarif).unwrap();
-        assert_eq!(parsed["runs"][0]["results"][0]["level"], "note");
+    fn paths_are_shown_the_way_they_are_typed() {
+        assert_eq!(
+            plain("./.github/workflows/ci.yml"),
+            ".github/workflows/ci.yml"
+        );
+        assert_eq!(
+            plain(".\\.github\\workflows\\ci.yml"),
+            ".github/workflows/ci.yml"
+        );
+        assert_eq!(plain("a/b.yml"), "a/b.yml");
     }
 
     #[test]
-    fn test_format_sarif_no_location() {
-        let issue = Issue::with_code(Severity::Error, "no location", None, "PC001");
-        let result = make_test_result(vec![issue]);
-        let sarif = format_sarif(&result, "test.yml");
-        let parsed: serde_json::Value = serde_json::from_str(&sarif).unwrap();
-        let loc = &parsed["runs"][0]["results"][0]["locations"][0]["physicalLocation"];
-        assert_eq!(loc["artifactLocation"]["uri"], "test.yml");
-        // No region when line == 0
-        assert!(loc.get("region").is_none());
+    fn config_switches_apply_on_top_of_the_file() {
+        let c = cli(&["--no-permissions", "--no-schema"]);
+        let config = load_config(&c).unwrap();
+        assert!(!config.rules.permissions_check);
+        assert!(!config.rules.schema_validation);
+        assert!(config.rules.timeout_validation);
     }
 
     #[test]
-    fn test_format_sarif_no_rule_code() {
-        let issue = Issue::new(Severity::Error, "no code", None);
-        let result = make_test_result(vec![issue]);
-        let sarif = format_sarif(&result, "test.yml");
-        let parsed: serde_json::Value = serde_json::from_str(&sarif).unwrap();
-        assert_eq!(parsed["runs"][0]["results"][0]["ruleId"], "PC000");
-    }
-
-    // --- Cli effective_* tests ---
-
-    #[test]
-    fn test_cli_effective_quiet_default() {
-        let cli = Cli {
-            run_history: None,
-            file: None,
-            all: false,
-            install_hook: false,
-            watch: false,
-            fix: false,
-            fix_dry_run: false,
-            tui: false,
-            format: "text".to_string(),
-            no_pinning: false,
-            strict: false,
-            quiet: false,
-            verbose: false,
-            ci: false,
-            diff: false,
-            diff_branch: "main".to_string(),
-            init: false,
-            template: None,
-            force: false,
-            no_permissions: false,
-            no_schema: false,
-            explain: None,
-            config: None,
-            command: None,
-        };
-        assert!(!cli.effective_quiet());
-        assert!(!cli.effective_strict());
-        assert_eq!(cli.effective_format(), "text");
-    }
-
-    #[test]
-    fn test_cli_effective_ci_mode() {
-        let cli = Cli {
-            run_history: None,
-            file: None,
-            all: false,
-            install_hook: false,
-            watch: false,
-            fix: false,
-            fix_dry_run: false,
-            tui: false,
-            format: "text".to_string(),
-            no_pinning: false,
-            strict: false,
-            quiet: false,
-            verbose: false,
-            ci: true,
-            diff: false,
-            diff_branch: "main".to_string(),
-            init: false,
-            template: None,
-            force: false,
-            no_permissions: false,
-            no_schema: false,
-            explain: None,
-            config: None,
-            command: None,
-        };
-        assert!(cli.effective_quiet());
-        assert!(cli.effective_strict());
-        assert_eq!(cli.effective_format(), "json");
-    }
-
-    #[test]
-    fn test_cli_effective_quiet_flag() {
-        let cli = Cli {
-            run_history: None,
-            file: None,
-            all: false,
-            install_hook: false,
-            watch: false,
-            fix: false,
-            fix_dry_run: false,
-            tui: false,
-            format: "text".to_string(),
-            no_pinning: false,
-            strict: false,
-            quiet: true,
-            verbose: false,
-            ci: false,
-            diff: false,
-            diff_branch: "main".to_string(),
-            init: false,
-            template: None,
-            force: false,
-            no_permissions: false,
-            no_schema: false,
-            explain: None,
-            config: None,
-            command: None,
-        };
-        assert!(cli.effective_quiet());
-        assert!(!cli.effective_strict());
-        assert_eq!(cli.effective_format(), "text");
-    }
-
-    #[test]
-    fn test_cli_effective_strict_flag() {
-        let cli = Cli {
-            run_history: None,
-            file: None,
-            all: false,
-            install_hook: false,
-            watch: false,
-            fix: false,
-            fix_dry_run: false,
-            tui: false,
-            format: "sarif".to_string(),
-            no_pinning: false,
-            strict: true,
-            quiet: false,
-            verbose: false,
-            ci: false,
-            diff: false,
-            diff_branch: "main".to_string(),
-            init: false,
-            template: None,
-            force: false,
-            no_permissions: false,
-            no_schema: false,
-            explain: None,
-            config: None,
-            command: None,
-        };
-        assert!(!cli.effective_quiet());
-        assert!(cli.effective_strict());
-        assert_eq!(cli.effective_format(), "sarif");
-    }
-
-    // --- load_config_rules tests ---
-
-    #[test]
-    fn test_load_config_rules_defaults() {
-        let cli = Cli {
-            run_history: None,
-            file: None,
-            all: false,
-            install_hook: false,
-            watch: false,
-            fix: false,
-            fix_dry_run: false,
-            tui: false,
-            format: "text".to_string(),
-            no_pinning: false,
-            strict: false,
-            quiet: false,
-            verbose: false,
-            ci: false,
-            diff: false,
-            diff_branch: "main".to_string(),
-            init: false,
-            template: None,
-            force: false,
-            no_permissions: false,
-            no_schema: false,
-            explain: None,
-            config: None,
-            command: None,
-        };
-        let rules = load_config_rules(&cli);
-        assert!(rules.permissions_check);
-        assert!(rules.schema_validation);
-    }
-
-    #[test]
-    fn test_load_config_rules_no_permissions() {
-        let cli = Cli {
-            run_history: None,
-            file: None,
-            all: false,
-            install_hook: false,
-            watch: false,
-            fix: false,
-            fix_dry_run: false,
-            tui: false,
-            format: "text".to_string(),
-            no_pinning: false,
-            strict: false,
-            quiet: false,
-            verbose: false,
-            ci: false,
-            diff: false,
-            diff_branch: "main".to_string(),
-            init: false,
-            template: None,
-            force: false,
-            no_permissions: true,
-            no_schema: false,
-            explain: None,
-            config: None,
-            command: None,
-        };
-        let rules = load_config_rules(&cli);
-        assert!(!rules.permissions_check);
-        assert!(rules.schema_validation);
-    }
-
-    #[test]
-    fn test_load_config_rules_no_schema() {
-        let cli = Cli {
-            run_history: None,
-            file: None,
-            all: false,
-            install_hook: false,
-            watch: false,
-            fix: false,
-            fix_dry_run: false,
-            tui: false,
-            format: "text".to_string(),
-            no_pinning: false,
-            strict: false,
-            quiet: false,
-            verbose: false,
-            ci: false,
-            diff: false,
-            diff_branch: "main".to_string(),
-            init: false,
-            template: None,
-            force: false,
-            no_permissions: false,
-            no_schema: true,
-            explain: None,
-            config: None,
-            command: None,
-        };
-        let rules = load_config_rules(&cli);
-        assert!(rules.permissions_check);
-        assert!(!rules.schema_validation);
-    }
-
-    #[test]
-    fn test_load_config_rules_from_file() {
-        let dir = std::env::temp_dir().join("pipechecker_test_cli_config");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+    fn config_given_with_dash_dash_config_is_read() {
+        let dir = std::env::temp_dir().join(format!("pc_main_cfg_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.yml");
-        std::fs::write(
-            &path,
-            "rules:\n  permissions_check: false\n  schema_validation: false\n",
-        )
-        .unwrap();
-
-        let cli = Cli {
-            run_history: None,
-            file: None,
-            all: false,
-            install_hook: false,
-            watch: false,
-            fix: false,
-            fix_dry_run: false,
-            tui: false,
-            format: "text".to_string(),
-            no_pinning: false,
-            strict: false,
-            quiet: false,
-            verbose: false,
-            ci: false,
-            diff: false,
-            diff_branch: "main".to_string(),
-            init: false,
-            template: None,
-            force: false,
-            no_permissions: false,
-            no_schema: false,
-            explain: None,
-            config: Some(path.to_str().unwrap().to_string()),
-            command: None,
-        };
-        let rules = load_config_rules(&cli);
-        assert!(!rules.permissions_check);
-        assert!(!rules.schema_validation);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    // --- print_issue tests ---
-
-    #[test]
-    fn test_print_issue_error() {
-        let issue = Issue::for_job_with_code(
-            Severity::Error,
-            "test error",
-            "build",
-            10,
-            3,
-            Some("fix it".to_string()),
-            "PC001",
+        fs::write(&path, "rules:\n  permissions_check: false\n  PC011: info\n").unwrap();
+        let c = cli(&["--config", path.to_str().unwrap()]);
+        let config = load_config(&c).unwrap();
+        assert!(!config.rules.permissions_check);
+        assert!(config.codes.contains_key("PC011"));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(
+            load_config(&c).is_err(),
+            "a missing --config file is an error"
         );
-        // Just verify it doesn't panic
-        print_issue(&issue, false);
     }
 
     #[test]
-    fn test_print_issue_quiet_skips_non_error() {
-        let issue = Issue::new(Severity::Warning, "warning", None);
-        // quiet=true should skip non-error issues without panicking
-        print_issue(&issue, true);
-    }
-
-    #[test]
-    fn test_print_issue_quiet_shows_error() {
-        let issue = Issue::new(Severity::Error, "error", None);
-        // quiet=true should still show errors
-        print_issue(&issue, true);
-    }
-
-    #[test]
-    fn test_print_issue_no_location() {
-        let issue = Issue::new(Severity::Info, "info", None);
-        print_issue(&issue, false);
-    }
-
-    #[test]
-    fn test_print_issue_with_location_no_line() {
-        let issue = Issue {
-            severity: Severity::Warning,
-            message: "test".to_string(),
-            location: Some(pipechecker::models::Location {
-                line: 0,
-                column: 0,
-                job: None,
-            }),
-            suggestion: None,
-            rule_code: None,
-        };
-        print_issue(&issue, false);
-    }
-
-    // --- explain_rule tests ---
-
-    #[test]
-    fn test_explain_all_rule_codes() {
-        let codes = [
-            "PC001", "PC002", "PC003", "PC004", "PC005", "PC006", "PC007", "PC008", "PC009",
-            "PC010", "PC011", "PC012", "PC013", "PC014", "PC015", "PC016", "PC017", "PC018",
-            "PC019", "PC020", "PC021", "PC022", "PC023", "PC025",
-        ];
-        for code in &codes {
-            // Should not panic for any valid code
+    fn every_rule_code_can_be_explained() {
+        for code in rule_codes::ALL {
             explain_rule(code);
         }
-    }
-
-    #[test]
-    fn test_explain_rule_case_insensitive() {
-        // lowercase should also work (to_uppercase is called)
         explain_rule("pc001");
     }
 
-    // --- run_audits_on_files tests ---
-
     #[test]
-    fn test_run_audits_on_files_valid() {
-        let files = vec!["tests/fixtures/github/valid.yml".to_string()];
-        let options = AuditOptions::default();
-        let has_error = run_audits_on_files(&files, options, false, false);
-        assert!(!has_error);
-    }
-
-    #[test]
-    fn test_run_audits_on_files_nonexistent() {
-        let files = vec!["nonexistent.yml".to_string()];
-        let options = AuditOptions::default();
-        let has_error = run_audits_on_files(&files, options, false, false);
-        assert!(has_error);
-    }
-
-    #[test]
-    fn test_run_audits_on_files_empty() {
-        let files = vec![];
-        let options = AuditOptions::default();
-        let has_error = run_audits_on_files(&files, options, false, false);
-        assert!(!has_error);
-    }
-
-    #[test]
-    fn test_run_audits_on_files_strict_with_warnings() {
-        let files = vec!["tests/fixtures/github/valid.yml".to_string()];
-        let options = AuditOptions::default();
-        let has_error = run_audits_on_files(&files, options, false, true);
-        // strict mode: warnings cause failure
-        // result depends on whether valid.yml has warnings
-        let _ = has_error;
-    }
-
-    #[test]
-    fn test_run_audits_on_files_quiet() {
-        let files = vec!["tests/fixtures/github/valid.yml".to_string()];
-        let options = AuditOptions::default();
-        let has_error = run_audits_on_files(&files, options, true, false);
-        let _ = has_error;
-    }
-
-    // --- get_changed_workflows tests ---
-
-    #[test]
-    fn test_get_changed_workflows_invalid_branch() {
-        let files = get_changed_workflows("nonexistent_branch_xyz");
-        assert!(files.is_empty());
-    }
-
-    #[test]
-    fn test_get_changed_workflows_main() {
-        // In a git repo, this should return some files or empty
-        let files = get_changed_workflows("main");
-        // Just verify it doesn't panic
-        let _ = files;
+    fn a_folder_gives_its_workflows_sorted() {
+        let dir = std::env::temp_dir().join(format!("pc_main_dir_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("flows")).unwrap();
+        for f in ["b.yml", "a.yaml", "notes.txt"] {
+            fs::write(dir.join("flows").join(f), "on: push\n").unwrap();
+        }
+        let got: Vec<String> = files_in_folder(dir.join("flows").to_str().unwrap())
+            .into_iter()
+            .map(|t| t.display)
+            .collect();
+        assert_eq!(got.len(), 2);
+        assert!(
+            got[0].ends_with("a.yaml") && got[1].ends_with("b.yml"),
+            "{got:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }
