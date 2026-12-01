@@ -314,9 +314,9 @@ pub fn discover_workflows(base: &Path, options: &DiscoveryOptions) -> Vec<String
     }
 
     for f in &mut files {
-        if let Some(rest) = f.strip_prefix("./").or_else(|| f.strip_prefix(".\\")) {
-            *f = rest.to_string();
-        }
+        // `/` reads fine on every platform and makes `.github/workflows/ci.yml` match on Windows too
+        let slashed = f.replace('\\', "/");
+        *f = slashed.strip_prefix("./").unwrap_or(&slashed).to_string();
     }
     files.sort();
     files
