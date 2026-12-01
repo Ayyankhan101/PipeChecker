@@ -1099,6 +1099,76 @@ fn every_file_in_templates_is_used_by_the_binary() {
 }
 
 #[test]
+fn the_gitlab_starter_template_audits_clean() {
+    // it used to trip a false PC011: the parser did not understand `timeout: 15 minutes`
+    let p = Proj::new();
+    assert!(p
+        .run(&["--init", "--template", "gitlab-node"])
+        .status
+        .success());
+    let o = p.run(&["--strict", ".gitlab-ci.yml"]);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    assert!(out(&o).contains("0 errors, 0 warnings"), "{}", out(&o));
+}
+
+#[test]
+fn a_repeated_format_flag_takes_the_last_one() {
+    // the Action adds `--format github`, and a caller's own `args: --format sarif` must not clash with it
+    let p = Proj::new();
+    p.wf("warn.yml", WARN_ONLY);
+    let o = p.run(&[
+        "--format",
+        "github",
+        "--format",
+        "json",
+        ".github/workflows/warn.yml",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(json(&o).is_object());
+}
+
+#[test]
+fn the_action_keeps_a_format_the_caller_chose() {
+    let action = fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".github/actions/pipecheck/action.yml"),
+    )
+    .unwrap();
+    assert!(
+        action.contains("*\" --format\"*"),
+        "the default format must be skipped when args has one"
+    );
+}
+
+#[test]
+fn a_run_history_for_a_workflow_still_applies_to_diff_mode() {
+    // --diff passes absolute paths: the history is looked up by file name
+    let p = Proj::new();
+    p.repo("master");
+    p.wf(
+        "slow.yml",
+        &WARN_ONLY.replace(
+            "    runs-on: ubuntu-latest",
+            "    runs-on: ubuntu-latest\n    timeout-minutes: 120",
+        ),
+    );
+    // PC025 needs at least 20 runs to say anything
+    let runs: Vec<String> = (0..25)
+        .map(|i| {
+            format!(
+                r#"{{"conclusion":"success","event":"push","attempt":1,"duration_seconds":{}}}"#,
+                120 + i
+            )
+        })
+        .collect();
+    p.write(
+        "runs.json",
+        &format!(r#"{{"slow.yml":[{}]}}"#, runs.join(",")),
+    );
+    let o = p.run(&["--diff", "--run-history", "runs.json", "--format", "json"]);
+    assert!(out(&o).contains("PC025"), "{}\n{}", out(&o), err(&o));
+}
+
+#[test]
 fn the_installed_pre_commit_hook_runs_a_strict_check() {
     let p = Proj::new();
     p.git(&["init", "-q", "-b", "master"]);

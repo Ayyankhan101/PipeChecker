@@ -1230,7 +1230,7 @@ details.more.inline[open] { display: block; flex-basis: 100%; }
   function renderMeta() {
     const m = $('pjMeta'); m.replaceChildren(); const i = PJ.info; if (!i) return;
     const chip = (ic, t, title) => { const c = el('span', 'limit'); c.style.color = 'var(--scan)'; c.style.background = 'var(--scan-soft)'; c.append(icon(ic), document.createTextNode(t)); if (title) c.title = title; m.append(c); };
-    if (i.git.branch) chip('branch', i.git.branch, 'git branch'); if (i.git.changed != null) chip('file', i.git.changed + ' changed', 'uncommitted changes'); chip('shield', i.config_file || 'default rules', 'config file'); chip('proof', 'v' + i.version);
+    if (i.git.branch) chip('branch', i.git.branch, 'git branch'); if (i.git.changed != null) chip('file', i.git.changed + ' changed', 'uncommitted changes'); chip('shield', i.config_file || 'default rules', 'config file'); if (i.config_error) chip('shield', 'config has an error', i.config_error); chip('proof', 'v' + i.version);
   }
   function renderFiles() {
     const box = $('pjFiles'); box.replaceChildren(); const files = (PJ.info && PJ.info.files) || [];

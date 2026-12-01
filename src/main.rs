@@ -473,6 +473,7 @@ fn explain_rule(code: &str) {
 #[derive(Parser)]
 #[command(name = "pipechecker")]
 #[command(version)]
+#[command(args_override_self = true)]
 #[command(about = "CI/CD Pipeline Auditor - Catch errors before you push", long_about = None)]
 struct Cli {
     /// A pipeline file, or a folder of them such as .github/workflows (auto-detects if not provided)

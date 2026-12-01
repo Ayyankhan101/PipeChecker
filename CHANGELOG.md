@@ -22,6 +22,7 @@ Found by running the tool the way a project really uses it: a full folder, in CI
 - **`--config FILE --all` took its rules from FILE but its `ignore:` list from the default file.** The config is read once.
 - **PC008 ("undeclared env var") reported variables the workflow sets itself** with `echo "NAME=value" >> $GITHUB_ENV`. It now reads those writes (including `printf` and the multi-line `NAME<<EOF` form). If a step writes names it cannot read (`cat file >> $GITHUB_ENV`), PC008 stays quiet for the rest of that job rather than guess. On 3,302 real workflows, 582 of 721 PC008 findings disappeared (files with one: 147 to 38); the ones left are variables defined nowhere in the file. Nothing else changed in any workflow's findings.
 - **GitLab `timeout: 15 minutes` (and `1h 30m`, `3600 seconds`) counted as no timeout**, so PC011 fired on a job that had one. Human-readable durations are understood. A bare number still means minutes, as before.
+- **The GitLab starter template** (`--init --template gitlab-node`) now audits clean; in 0.4.9 it tripped the PC011 false positive above.
 - **76 findings had no rule code** (PC000 in SARIF): the unknown-key, missing-key and GitLab-include checks. They now carry PC026, PC027 and PC028, which also makes them configurable.
 
 ### Added
@@ -38,6 +39,8 @@ Found by running the tool the way a project really uses it: a full folder, in CI
 - **`--diff-branch` no longer defaults to `main`.** The base is the name you give, else the pull or merge request target (`GITHUB_BASE_REF`, `CI_MERGE_REQUEST_TARGET_BRANCH_NAME`), else the remote's default branch, else `main`, else `master`. The Action's `diff-branch` input is empty by default for the same reason.
 - **`--ci` no longer overrides `--format`**: `--ci --format sarif` gives SARIF.
 - **Library:** `Config` has a new `codes` field (code-literal construction needs `..Default::default()`), and the dashboard, terminal-animation and ML-export modules are hidden from the docs (`#[doc(hidden)]`): they are part of the command-line program, not a stable API.
+- **The dashboard keeps rule levels you wrote by hand.** Its "Save config" panel only shows the on/off switches; it used to rewrite the whole file, so `PC011: info` lines would have been erased. It now keeps them, and shows a chip when the config file has a mistake instead of quietly showing defaults.
+- A repeated option (`--format json --format github`) takes the last one instead of failing, so the Action's default `--format github` never clashes with your own `args`.
 - The rule codes PC026 to PC028 and the config grammar are covered by `tests/real_user_test.rs`, which runs the real binary in throwaway projects and git repositories.
 
 ### Removed

@@ -80,7 +80,11 @@ runs:
         ARGS=()
         if [ -n "$IN_ARGS" ]; then read -r -a ARGS <<< "$IN_ARGS"; fi
         if [ "$IN_STRICT" = "true" ] || [ "$IN_WARN" = "true" ]; then ARGS+=(--strict); fi
-        if [ -n "$IN_FORMAT" ]; then ARGS+=(--format "$IN_FORMAT"); fi
+        # the default format is only added when `args` does not choose one
+        case " $IN_ARGS " in
+          *" --format"*|*" -f "*|*" -f="*) ;;
+          *) if [ -n "$IN_FORMAT" ]; then ARGS+=(--format "$IN_FORMAT"); fi ;;
+        esac
         if [ -n "$IN_BASELINE" ]; then ARGS+=(--baseline "$IN_BASELINE"); fi
         if [ "$IN_DIFF" = "true" ]; then
           ARGS+=(--diff)

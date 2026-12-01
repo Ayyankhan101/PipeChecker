@@ -53,13 +53,16 @@ fn job_line(lines: &[&str], job: &str) -> Option<usize> {
         format!("\"{job}\":"),
         format!("'{job}':"),
     ];
+    // a `with:` input or a workflow_dispatch input can share the job's name: job keys are the shallowest
     lines
         .iter()
-        .position(|l| {
+        .enumerate()
+        .filter(|(_, l)| {
             let t = l.trim_start();
             keys.iter().any(|k| t.starts_with(k.as_str()))
         })
-        .map(|i| i + 1)
+        .min_by_key(|(i, l)| (l.len() - l.trim_start().len(), *i))
+        .map(|(i, _)| i + 1)
 }
 
 /// Drop every finding the file's own comments silence.
@@ -182,6 +185,17 @@ mod tests {
             v.len(),
             1,
             "a comment separated by a blank line is not attached to the job"
+        );
+    }
+
+    #[test]
+    fn an_input_with_the_jobs_name_is_not_taken_for_the_job() {
+        let src = "on:\n  workflow_dispatch:\n    inputs:\n      build:\n        type: boolean\njobs:\n  # pipechecker: ignore PC011\n  build:\n    runs-on: x\n";
+        let mut v = vec![issue("PC011", "build", 8)];
+        apply(src, &mut v);
+        assert!(
+            v.is_empty(),
+            "the comment above the real job header must apply"
         );
     }
 
