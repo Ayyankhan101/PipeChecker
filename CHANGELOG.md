@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The browser dashboard now has the same hacker theme as `pipechecker hack`:** black screen, phosphor green, matrix rain, scanlines, a glitching logo, boxed panels with corner brackets, glowing meters and a short boot sequence (shown once per tab; any key or click skips it). The button in the top right turns the rain and scanlines off (it also stays off with reduced-motion settings). Nothing else about the dashboard changed.
+
+### Added
+- `docs/DEMO.md`: a 10-minute demo script with the exact clicks and the questions a professor is likely to ask.
+
 ## [0.4.6] - 2026-12-01
 
 ### Changed
