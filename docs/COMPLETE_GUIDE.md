@@ -105,8 +105,8 @@ PC006 combines exact rules (skip references, numbers, versions, hashes) with a s
 
 `--fix` adds a version to a known action that has none, and pins a `:latest` Docker image (`image:` lines and the one-line `container: node:latest`) to a known version:
 
-- `uses: actions/checkout` → `uses: actions/checkout@v4`
-- `node:latest` → `node:20-alpine`
+- `uses: actions/checkout` → `uses: actions/checkout@v7`
+- `node:latest` → `node:24-alpine`
 - `postgres:latest` → `postgres:16-alpine`
 - and about 50 more actions and images
 
@@ -142,7 +142,5 @@ The hook is automatically made executable on Unix. On Windows, manually set perm
 
 ## Further Reading
 
-- `QUICK_REFERENCE.md` — Cheat sheet
 - `TUI_GUIDE.md` — Terminal UI usage
-- `docs/` — Full documentation
 - `pipechecker --help` — CLI reference

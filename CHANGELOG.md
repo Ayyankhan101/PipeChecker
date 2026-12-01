@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The dashboard is easier to present.** Technical material is folded behind one click instead of shown at once: the library of 3,302 pipelines, extra examples, the job map and safety checks (Try it), the sums behind a score (Brain), F1 and ROC-AUC (Proof), and settings, console and secondary buttons (Workbench). Results show two plain charts (wrong alarms, keys caught). The file sits directly under the picker. Left and right arrow keys move between screens.
+- **Version data brought up to date.** `--fix` now pins current majors (for example `actions/checkout@v7`, `actions/setup-node@v7`) and supported images (node 24, nginx 1.30, mysql 8.4, ubuntu 24.04, alpine 3.23, go 1.26, rust 1.100, ruby 3.4, gradle 9). PC019 now flags `node:18` and `node:20` containers as end of life (Node 20 ended on 2026-04-30) and suggests node 22 or 24. The sample pipelines, docs and generated templates use current versions; the Python template no longer tests on 3.10 (end of life).
+- **Dependencies and CI.** `serde_yaml` is deprecated upstream, so its drop-in fork `serde_yaml_ng` (last updated September 2025) replaces it (same API; identical results on all 3,302 real workflows in the training corpus). The unused `colored` crate is gone. CI and release workflows use `actions/checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`, `softprops/action-gh-release@v3` and Node 24, off the deprecated Node 20 runtime.
+
+### Fixed
+- **`--init --template node|rust|docker|gitlab-node` wrote a 7-line `echo test` placeholder**, and a test rewrote those files in the source tree on every run. They are now real, current pipelines, and a test keeps every GitHub template clean under PipeChecker's own checks. (The GitLab template reads clean except for a known false PC011: the GitLab parser only understands a numeric `timeout`, not the standard `15 minutes` form.)
+- `--fix` had five entries for actions that do not exist (`actions/delete-artifact`, `actions/download-pages-artifact`, `actions/configure-aws-credentials`, `aws-actions/configure-credentials`, `cloudposse/github-action-setup-tf`); they are removed and the real `aws-actions/configure-aws-credentials` is added.
+- PC019's upgrade hint named `@v4`; it now reads the version from the `--fix` table. An unused regex and three non-existent actions are removed from that check.
+- The pre-commit hook text, `CONTRIBUTING.md` and the package authors said "Pipecheck" (the old name).
+
+### Removed
+- `docs/QUICK_REFERENCE.md`: its rule table was wrong (PC001 is "empty pipeline", not "circular dependency"; PC019 to PC025 were missing) and it duplicated the Complete guide. The rule table lives in the README and the Complete guide only.
+
 ## [0.4.8] - 2026-12-01
 
 ### Added

@@ -59,7 +59,7 @@ h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .09e
 .sample[aria-pressed="true"] { border-color: var(--scan); background: var(--scan-soft); }
 
 /* editor */
-.editor { position: relative; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--belt); color: var(--belt-ink); display: grid; grid-template-columns: 46px minmax(0,1fr); height: clamp(480px, 66vh, 760px); }
+.editor { position: relative; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--belt); color: var(--belt-ink); display: grid; grid-template-columns: 46px minmax(0,1fr); height: clamp(280px, 40vh, 460px); }
 .layout.wide { grid-template-columns: 1fr; }
 .layout.wide .editor { height: 72vh; }
 .editor.drop { border-color: var(--scan); box-shadow: 0 0 0 4px var(--scan-soft); }
@@ -477,6 +477,20 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
 .picker .pfoot { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .picker .pfoot .small { flex: 1; min-width: 180px; }
 
+
+/* ===== folds (details) keep technical material one click away ===== */
+details.more { border: 1px dashed var(--line); }
+details.more > summary { cursor: pointer; list-style: none; padding: 10px 12px; font: 700 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--scan); display: flex; align-items: center; gap: 10px; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: '+'; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; font-size: 14px; line-height: 1; }
+details.more[open] > summary::before { content: '\2013'; }
+details.more > summary:focus-visible { outline: 2px solid var(--scan); outline-offset: 2px; }
+details.more > .inner { padding: 4px 12px 12px; display: grid; gap: 12px; }
+details.more.inline { display: inline-block; vertical-align: top; }
+details.more.inline[open] { display: block; flex-basis: 100%; }
+.cap, .small, .inwords { font-size: max(14px, .95rem); }
+.stepper .step { background: rgba(0, 12, 7, .94); }
+
 /* boot sequence */
 #boot { position: fixed; inset: 0; z-index: 100; background: #000805; display: grid; place-items: center; transition: opacity .4s; cursor: pointer; }
 #boot.out { opacity: 0; pointer-events: none; }
@@ -548,12 +562,11 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
           <div class="pjfiles" id="pjFiles"></div>
           <div class="btns"><button class="btn primary" id="pjAll"><svg class="ic"><use href="#i-play"/></svg>Audit all</button><button class="btn" id="pjRefresh"><svg class="ic"><use href="#i-order"/></svg>Refresh</button><label class="btn tg" style="gap:6px"><input type="checkbox" id="pjWatch">Watch</label></div>
         </div>
-        <div class="card">
-          <h2>Actions</h2>
+        <div class="card"><details class="more"><summary>More tools</summary><div class="inner">
           <div class="btns"><button class="btn" id="pjDiff">Changed files only</button><button class="btn" id="pjHook">Install git hook</button></div>
           <div class="row"><select id="pjTpl" aria-label="Template"></select><button class="btn" id="pjInit"><svg class="ic"><use href="#i-plus"/></svg>Create workflow</button></div>
           <div class="row"><input type="text" id="pjExplain" class="grow" list="pjCodes" placeholder="PC006" aria-label="Rule code"><datalist id="pjCodes"></datalist><button class="btn" id="pjExplainBtn">Explain rule</button></div>
-        </div>
+        </div></details></div>
       </div>
       <div class="stack">
         <div class="card">
@@ -564,38 +577,35 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
             <button class="btn" id="pjCheck" disabled><svg class="ic"><use href="#i-check"/></svg>Check</button>
             <button class="btn" id="pjFixDry" disabled><svg class="ic"><use href="#i-fix"/></svg>Preview fix</button>
             <button class="btn danger" id="pjFix" disabled>Apply fix</button>
-            <button class="btn" id="pjAnim" disabled><svg class="ic"><use href="#i-play"/></svg>Animate</button>
-            <button class="btn" id="pjJson" disabled><svg class="ic"><use href="#i-down"/></svg>JSON</button>
-            <button class="btn" id="pjSarif" disabled><svg class="ic"><use href="#i-down"/></svg>SARIF</button>
+            <details class="more inline"><summary>More</summary><div class="inner"><div class="btns">
+              <button class="btn" id="pjAnim" disabled><svg class="ic"><use href="#i-play"/></svg>Animate</button>
+              <button class="btn" id="pjJson" disabled><svg class="ic"><use href="#i-down"/></svg>JSON</button>
+              <button class="btn" id="pjSarif" disabled><svg class="ic"><use href="#i-down"/></svg>SARIF</button>
+            </div></div></details>
           </div>
         </div>
         <div class="card"><h2>Findings</h2><div class="counters" id="pjCounts"></div><div class="findings" id="pjFind"><div class="empty"><svg class="ic"><use href="#i-shield"/></svg></div></div></div>
       </div>
       <div class="stack">
-        <div class="card">
-          <h2>Options</h2>
+        <div class="card"><details class="more"><summary>Settings: options and rules</summary><div class="inner">
           <div class="opts" id="pjOpts"></div>
           <div class="row"><input type="text" id="pjHistory" class="grow" placeholder="run-history.json (PC025)" aria-label="Run history file"></div>
-        </div>
-        <div class="card">
-          <h2>Rules</h2>
           <div class="toggles" id="pjRules"></div>
           <textarea class="plain" id="pjIgnore" style="height:70px" spellcheck="false" placeholder="ignore patterns, one per line" aria-label="Ignore patterns"></textarea>
           <div class="btns"><button class="btn primary" id="pjCfgSave"><svg class="ic"><use href="#i-save"/></svg>Save config</button></div>
-        </div>
-        <div class="card">
-          <h2>Console</h2>
+        </div></details></div>
+        <div class="card"><details class="more" id="pjConsFold"><summary>Console: the real command</summary><div class="inner">
           <pre class="cons" id="pjCons"><span class="meta">Every button runs the real pipechecker. Output appears here.</span></pre>
           <div class="row"><span class="mono small">pipechecker</span><input type="text" id="pjCmd" class="grow" placeholder="--all --strict" aria-label="Command arguments"><button class="btn" id="pjRun">Run</button></div>
-        </div>
+        </div></details></div>
       </div>
     </div>
   </section>
   <div class="layout" id="layout">
     <div class="stack">
       <div class="card" id="pickCard">
-        <h2>① Choose what to scan</h2>
-        <div class="inwords"><svg class="ic"><use href="#i-tip"/></svg><span>Pick a <b>folder</b> and PipeChecker finds every YAML file inside it, or pick <b>one file</b>. Not sure? Try an example below.</span></div>
+        <h2>Pick something to scan</h2>
+        <div class="inwords"><svg class="ic"><use href="#i-tip"/></svg><span>Pick a <b>folder</b> (we find every YAML file inside) or <b>one file</b>. Not sure? Try an example.</span></div>
         <div id="pickLive">
           <div class="btns"><button class="btn primary" id="pickFolder"><svg class="ic"><use href="#i-open"/></svg>Choose a folder…</button><button class="btn" id="pickFile"><svg class="ic"><use href="#i-file"/></svg>Choose a YAML file…</button></div>
           <div class="pickrow"><input type="text" id="pickPath" placeholder="…or paste a folder or file path" aria-label="Folder or file path"><button class="btn" id="pickGo">Go</button></div>
@@ -606,16 +616,10 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
         <div class="small" id="pickReplay" hidden>This hosted copy replays the examples. Run <b>pipechecker gui</b> on your computer to choose your own folder.</div>
         <div class="small">Or try an example:</div>
         <div class="samples" id="samples" role="group" aria-label="Example pipelines"></div>
-      </div>
-      <div class="card" id="libCard" hidden>
-        <h2>Or open one the brain was tested on</h2>
-        <div class="small">3,302 real public pipelines. Files marked TEST belong to projects the brain never saw while it was learning.</div>
-        <div class="libhead"><svg class="ic"><use href="#i-grid"/></svg><input id="libSearch" type="search" placeholder="Search 3,302 workflows" aria-label="Search the library"></div>
-        <div class="libtabs" id="libTabs"></div>
-        <div class="libgrid" id="libGrid"></div>
+        <details class="more"><summary>More examples</summary><div class="inner"><div class="samples" id="samplesMore" role="group" aria-label="More example pipelines"></div></div></details>
       </div>
       <div class="card">
-        <h2>② The file, and the scan</h2>
+        <h2>The file</h2>
         <div class="editor" id="editor">
           <div class="gutter" id="gutter" aria-hidden="true"></div>
           <div class="code"><div class="bands" id="bands"></div><textarea id="src" spellcheck="false" aria-label="Pipeline YAML"></textarea><div class="beam" id="beam"></div></div>
@@ -626,6 +630,14 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
           <button class="icon-btn" id="wide" aria-pressed="false" title="Bigger editor" aria-label="Bigger editor"><svg class="ic"><use href="#i-expand"/></svg></button>
           <label class="icon-btn" style="cursor:pointer" title="Open a file" aria-label="Open a file"><svg class="ic"><use href="#i-open"/></svg><input id="upload" type="file" accept=".yml,.yaml,text/yaml" hidden></label>
         </div>
+      </div>
+      <div class="card" id="libCard" hidden>
+        <details class="more"><summary>Open one of the 3,302 real pipelines the brain studied</summary><div class="inner">
+        <div class="small">Files marked TEST belong to projects the brain never saw while it was learning.</div>
+        <div class="libhead"><svg class="ic"><use href="#i-grid"/></svg><input id="libSearch" type="search" placeholder="Search 3,302 workflows" aria-label="Search the library"></div>
+        <div class="libtabs" id="libTabs"></div>
+        <div class="libgrid" id="libGrid"></div>
+        </div></details>
       </div>
     </div>
 
@@ -642,10 +654,12 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
           </div>
         </div>
       </div>
-      <div class="card"><h2>③ What it found</h2><div class="small">Click a finding for the plain-words explanation and the fix.</div><div class="chips" id="chips"></div><div id="detail"></div></div>
-      <div class="card"><h2>④ The brain's verdict on every value</h2><div class="small">Each value that could be a password gets a score. Green = harmless, red = looks like a key. Skipped values are obvious things (numbers, versions, hashes).</div><div class="skipped" id="skipped"></div><div class="beads" id="beads"><div class="empty"><svg class="ic"><use href="#i-brain"/></svg></div></div></div>
-      <div class="card"><h2>The steps, and who waits for whom</h2><div class="map" id="map"><div class="empty" style="margin:10px"><svg class="ic"><use href="#i-flow"/></svg></div></div></div>
-      <div class="card"><h2>The safety checks</h2><div class="tiles" id="tiles"></div></div>
+      <div class="card"><h2>What it found</h2><div class="small">Click a finding for the plain-words explanation and the fix.</div><div class="chips" id="chips"></div><div id="detail"></div></div>
+      <div class="card"><h2>The brain's verdict</h2><div class="small">Every value that could be a password gets a score. Green is harmless, red looks like a key.</div><div class="skipped" id="skipped"></div><div class="beads" id="beads"><div class="empty"><svg class="ic"><use href="#i-brain"/></svg></div></div></div>
+      <div class="card"><details class="more"><summary>Technical details: the steps and the safety checks</summary><div class="inner">
+        <div><h2>The steps, and who waits for whom</h2><div class="map" id="map"><div class="empty" style="margin:10px"><svg class="ic"><use href="#i-flow"/></svg></div></div></div>
+        <div><h2>The safety checks</h2><div class="tiles" id="tiles"></div></div>
+      </div></details></div>
       <div class="cta"><button class="btn primary" id="ctaBrain">Next: how the brain decides <svg class="ic"><use href="#i-arrow"/></svg></button></div>
     </div>
   </div>
@@ -916,12 +930,12 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
 
   // ---- sources ----
   function drawSamples() {
-    const box = $('samples'); box.replaceChildren();
-    SAMPLES.forEach((s) => {
+    const box = $('samples'); box.replaceChildren(); $('samplesMore').replaceChildren();
+    SAMPLES.forEach((s, i) => {
       const [label, ic] = SAMPLE_UI[s.id] || [s.title, 'file'];
       const b = el('button', 'sample'); b.append(icon(ic), el('span', null, label)); b.title = s.blurb; b.setAttribute('aria-pressed', 'false');
       b.onclick = () => { document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); setText(s.yaml, s.id); };
-      box.append(b);
+      (i < 3 ? box : $('samplesMore')).append(b);
     });
   }
   function readFile(f) { const r = new FileReader(); r.onload = () => { document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', 'false')); setText(String(r.result), null); }; r.readAsText(f); }
@@ -951,15 +965,24 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
   }
   VIEWS.forEach((k) => { $('tab-' + k).onclick = () => show(k); });
   $('ctaBrain').onclick = () => show('brain');
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    if ((e.target.closest && e.target.closest('input, textarea, select, summary, [contenteditable]')) || document.querySelector('.picker-back')) return;
+    const order = VIEWS.filter((k) => !$('tab-' + k).hidden); const cur = order.find((k) => $('tab-' + k).getAttribute('aria-selected') === 'true');
+    const dir = e.key === 'ArrowRight' ? 1 : -1;
+    if (cur === 'proof' && pstep + dir >= 0 && pstep + dir < STEPS.length) { e.preventDefault(); goStep(pstep + dir); return; }
+    const nxt = order[order.indexOf(cur) + dir]; if (!nxt) return;
+    e.preventDefault(); if (nxt === 'proof') pstep = dir > 0 ? 0 : STEPS.length - 1; show(nxt);
+  });
   $('wide').onclick = () => { const b = $('wide'); const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); $('layout').classList.toggle('wide', on); };
 
 
   // ---- proof: six steps, one picture each ----
   let proofData = null, pstep = 0;
-  const STEPS = [['Training', 'hist'], ['Results', 'proof'], ['Exam', 'check'], ['Code', 'file']];
+  const STEPS = [['It learned', 'hist'], ['It beats the old rule', 'proof'], ['Live exam', 'check'], ['The code', 'file']];
   const PLAIN = [
     'We showed the brain about <b>50,000 examples</b>: real values from public pipelines, plus made-up key shapes. It practised 80 rounds. The <b>left line</b> is its mistakes shrinking; the <b>right line</b> is how well it does on examples it has never seen. In the second pass the hardest cases counted six times.',
-    'A fair test: <b>the same unseen cases for every method</b>. The brain raises far fewer false alarms and finds more real keys. The bottom chart shows it mostly reads the <b>value itself</b>, not just the name.',
+    'A fair test: <b>the same unseen cases for every method</b>. The brain raises far fewer wrong alarms and catches more real keys.',
     'A live mini exam: <b>31 values, each labelled</b>. One dot per question, green is right, red is wrong. Click a dot to see the value. The old rule and the brain sit the same exam.',
     'This is the <b>real code</b>. The Rust part runs inside the tool; the Python part is how the brain was trained. You can re-run all of it with the commands below.'
   ];
@@ -980,7 +1003,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
     st.replaceChildren(); st.style.gap = '16px';
     if (view === 'why') { stepWhy(st, proofData); cta(st, 'Try it on a real file', 'scan'); }
     else {
-      st.append(plain('Think of the brain as <b>64 tiny judges</b>. Each one looks at a value and votes: <b style="color:var(--bad)">red = this looks like a secret</b>, <b style="color:var(--ok)">green = harmless</b>. The votes add up to <b>one score</b>. Pick an example below, or <b>type any value</b> and watch them vote.'));
+      st.append(plain('<b>64 tiny judges</b> each vote on a value: <b style="color:var(--bad)">red means it looks like a secret</b>, <b style="color:var(--ok)">green means harmless</b>. The votes add up to <b>one score</b>. Pick an example, or <b>type your own value</b>.'));
       stepBrain(st, proofData); cta(st, 'See the proof', 'proof');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1003,7 +1026,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
   }
   function stepWhy(st, d) {
     const r = d.evidence.real;
-    st.append(plain('A pipeline file tells robots what to do when you save your code. People sometimes <b>type a password straight into it</b>, and anyone who can read the file can use that password. The old alarm shouted at almost everything, so people stopped listening. We trained a small <b>neural network</b> to judge the value itself, so the alarm only goes off when it matters.'));
+    st.append(plain('Pipeline files sometimes hide a <b>typed-in password</b>, and anyone who can read the file can use it. The old alarm shouted at almost everything, so people stopped listening. We taught a small <b>neural network</b> to tell real passwords from harmless look-alikes.'));
     const trio = el('div', 'trio');
     const c1 = el('div', 'card'); c1.append(el('h2', null, 'What a leak looks like'));
     const pre = el('pre', 'leak'); pre.append(document.createTextNode('env:\n  NODE_VERSION: 20\n  DEPLOY_PASSWORD: ')); const hl = el('span', 'hl', 'Zx9Qm2LkP7vR4tYw8NcB3hJf'); pre.append(hl);
@@ -1016,11 +1039,11 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
     const arrow = () => { const a = el('div', 'pfa'); a.append(icon('arrow')); return a; };
     pf.append(box('file', 'A pipeline file', 'Every setting that could hold a password.'), arrow(), box('shield', 'Skip the obvious', 'Numbers, versions, hashes and references are never secrets.'), arrow(), box('brain', 'The brain reads the value', '64 neurons look at its shape, length and key name, then vote.', 'brainbox'), arrow(), box('warn', 'Alarm only if it looks like a key', 'So an alarm means something.'));
     flow.append(pf); st.append(flow);
-    const bars = el('div', 'card'); bars.append(el('h2', null, 'How many alarms, step by step'));
+    st.append(el('div', 'cap', 'Honest limits: the training keys are made up from public key formats, not leaked ones, and the real-key count rests on a few values.'));
+    const fold = el('details', 'more'); fold.append(el('summary', null, 'Show the step-by-step numbers')); const inn = el('div', 'inner');
     const hb = el('div', 'hbars'); const max = Math.log10(r.values); const pct = (n) => Math.log10(Math.max(n, 1)) / max * 100;
     [['all values', r.values, ''], ['old rule', r.original, 'bad'], ['+ skip obvious', r.exact_rules, 'warn'], ['the brain', r.brain, 'brain'], ['real keys', r.credential_looking, 'ok']].forEach(([l, n, c]) => hb.append(hrow(l, pct(n), fmt(n), c)));
-    bars.append(hb, el('div', 'cap', 'Log scale: each step is a big drop. Honest limits: the training keys are made up from public key formats, not leaked ones, and the real-key count rests on a few values.'));
-    st.append(bars);
+    inn.append(hb, el('div', 'cap', 'Log scale: each step is a big drop.')); fold.append(inn); st.append(fold);
   }
 
   const cls = (ch) => /[A-Z]/.test(ch) ? 'u' : /[a-z]/.test(ch) ? 'l' : /[0-9]/.test(ch) ? 'd' : 's';
@@ -1050,6 +1073,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
     const o = el('div', 'verdict ' + (r.old ? 'yes' : 'no')); o.append(icon(r.old ? 'warn' : 'check'), document.createTextNode('old rule: ' + (r.old ? 'alarm' : 'quiet'))); o.style.fontSize = '12.5px'; c.append(o);
     const ar = () => { const x = el('div', 'arrow'); x.append(icon('arrow')); return x; };
     flow.append(a, ar(), b, ar(), c); out.append(flow);
+    const fold = el('details', 'more'); fold.append(el('summary', null, 'Show the maths')); const inn = el('div', 'inner'); inn.append(mb, math); fold.append(inn); out.append(fold);
   }
   function stepBrain(st, d) {
     const presets = d.presets; const ctl = el('div', 'lab'); const chips = el('div', 'row'); const two = el('div', 'two');
@@ -1063,7 +1087,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
       if (!r && mode === 'live') { try { r = await (await fetch('/api/brain', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, place: 'env-job' }) })).json(); } catch (e) { r = null; } }
       if (my !== seq) return; lock.hidden = !!r || mode === 'live'; if (r && r.trace) renderBrain(r, value, out); else out.replaceChildren();
     };
-    presets.forEach((p) => { const c = el('button', 'chip', p.label); c.onclick = () => { ki.value = p.key; vi.value = p.value; judge(); }; chips.append(c); });
+    presets.filter((p) => /password|commit|reference|database/i.test(p.label)).forEach((p) => { const c = el('button', 'chip', p.label); c.onclick = () => { ki.value = p.key; vi.value = p.value; judge(); }; chips.append(c); });
     [ki, vi].forEach((i) => i.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(judge, 220); }));
     ctl.append(chips, two); st.append(ctl, out, lock); judge();
   }
@@ -1097,15 +1121,23 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
   }
   function stepResults(st, d) {
     const rows = d.evidence.held_out, ab = d.evidence.ablation; const short = ['Old', '+Filters', 'Prev', 'Brain']; const wrap = el('div', 'minis');
+    const plainChart = (title, ic, items) => { const m = el('div', 'mini'); const h = el('h3'); h.append(icon(ic), document.createTextNode(title)); m.append(h); items.forEach(([l, pct, txt, c]) => m.append(hrow(l, pct, txt, c))); return m; };
+    const fa = rows.map((r) => r.false_alarms_per_1000), faMax = Math.max(...fa); const rc = rows.map((r) => r.unseen_provider_recall);
+    wrap.append(
+      plainChart('Wrong alarms, out of 1,000 harmless look-alikes', 'warn', [['Old rule', fa[0] / faMax * 100, String(Math.round(fa[0])), ''], ['Brain', fa[3] / faMax * 100, String(Math.round(fa[3])), 'brain']]),
+      plainChart('Keys caught, including kinds it never saw while learning', 'check', [['Old rule', rc[0] * 100, Math.round(rc[0] * 100) + '%', ''], ['Brain', rc[3] * 100, Math.round(rc[3] * 100) + '%', 'brain']])
+    );
+    st.append(wrap);
+    const fold = el('details', 'more'); fold.append(el('summary', null, 'More scores (F1, ROC-AUC, every method)')); const inn = el('div', 'inner'); const w2 = el('div', 'minis');
     [['False alarms per 1,000', 'false_alarms_per_1000', 'warn'], ['F1 score', 'f1', 'check'], ['Unseen kinds found', 'unseen_provider_recall', 'check']].forEach(([title, key, ic]) => {
       const m = el('div', 'mini'); const h = el('h3'); h.append(icon(ic), document.createTextNode(title)); m.append(h);
       const max = key === 'false_alarms_per_1000' ? Math.max(...rows.map((r) => r[key])) : 1;
       rows.forEach((r, i) => m.append(hrow(short[i], r[key] / max * 100, key === 'false_alarms_per_1000' ? String(Math.round(r[key])) : r[key].toFixed(2), i === 3 ? 'brain' : '')));
-      wrap.append(m);
+      w2.append(m);
     });
     const m = el('div', 'mini'); const h = el('h3'); h.append(icon('key'), document.createTextNode('What it reads (ROC-AUC)')); m.append(h);
     [['Name', ab.key.roc_auc, ''], ['Value', ab.value.roc_auc, ''], ['Both', ab.full.roc_auc, 'brain']].forEach(([l, v, c]) => m.append(hrow(l, v * 100, v.toFixed(3), c)));
-    wrap.append(m); st.append(wrap);
+    w2.append(m); inn.append(w2); fold.append(inn); st.append(fold);
   }
   function stepExam(st, d) {
     const ex = d.exam; const detail = el('div'); let sel = null;
@@ -1388,7 +1420,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
   function renderTry() {
     const info = PJ.info; const box = $('tryFiles'), bar = $('tryInfo'); box.replaceChildren(); bar.replaceChildren(); if (!info) return;
     const n = info.files.length, p = info.files.filter((f) => f.pipeline).length;
-    bar.append(icon('open'), document.createTextNode(' ' + info.base + ': ' + n + ' YAML file' + (n === 1 ? '' : 's') + ', ' + p + ' pipeline' + (p === 1 ? '' : 's')));
+    bar.title = info.base; bar.append(icon('open'), document.createTextNode(' …/' + info.base.split(/[\\/]/).filter(Boolean).slice(-2).join('/') + ': ' + n + ' YAML file' + (n === 1 ? '' : 's') + ', ' + p + ' pipeline' + (p === 1 ? '' : 's')));
     if (!n) box.append(el('div', 'empty', 'No YAML files in this folder'));
     info.files.forEach((f) => {
       const b = el('button', 'pjfile' + (TRY.sel === f.path ? ' sel' : '') + (f.pipeline ? '' : ' dimfile')); b.append(el('b', null, f.path)); b.title = f.path;

@@ -13,13 +13,13 @@ Cover → Problem → Secret detector → How the brain works → Measured proof
 Say: "PipeChecker is a Rust tool that finds mistakes in CI/CD pipelines. Its secret check used a name-based rule that shouted at harmless things. We replaced the judging part with a 64-neuron network trained on real workflows."
 
 ## 2. Live dashboard (5 minutes)
-The dashboard follows the same story as the slides: **1 Why → 2 Try it → 3 Brain → 4 Proof**. Each screen starts with a short "in plain words" box you can read aloud.
+The dashboard follows the same story as the slides: **1 Why → 2 Try it → 3 Brain → 4 Proof**. Each screen starts with a short "in plain words" box you can read aloud. **Press ← and → to move between screens** (it also steps through the four Proof pages); you never need the mouse to move on. Anything technical is folded behind a **+** line: open it only if someone asks.
 
 **1 Why.** Show the leak example, then the two numbers: the old alarm 1,349, the brain 10. Read the box.
-**2 Try it.** Click **Choose a folder…**, pick any project on the Mac (it finds every YAML file under it) and the scan runs by itself: a beam over the file, the job map, the checks, then the brain's verdict on each value. Click a finding for the explanation. Then open a file marked **TEST** from the library: the brain never saw that project while learning.
-**3 Brain.** Click **Password**: 64 neurons vote (red = secret, green = harmless), 37%, alarm. Click **Commit hash**: quiet. **Reference**: skipped by an exact rule. Type your own value.
-**4 Proof.** *Training*: mistakes fall, accuracy on unseen data stays high; the jump is the second pass with the hardest cases counted six times. *Results*: false alarms per 1,000 look-alikes 458 → 35; it reads the value, not just the name. *Exam*: 31 cases, old rule vs brain, one dot each; click the red dot on the brain row (its one miss is a 64-character hex key, which looks exactly like a hash: say so before they ask). *Code*: the real Rust and Python.
-**Workbench** (optional): one click on a file shows findings, **Preview fix**, and the console that shows the real command being run.
+**2 Try it.** Click **Choose a folder…**, pick any project on the Mac (it finds every YAML file under it) and the scan runs by itself: a beam over the file, then the findings and the brain's verdict on each value. Click a finding for the explanation. If asked about the job order or the 11 checks, open **Technical details**. Then open **one of the 3,302 real pipelines** (the fold under the file) and pick one marked **TEST**: the brain never saw that project while learning. Other examples are under **More examples**.
+**3 Brain.** Click **Password**: 64 neurons vote (red = secret, green = harmless), 37%, alarm. Click **Commit hash**: quiet. **Reference**: skipped by an exact rule. Type your own value. **Show the maths** has the sum behind the score.
+**4 Proof.** *It learned*: mistakes fall, accuracy on unseen data stays high; the jump is the second pass with the hardest cases counted six times. *It beats the old rule*: wrong alarms per 1,000 look-alikes 458 → 35; keys caught 85% → 93% (the test keys are built from public key formats, not leaked ones). F1 0.63 → 0.94 and ROC-AUC are under **More scores**. *Live exam*: 31 cases, old rule vs brain, one dot each; click the red dot on the brain row (its one miss is a 64-character hex key, which looks exactly like a hash: say so before they ask). *Code*: the real Rust and Python.
+**Workbench** (optional): one click on a file shows findings and **Preview fix**; **Console** (folded) shows the real command being run, **Settings** has the options and rules.
 
 ## 3. Terminal (1 minute)
 ```bash

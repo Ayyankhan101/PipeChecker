@@ -6,64 +6,52 @@
 use std::collections::HashMap;
 use std::fs;
 
-/// Known action version mappings (action_name -> pinned reference)
+/// Known action version mappings (action_name -> pinned reference).
+/// Majors checked against each action's latest release on 2026-12-01; actions that do not exist are not listed.
 const KNOWN_ACTIONS: &[(&str, &str)] = &[
-    ("actions/checkout", "actions/checkout@v4"),
-    ("actions/setup-node", "actions/setup-node@v4"),
-    ("actions/setup-python", "actions/setup-python@v5"),
-    ("actions/upload-artifact", "actions/upload-artifact@v4"),
-    ("actions/download-artifact", "actions/download-artifact@v4"),
-    ("actions/cache", "actions/cache@v4"),
+    ("actions/checkout", "actions/checkout@v7"),
+    ("actions/setup-node", "actions/setup-node@v7"),
+    ("actions/setup-python", "actions/setup-python@v7"),
+    ("actions/upload-artifact", "actions/upload-artifact@v7"),
+    ("actions/download-artifact", "actions/download-artifact@v8"),
+    ("actions/cache", "actions/cache@v6"),
     (
         "actions/dependency-review-action",
-        "actions/dependency-review-action@v4",
+        "actions/dependency-review-action@v5",
     ),
-    ("actions/stale", "actions/stale@v9"),
-    ("actions/labeler", "actions/labeler@v5"),
-    ("actions/setup-java", "actions/setup-java@v4"),
-    ("actions/setup-go", "actions/setup-go@v5"),
-    ("actions/setup-dotnet", "actions/setup-dotnet@v4"),
-    ("actions/github-script", "actions/github-script@v7"),
-    ("actions/delete-artifact", "actions/delete-artifact@v2"),
+    ("actions/stale", "actions/stale@v11"),
+    ("actions/labeler", "actions/labeler@v7"),
+    ("actions/setup-java", "actions/setup-java@v6"),
+    ("actions/setup-go", "actions/setup-go@v7"),
+    ("actions/setup-dotnet", "actions/setup-dotnet@v6"),
+    ("actions/github-script", "actions/github-script@v9"),
     (
         "actions/upload-pages-artifact",
-        "actions/upload-pages-artifact@v3",
+        "actions/upload-pages-artifact@v5",
     ),
-    (
-        "actions/download-pages-artifact",
-        "actions/download-pages-artifact@v3",
-    ),
-    (
-        "actions/configure-aws-credentials",
-        "actions/configure-aws-credentials@v4",
-    ),
-    (
-        "aws-actions/configure-credentials",
-        "aws-actions/configure-credentials@v4",
-    ),
-    ("azure/login", "azure/login@v2"),
+    ("azure/login", "azure/login@v3"),
     (
         "google-github-actions/auth",
-        "google-github-actions/auth@v2",
+        "google-github-actions/auth@v3",
     ),
     (
         "google-github-actions/setup-gcloud",
-        "google-github-actions/setup-gcloud@v2",
+        "google-github-actions/setup-gcloud@v3",
     ),
-    ("hashicorp/setup-terraform", "hashicorp/setup-terraform@v3"),
+    ("hashicorp/setup-terraform", "hashicorp/setup-terraform@v4"),
     (
         "slackapi/slack-github-action",
-        "slackapi/slack-github-action@v2",
+        "slackapi/slack-github-action@v4",
     ),
     (
         "peter-evans/create-pull-request",
-        "peter-evans/create-pull-request@v7",
+        "peter-evans/create-pull-request@v8",
     ),
     (
         "peter-evans/commit-comment",
-        "peter-evans/commit-comment@v1",
+        "peter-evans/commit-comment@v4",
     ),
-    ("EndBug/add-and-commit", "EndBug/add-and-commit@v9"),
+    ("EndBug/add-and-commit", "EndBug/add-and-commit@v11"),
     (
         "peaceiris/actions-gh-pages",
         "peaceiris/actions-gh-pages@v4",
@@ -77,31 +65,39 @@ const KNOWN_ACTIONS: &[(&str, &str)] = &[
     ("dtolnay/rust-toolchain", "dtolnay/rust-toolchain@stable"),
     ("arduino/setup-arduino-cli", "arduino/setup-arduino-cli@v2"),
     (
-        "cloudposse/github-action-setup-tf",
-        "cloudposse/github-action-setup-tf@v1",
-    ),
-    (
         "aws-actions/amazon-ecr-login",
         "aws-actions/amazon-ecr-login@v2",
     ),
-    ("docker/setup-qemu-action", "docker/setup-qemu-action@v3"),
-    ("docker/metadata-action", "docker/metadata-action@v5"),
+    (
+        "aws-actions/configure-aws-credentials",
+        "aws-actions/configure-aws-credentials@v6",
+    ),
+    ("docker/setup-qemu-action", "docker/setup-qemu-action@v4"),
+    ("docker/metadata-action", "docker/metadata-action@v6"),
     (
         "docker/setup-buildx-action",
-        "docker/setup-buildx-action@v3",
+        "docker/setup-buildx-action@v4",
     ),
-    ("docker/build-push-action", "docker/build-push-action@v6"),
-    ("docker/login-action", "docker/login-action@v3"),
-    ("github/codeql-action/init", "github/codeql-action/init@v3"),
+    ("docker/build-push-action", "docker/build-push-action@v7"),
+    ("docker/login-action", "docker/login-action@v4"),
+    ("github/codeql-action/init", "github/codeql-action/init@v4"),
     (
         "github/codeql-action/analyze",
-        "github/codeql-action/analyze@v3",
+        "github/codeql-action/analyze@v4",
     ),
     (
         "softprops/action-gh-release",
-        "softprops/action-gh-release@v2",
+        "softprops/action-gh-release@v3",
     ),
 ];
+
+/// The pinned reference `--fix` would use for an action (for example `actions/checkout` -> `actions/checkout@v7`).
+pub(crate) fn known_pin(action: &str) -> Option<&'static str> {
+    KNOWN_ACTIONS
+        .iter()
+        .find(|(name, _)| *name == action)
+        .map(|(_, pin)| *pin)
+}
 
 /// Result of a fix operation
 #[derive(Debug)]
@@ -110,21 +106,22 @@ pub struct FixResult {
     pub changes: Vec<String>,
 }
 
-/// Known Docker image mappings (image:latest -> pinned reference)
+/// Known Docker image mappings (image:latest -> pinned reference), each a release line still supported on 2026-12-01
+/// (source: endoflife.date) whose tag exists on Docker Hub.
 const KNOWN_DOCKER_IMAGES: &[(&str, &str)] = &[
-    ("node:latest", "node:20-alpine"),
+    ("node:latest", "node:24-alpine"),
     ("python:latest", "python:3.12-slim"),
-    ("ruby:latest", "ruby:3.3-slim"),
-    ("nginx:latest", "nginx:1.25-alpine"),
+    ("ruby:latest", "ruby:3.4-slim"),
+    ("nginx:latest", "nginx:1.30-alpine"),
     ("postgres:latest", "postgres:16-alpine"),
     ("redis:latest", "redis:7-alpine"),
-    ("mysql:latest", "mysql:8.0"),
-    ("ubuntu:latest", "ubuntu:22.04"),
-    ("alpine:latest", "alpine:3.19"),
-    ("golang:latest", "golang:1.22-alpine"),
-    ("rust:latest", "rust:1.75-slim"),
+    ("mysql:latest", "mysql:8.4"),
+    ("ubuntu:latest", "ubuntu:24.04"),
+    ("alpine:latest", "alpine:3.23"),
+    ("golang:latest", "golang:1.26-alpine"),
+    ("rust:latest", "rust:1.100-slim"),
     ("maven:latest", "maven:3.9-eclipse-temurin-21"),
-    ("gradle:latest", "gradle:8.6-jdk21"),
+    ("gradle:latest", "gradle:9-jdk21"),
 ];
 
 /// Attempt to auto-fix a workflow file
@@ -243,32 +240,32 @@ jobs:
         assert!(result
             .changes
             .iter()
-            .any(|c| c.contains("actions/checkout@v4")));
+            .any(|c| c.contains("actions/checkout@v7")));
         assert!(result
             .changes
             .iter()
-            .any(|c| c.contains("actions/setup-node@v4")));
+            .any(|c| c.contains("actions/setup-node@v7")));
     }
 
     #[test]
     fn fixed_output_is_still_valid_yaml_with_list_items_intact() {
-        let input = "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    container: node:latest\n    steps:\n      - uses: actions/checkout\n      - uses: actions/setup-node\n        with:\n          node-version: 20\n      - run: echo hi\n";
+        let input = "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    container: node:latest\n    steps:\n      - uses: actions/checkout\n      - uses: actions/setup-node\n        with:\n          node-version: 24\n      - run: echo hi\n";
         let result = fix_content(input);
         assert_eq!(result.fixed, 3);
         let out = result.changes.join("\n");
         assert!(
-            out.contains("      - uses: actions/checkout@v4"),
+            out.contains("      - uses: actions/checkout@v7"),
             "dash lost:\n{out}"
         );
-        assert!(out.contains("      - uses: actions/setup-node@v4"));
-        assert!(out.contains("    container: node:20-alpine"));
+        assert!(out.contains("      - uses: actions/setup-node@v7"));
+        assert!(out.contains("    container: node:24-alpine"));
         let doc: serde_yaml::Value = serde_yaml::from_str(&out).expect("fixed file must parse");
         let steps = doc["jobs"]["build"]["steps"]
             .as_sequence()
             .expect("steps stay a list");
         assert_eq!(steps.len(), 3);
-        assert_eq!(steps[0]["uses"], "actions/checkout@v4");
-        assert_eq!(steps[1]["with"]["node-version"], 20);
+        assert_eq!(steps[0]["uses"], "actions/checkout@v7");
+        assert_eq!(steps[1]["with"]["node-version"], 24);
     }
 
     #[test]
@@ -290,7 +287,7 @@ jobs:
 
     #[test]
     fn test_skip_already_pinned() {
-        let input = r#"      - uses: actions/checkout@v4
+        let input = r#"      - uses: actions/checkout@v7
 "#;
         let result = fix_content(input);
         assert_eq!(result.fixed, 0);
@@ -318,7 +315,7 @@ jobs:
 "#;
         let result = fix_content(input);
         assert_eq!(result.fixed, 2);
-        assert!(result.changes.iter().any(|c| c.contains("node:20-alpine")));
+        assert!(result.changes.iter().any(|c| c.contains("node:24-alpine")));
         assert!(result
             .changes
             .iter()
@@ -328,7 +325,7 @@ jobs:
     #[test]
     fn test_skip_already_pinned_docker() {
         let input = r#"    container:
-      image: node:20-alpine
+      image: node:24-alpine
 "#;
         let result = fix_content(input);
         assert_eq!(result.fixed, 0);

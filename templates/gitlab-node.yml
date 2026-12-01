@@ -1,7 +1,17 @@
-name: Test CI
-on: push
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo test
+image: node:24-alpine
+
+stages:
+  - test
+
+test:
+  stage: test
+  timeout: 15 minutes
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - node_modules/
+  script:
+    - npm ci
+    - npm test

@@ -2,74 +2,73 @@
 
 use std::env::current_dir;
 use std::fs;
-use std::path::Path;
 use std::process::Command;
 
-fn setup_template_test() {
-    let dir = Path::new("templates");
-    if !dir.exists() {
-        fs::create_dir_all(dir).ok();
-    }
+const BIN: &str = env!("CARGO_BIN_EXE_pipechecker");
 
-    let content = r#"name: Test CI
-on: push
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo test
-"#;
-    fs::write("templates/node.yml", content).ok();
-    fs::write("templates/rust.yml", content).ok();
-    fs::write("templates/docker.yml", content).ok();
-    fs::write("templates/gitlab-node.yml", content).ok();
+/// Run `--init --template <name>` inside a fresh temp folder, so the repository itself is never touched.
+fn init_in_temp(template: &str) -> (std::process::Output, std::path::PathBuf) {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "pipechecker_init_{template}_{}_{n}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let out = Command::new(BIN)
+        .args(["--init", "--template", template])
+        .current_dir(&dir)
+        .output()
+        .expect("Failed to run command");
+    (out, dir)
 }
 
 #[test]
 fn test_init_template_creates_file() {
-    setup_template_test();
-
-    let output = Command::new("cargo")
-        .args(["run", "--", "--init", "--template", "node"])
-        .current_dir(current_dir().unwrap())
-        .output()
-        .expect("Failed to run command");
-
-    let result = String::from_utf8_lossy(&output.stdout);
-    assert!(result.contains("Created") || output.status.success());
-
-    // Cleanup
-    fs::remove_file(".github/workflows/node.yml").ok();
+    let (out, dir) = init_in_temp("node");
+    assert!(out.status.success());
+    assert!(dir.join(".github/workflows/node.yml").exists());
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
 fn test_init_template_rust() {
-    setup_template_test();
-
-    let output = Command::new("cargo")
-        .args(["run", "--", "--init", "--template", "rust"])
-        .current_dir(current_dir().unwrap())
-        .output()
-        .expect("Failed to run command");
-
-    let result = String::from_utf8_lossy(&output.stdout);
-    assert!(result.contains("Created") || output.status.success());
-
-    // Cleanup
-    fs::remove_file(".github/workflows/rust.yml").ok();
+    let (out, dir) = init_in_temp("rust");
+    assert!(out.status.success());
+    assert!(dir.join(".github/workflows/rust.yml").exists());
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
 fn test_init_template_unknown() {
-    setup_template_test();
+    let (out, dir) = init_in_temp("invalid");
+    assert!(!out.status.success());
+    let _ = fs::remove_dir_all(dir);
+}
 
-    let output = Command::new("cargo")
-        .args(["run", "--", "--init", "--template", "invalid"])
-        .current_dir(current_dir().unwrap())
-        .output()
-        .expect("Failed to run command");
-
-    assert!(!output.status.success());
+/// The scaffolds we hand to users must pass our own checks, and must not be placeholders.
+#[test]
+fn github_templates_pass_the_linter_they_ship_with() {
+    for name in ["node", "rust", "docker", "python", "go", "java"] {
+        let (out, dir) = init_in_temp(name);
+        assert!(out.status.success(), "init {name} failed");
+        let file = dir.join(format!(".github/workflows/{name}.yml"));
+        assert!(
+            !fs::read_to_string(&file).unwrap().contains("echo test"),
+            "template {name} is a placeholder"
+        );
+        let check = Command::new(BIN)
+            .args(["--quiet", file.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&check.stdout);
+        assert!(
+            check.status.success() && text.contains("0 errors, 0 warnings"),
+            "template {name} does not audit clean:\n{text}"
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
 }
 
 #[test]

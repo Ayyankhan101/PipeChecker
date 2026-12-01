@@ -3,7 +3,7 @@
 //! This module checks for:
 //! - `set-output` command in run blocks (deprecated, should use $GITHUB_OUTPUT)
 //! - `save-state` command in run blocks (deprecated, should use $GITHUB_STATE)
-//! - `node:12` or `node:16` container images (EOL)
+//! - `node:12` to `node:20` container images (end of life)
 //! - Very old action versions (`@v1`, `@v2`) for common actions
 //!
 //! All findings use rule code PC019 with Warning severity.
@@ -15,15 +15,15 @@ use std::sync::OnceLock;
 
 static SET_OUTPUT_REGEX: OnceLock<Regex> = OnceLock::new();
 static SAVE_STATE_REGEX: OnceLock<Regex> = OnceLock::new();
-static OLD_VERSION_REGEX: OnceLock<Regex> = OnceLock::new();
 
-/// EOL node container image tags
-const EOL_NODE_TAGS: &[&str] = &["node:12", "node:16", "node:12-", "node:16-"];
+/// Node container image lines that no longer receive security fixes (source: endoflife.date, checked 2026-12-01:
+/// Node 20 ended 2026-04-30; Node 22, 24 and 26 are supported). Update when the next line reaches end of life.
+const EOL_NODE_TAGS: &[&str] = &["node:12", "node:14", "node:16", "node:18", "node:20"];
 
 /// Old action versions to flag
 const OLD_VERSIONS: &[&str] = &["@v1", "@v2"];
 
-/// Common actions that should be on modern versions
+/// Common actions that should be on modern versions (each is also in the `--fix` table)
 const COMMON_ACTIONS: &[&str] = &[
     "actions/checkout",
     "actions/setup-node",
@@ -34,9 +34,6 @@ const COMMON_ACTIONS: &[&str] = &[
     "actions/upload-artifact",
     "actions/download-artifact",
     "actions/setup-dotnet",
-    "actions/setup-php",
-    "actions/setup-ruby",
-    "actions/setup-java-github",
 ];
 
 /// Audit a pipeline for deprecated feature usage
@@ -51,7 +48,6 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         SET_OUTPUT_REGEX.get_or_init(|| Regex::new(r"::set-output\s+name=\w+::").unwrap());
     let save_state_re =
         SAVE_STATE_REGEX.get_or_init(|| Regex::new(r"::save-state\s+name=\w+::").unwrap());
-    let _old_version_re = OLD_VERSION_REGEX.get_or_init(|| Regex::new(r"@\w+").unwrap());
 
     for job in &pipeline.jobs {
         // Check for EOL node container images
@@ -69,7 +65,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                         &job.id,
                         line,
                         col,
-                        Some("Upgrade to node:18 or node:20".to_string()),
+                        Some("Upgrade to node:22 or node:24".to_string()),
                         rule_codes::DEPRECATED_ACTION,
                     ));
                     break;
@@ -130,8 +126,8 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                                     line,
                                     col,
                                     Some(format!(
-                                        "Upgrade to the latest version (e.g. {}@v4)",
-                                        common
+                                        "Upgrade to the latest version (e.g. {})",
+                                        crate::fix::known_pin(common).unwrap_or(common)
                                     )),
                                     rule_codes::DEPRECATED_ACTION,
                                 ));
@@ -264,14 +260,14 @@ mod tests {
 
     #[test]
     fn test_no_issues_for_modern_workflow() {
-        let source = "jobs:\n  build:\n    runs-on: ubuntu\n    container: node:20\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo \"result=$value\" >> $GITHUB_OUTPUT\n";
+        let source = "jobs:\n  build:\n    runs-on: ubuntu\n    container: node:24\n    steps:\n      - uses: actions/checkout@v7\n      - run: echo \"result=$value\" >> $GITHUB_OUTPUT\n";
         let pipeline = make_pipeline(
             source,
             vec![make_job(
                 "build",
                 Some("echo \"result=$value\" >> $GITHUB_OUTPUT".into()),
-                Some("actions/checkout@v4".into()),
-                Some("node:20".into()),
+                Some("actions/checkout@v7".into()),
+                Some("node:24".into()),
             )],
         );
         let issues = audit(&pipeline).unwrap();

@@ -3,7 +3,6 @@
 ## Using PipeChecker
 - [Start here](START_HERE.md): a quick introduction.
 - [Complete guide](COMPLETE_GUIDE.md): every feature in detail.
-- [Quick reference](QUICK_REFERENCE.md): commands and settings on one page.
 - [Terminal UI guide](TUI_GUIDE.md): the animated scan, `pipechecker hack`.
 
 ## Presenting
