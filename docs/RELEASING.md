@@ -12,6 +12,6 @@ A release publishes the same version to three places from one git tag: a GitHub 
 `CARGO_TOKEN` and `NPM_TOKEN` are repository secrets. npm answers a rejected token with `404 Not Found` on the upload; create a new Automation token and run `gh secret set NPM_TOKEN`.
 
 ## Known quirks
-- **macOS runners queue.** If a build job is cancelled after 15 minutes without starting, re-run only that job (`gh run rerun <id> --failed`). Nothing has been published at that point, because the publish jobs wait for every build.
+- **macOS runners queue.** GitHub's Apple Silicon runners are scarce; a build job can wait 15 minutes and be cancelled without starting. `retry.yml` re-runs such a cancelled job automatically (at most twice). To do it by hand: `gh run rerun <id> --failed`. Nothing has been published at that point, because the publish jobs wait for every build. The macOS tests run in `macos.yml` (pull requests into `main`, nightly), not on every push.
 - **npm is slow to show a new version.** The upload prints "being processed"; the new version can take a few minutes to appear.
 - **Binary names matter.** The npm launcher looks for `npm/pipechecker-<platform>-<arch>`, and the GitHub Action downloads `pipechecker-<platform>-<arch>` from the latest release. Keep those names in sync with `release.yml`.

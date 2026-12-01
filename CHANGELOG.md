@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **CI no longer waits for macOS.** GitHub's Apple Silicon runners are scarce (GitHub notes "longer queue times due to capacity constraints"); a macOS job could wait 15 minutes and be cancelled, holding up every push and release. macOS tests now run in their own workflow (`macos.yml`): on pull requests into `main`, nightly, and on demand, on the older `macos-15` image (a less crowded pool than `macos-latest`, which is macOS 26) instead of on every push. Release builds use `macos-15` too, which also makes the binaries run on more Macs.
+- **Automatic retry for runner-queue cancellations** (`retry.yml`): when a CI, macOS or Release run has some jobs succeeded, none failed and at least one cancelled, only the cancelled jobs are re-run, at most twice. Real failures are never retried.
+
 ## [0.4.7] - 2026-12-01
 
 ### Changed

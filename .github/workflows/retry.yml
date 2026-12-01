@@ -1,0 +1,36 @@
+name: Retry runner-queue cancellations
+
+# GitHub sometimes cancels a job that waited too long for a (macOS) runner. When that is the ONLY problem in a run
+# (some jobs succeeded, none failed, at least one was cancelled), re-run just the cancelled jobs, at most twice.
+# This workflow never checks out or runs code from the run it looks at.
+on:
+  workflow_run:
+    workflows: [CI, macOS, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Retry
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-run cancelled jobs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          count() { gh run view "$RUN_ID" --json jobs -q "[.jobs[] | select(.conclusion == \"$1\")] | length"; }
+          ok=$(count success); failed=$(count failure); cancelled=$(count cancelled)
+          echo "succeeded=$ok failed=$failed cancelled=$cancelled"
+          if [ "$ok" -gt 0 ] && [ "$failed" -eq 0 ] && [ "$cancelled" -gt 0 ]; then
+            gh run rerun "$RUN_ID" --failed
+            echo "re-ran the cancelled jobs"
+          else
+            echo "not a queue cancellation, leaving it alone"
+          fi
