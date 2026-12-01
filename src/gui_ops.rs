@@ -24,7 +24,7 @@ const CONFIG_NAMES: [&str; 3] = [
 /// Arguments the console must not start: interactive modes, and the server itself.
 const BLOCKED: [&str; 6] = ["gui", "hack", "completions", "--tui", "--watch", "-w"];
 
-fn rel(base: &Path, p: &Path) -> String {
+pub(crate) fn rel(base: &Path, p: &Path) -> String {
     p.strip_prefix(base)
         .unwrap_or(p)
         .to_string_lossy()

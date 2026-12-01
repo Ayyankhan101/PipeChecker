@@ -429,12 +429,7 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 .into_iter()
                 .filter_map(|p| p.canonicalize().ok())
                 .filter(|p| p.starts_with(&root))
-                .map(|p| {
-                    p.strip_prefix(&root)
-                        .unwrap_or(&p)
-                        .to_string_lossy()
-                        .into_owned()
-                })
+                .map(|p| crate::gui_ops::rel(&root, &p))
                 .collect();
             Response::json(
                 200,
@@ -768,7 +763,14 @@ mod tests {
             port,
             &format!(
                 "/api/browse?path={}",
-                dir.to_string_lossy().replace('/', "%2F")
+                dir.to_string_lossy()
+                    .bytes()
+                    .map(|b| if b.is_ascii_alphanumeric() {
+                        (b as char).to_string()
+                    } else {
+                        format!("%{b:02X}")
+                    })
+                    .collect::<String>()
             ),
             &host,
         );
