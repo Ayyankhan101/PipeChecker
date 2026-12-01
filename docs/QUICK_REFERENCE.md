@@ -17,7 +17,9 @@ npm install -g pipechecker
 | `pipechecker` | Auto-detect and check workflow |
 | `pipechecker <file>` | Check specific file |
 | `pipechecker --all` | Check all workflows |
-| `pipechecker --tui` | Interactive terminal UI |
+| `pipechecker hack` | Animated terminal scan |
+| `pipechecker gui` | Browser control panel |
+| `pipechecker --tui` | Plain terminal file browser |
 | `pipechecker --version` | Show version |
 | `pipechecker --help` | Show help |
 
@@ -178,9 +180,9 @@ pipechecker --diff
 ## Getting Help
 
 - Documentation: See `docs/`
-- Issues: https://github.com/Ayyankhan101/PipeCheck/issues
+- Issues: https://github.com/Ayyankhan101/PipeChecker/issues
 - Help: `pipechecker --help`
 
 ---
 
-**Pipechecker v0.3.0 — Catch CI/CD errors before you push!**
+**PipeChecker: catch CI/CD errors before you push.**

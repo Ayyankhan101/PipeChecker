@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`--fix` corrupted workflow files.** Pinning an unversioned action rewrote `- uses: actions/checkout` as `uses: actions/checkout@v4`, dropping the list dash and leaving invalid YAML. The dash is kept now, and the one-line form `container: node:latest` is pinned as well. New tests check the fixed file still parses and keeps its steps as a list.
+
+### Changed
+- Docs brought up to date: `START_HERE.md` rewritten (the rule codes were wrong and the dashboard, terminal scan and learned detector were missing), the rules, flags, config and release sections of `COMPLETE_GUIDE.md`, the stale version and repository URL in `QUICK_REFERENCE.md`, and the GitHub Action README, whose usage path did not exist.
+- CI now has an `Action` job that runs the GitHub Action exactly as a user's workflow would, including a file that must fail it.
+
 ## [0.4.3] - 2026-12-01
 
 ### Removed

@@ -1,11 +1,13 @@
 # PipeChecker GitHub Action
 
-Validate CI/CD pipelines before you push — catch errors locally.
+Check your CI/CD pipelines for mistakes in your own pipeline.
+
+The action downloads the prebuilt `pipechecker` binary for the runner (seconds, not minutes). Only if no binary exists for the platform does it build from source with `cargo install`.
 
 ## Usage
 
 ```yaml
-name: CI Pipeline Check
+name: Pipeline check
 on: [push, pull_request]
 
 jobs:
@@ -13,54 +15,43 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Ayyankhan101/PipeCheck/actions/pipecheck@v0.2.9
+      - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
 ```
+
+Pin to a release tag (for example `@v0.4.3`) instead of `@main` if you want updates only when you choose.
 
 ## Inputs
 
-| Input | Required | Default | Description |
-|-------|----------|---------|-------------|
-| `path` | No | `.github/workflows` | Path to workflow file(s) |
-| `strict` | No | `false` | Exit with error on warnings |
-| `fail-on-warning` | No | `false` | Treat warnings as errors |
-| `diff` | No | `false` | Check only changed files |
-| `diff-branch` | No | `main` | Base branch for diff mode |
-| `args` | No | `''` | Additional arguments |
+| Input | Default | Description |
+|-------|---------|-------------|
+| `path` | `.github/workflows` | File or folder to check |
+| `strict` | `false` | Fail on warnings too |
+| `fail-on-warning` | `false` | Same as `strict` |
+| `diff` | `false` | Check only files changed since the base branch |
+| `diff-branch` | `main` | Base branch for `diff` |
+| `args` | `''` | Extra arguments, for example `--format sarif` |
 
 ## Examples
 
-### Check all workflows strictly
-
 ```yaml
-- uses: Ayyankhan101/PipeCheck/actions/pipecheck@v0.2.9
+# strict, only changed files
+- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
   with:
     strict: true
-```
-
-### Check only changed files
-
-```yaml
-- uses: Ayyankhan101/PipeCheck/actions/pipecheck@v0.2.9
-  with:
     diff: true
-    diff-branch: main
-```
 
-### Custom path
-
-```yaml
-- uses: Ayyankhan101/PipeCheck/actions/pipecheck@v0.2.9
+# one GitLab file
+- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
   with:
     path: .gitlab-ci.yml
-```
 
-### Additional arguments
-
-```yaml
-- uses: Ayyankhan101/PipeCheck/actions/pipecheck@v0.2.9
+# extra arguments
+- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
   with:
     args: '--quiet --format json'
 ```
+
+Inputs are passed to the shell through environment variables, never pasted into the script.
 
 ## License
 

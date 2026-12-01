@@ -184,7 +184,9 @@ pub fn fix_content(content: &str) -> FixResult {
                 && !uses_value.starts_with("./")
             {
                 if let Some(pinned) = action_map.get(uses_value) {
-                    let new_line = format!("{}uses: {}", " ".repeat(indent), pinned);
+                    // keep the list dash of `- uses:`, or the file stops being valid YAML
+                    let dash = if trimmed.starts_with("- ") { "- " } else { "" };
+                    let new_line = format!("{}{}uses: {}", " ".repeat(indent), dash, pinned);
                     changes.push(new_line);
                     fixed += 1;
                     continue;
@@ -198,28 +200,20 @@ pub fn fix_content(content: &str) -> FixResult {
             }
         }
 
-        // Check for Docker :latest tags in image: or container: lines
-        if trimmed.starts_with("image:")
-            || trimmed.starts_with("- image:")
-            || trimmed.starts_with("container:")
-        {
-            // For container: the image is usually on the next line, skip here
-            if !trimmed.starts_with("container:") {
-                let image_val = trimmed
-                    .trim_start_matches("image:")
-                    .trim_start_matches("- image:")
-                    .trim();
-                if let Some(pinned) = docker_map.get(image_val) {
-                    let prefix = if trimmed.starts_with("- image:") {
-                        "- image:"
-                    } else {
-                        "image:"
-                    };
-                    let new_line = format!("{}{} {}", " ".repeat(indent), prefix, pinned);
-                    changes.push(new_line);
-                    fixed += 1;
-                    continue;
-                }
+        // Check for Docker :latest tags in `image:` lines and in the one-line form `container: node:latest`
+        let docker_key = ["- image:", "image:", "container:"]
+            .into_iter()
+            .find(|k| trimmed.starts_with(k));
+        if let Some(key) = docker_key {
+            let image_val = trimmed[key.len()..]
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'');
+            if let Some(pinned) = docker_map.get(image_val) {
+                let new_line = format!("{}{} {}", " ".repeat(indent), key, pinned);
+                changes.push(new_line);
+                fixed += 1;
+                continue;
             }
         }
 
@@ -254,6 +248,44 @@ jobs:
             .changes
             .iter()
             .any(|c| c.contains("actions/setup-node@v4")));
+    }
+
+    #[test]
+    fn fixed_output_is_still_valid_yaml_with_list_items_intact() {
+        let input = "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    container: node:latest\n    steps:\n      - uses: actions/checkout\n      - uses: actions/setup-node\n        with:\n          node-version: 20\n      - run: echo hi\n";
+        let result = fix_content(input);
+        assert_eq!(result.fixed, 3);
+        let out = result.changes.join("\n");
+        assert!(
+            out.contains("      - uses: actions/checkout@v4"),
+            "dash lost:\n{out}"
+        );
+        assert!(out.contains("      - uses: actions/setup-node@v4"));
+        assert!(out.contains("    container: node:20-alpine"));
+        let doc: serde_yaml::Value = serde_yaml::from_str(&out).expect("fixed file must parse");
+        let steps = doc["jobs"]["build"]["steps"]
+            .as_sequence()
+            .expect("steps stay a list");
+        assert_eq!(steps.len(), 3);
+        assert_eq!(steps[0]["uses"], "actions/checkout@v4");
+        assert_eq!(steps[1]["with"]["node-version"], 20);
+    }
+
+    #[test]
+    fn fix_file_writes_a_file_the_linter_can_still_read() {
+        let dir = std::env::temp_dir().join(format!("pipechecker_fix_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ci.yml");
+        std::fs::write(
+            &path,
+            "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout\n      - run: echo hi\n",
+        )
+        .unwrap();
+        let r = fix_file(path.to_str().unwrap(), false).unwrap();
+        assert_eq!(r.fixed, 1);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.ends_with('\n'));
+        assert!(crate::audit_content(&text, crate::AuditOptions::default()).is_ok());
     }
 
     #[test]
