@@ -79,6 +79,29 @@ jobs:
           print(f"## Code Coverage\n**{c / t * 100:.1f}%** ({c}/{t} lines)")
           PYEOF
 
+  # Runs the GitHub Action exactly as a user's workflow would: prebuilt binary download, then a real check.
+  action:
+    name: Action
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check a valid file
+        uses: ./.github/actions/pipecheck
+        with:
+          path: tests/fixtures/github/valid.yml
+      - name: A bad file must fail the action
+        id: bad
+        uses: ./.github/actions/pipecheck
+        continue-on-error: true
+        with:
+          path: tests/fixtures/github/circular.yml
+      - name: The failure was reported
+        if: steps.bad.outcome != 'failure'
+        run: |
+          echo "circular.yml should have failed the action" >&2
+          exit 1
+
   test:
     name: Test (${{ matrix.target }})
     runs-on: ${{ matrix.os }}

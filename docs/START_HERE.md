@@ -1,108 +1,70 @@
-# Getting Started with Pipechecker
+# Getting started with PipeChecker
 
-Pipechecker validates your CI/CD pipeline configuration **before** you push — catching circular dependencies, missing secrets, unpinned actions, and other issues early.
+PipeChecker reads your CI/CD pipeline files and finds mistakes **before** you push: broken job graphs, missing time limits, risky permissions, unpinned actions and hardcoded secrets.
 
-## Quick Start
+## Install
 
 ```bash
-# Auto-detect and check your workflow
-pipechecker
-
-# Check all workflows
-pipechecker --all
-
-# Detailed output
-pipechecker --verbose
+cargo install pipechecker        # crates.io
+npm install -g pipechecker       # npm (ships prebuilt binaries)
 ```
 
-## Installation
+## First run
 
 ```bash
-# Via Cargo (recommended)
-cargo install pipechecker
-
-# Via npm
-npm install -g pipechecker
-```
-
-## What It Checks
-
-| Auditor | Rules | Description |
-|---------|-------|-------------|
-| Syntax | PC002-PC005 | Empty pipelines, duplicate jobs, missing deps |
-| DAG | PC001 | Circular job dependencies |
-| Secrets | PC006-PC008 | Hardcoded secrets in env vars |
-| Pinning | PC009-PC010 | Unpinned actions, Docker :latest |
-| Timeout | PC011 | Missing job timeout-minutes |
-| Permissions | PC014 | Missing permissions block (GitHub) |
-| Schema | PC012-PC013, PC015 | Missing keys, invalid structure |
-| Concurrency | PC016 | Missing cancel-in-progress |
-| Artifacts | PC017 | Missing artifact retention config |
-
-## Examples
-
-```bash
-# Auto-detect and audit
-pipechecker
-
-# Check specific file
+pipechecker                      # auto-detect the pipeline in this folder
+pipechecker --all                # every workflow file
 pipechecker .github/workflows/ci.yml
-
-# Check all workflows with strict rules
-pipechecker --all --strict
-
-# Check only files changed since main
-pipechecker --diff --diff-branch main
-
-# Interactive terminal UI
-pipechecker --tui
-
-# Auto-fix unpinned actions
-pipechecker --fix
-
-# CI integration
-pipechecker --ci
-
-# Explain a rule
-pipechecker --explain PC005
-
-# Watch for changes
-pipechecker --watch
+pipechecker --explain PC005      # what a rule means and how to fix it
 ```
 
-## Configuration
+Exit code is non-zero when errors are found (or warnings, with `--strict`).
 
-Create `.pipecheckerrc.yml` in your project root to customize checks:
+## Three ways to see the result
+
+| Command | What you get |
+|---|---|
+| `pipechecker` | A text report with line numbers and fixes |
+| `pipechecker hack` | An animated terminal scan: job graph, check tiles, the secret detector's neurons firing |
+| `pipechecker gui` | A browser control panel for your project: edit, check, fix, config, console, plus a Proof page |
+
+## What it checks
+
+| Group | Rules |
+|---|---|
+| Structure | PC001 empty pipeline, PC002 duplicate job, PC003 job without steps, PC012 no trigger, PC013 no `runs-on`, PC015 invalid YAML |
+| Job graph | PC004 missing dependency, PC005 circular dependency |
+| Secrets | PC006 hardcoded secret (learned detector), PC007 secret reference, PC008 undeclared env var, PC023 insecure `pull_request_target` |
+| Reproducibility | PC009 unpinned action, PC010 Docker `:latest`, PC019 deprecated action or command |
+| Time and cost | PC011 no timeout, PC020 timeout over 60 min, PC021 no concurrency, PC022 large matrix without `fail-fast`, PC025 timeout far above real run times (`--run-history`) |
+| Safety | PC014 no `permissions:`, PC016 no `cancel-in-progress`, PC017 static cache key, PC018 artifact without retention |
+
+## Everyday commands
+
+```bash
+pipechecker --all --strict       # warnings fail too
+pipechecker --diff               # only files changed since main
+pipechecker --fix                # pin unversioned actions and :latest images (--fix-dry-run to preview)
+pipechecker --init --template node
+pipechecker --install-hook       # check before every commit
+pipechecker --watch              # re-check on every save
+pipechecker --ci                 # quiet, strict, JSON: for pipelines
+```
+
+## Configure
+
+`.pipecheckerrc.yml` in your project root (copy `.pipecheckerrc.example.yml`):
 
 ```yaml
 ignore:
   - .github/workflows/old-*.yml
-
 rules:
-  circular_dependencies: true
-  missing_secrets: true
-  docker_latest_tag: true
-  timeout_validation: true
-  permissions_check: true
-  schema_validation: true
-  concurrency_validation: true
-  artifacts_check: true
+  timeout_validation: false      # turn a check off
+  ml_secret_detection: true      # the learned detector for PC006
 ```
 
-## Pre-commit Hook
+## Supported platforms
 
-```bash
-pipechecker --install-hook
-```
+GitHub Actions (`.github/workflows/*.yml`), GitLab CI (`.gitlab-ci.yml`) and CircleCI (`.circleci/config.yml`).
 
-Runs `pipechecker --all --strict` before every commit.
-
-## Supported Platforms
-
-- GitHub Actions (`.github/workflows/*.yml`)
-- GitLab CI (`.gitlab-ci.yml`)
-- CircleCI (`.circleci/config.yml`)
-
----
-
-Need details? See `docs/COMPLETE_GUIDE.md` or `pipechecker --help`.
+More: [Complete guide](COMPLETE_GUIDE.md) · [Quick reference](QUICK_REFERENCE.md) · [Terminal UI](TUI_GUIDE.md) · [Secret detector](ML_SECRET_DETECTOR.md)

@@ -69,7 +69,12 @@ pipechecker --diff --diff-branch main
 | `--diff` | Only check changed files |
 | `--diff-branch <name>` | Base branch for diff (default: main) |
 | `--watch` | Watch for changes and re-check |
-| `--tui` | Interactive terminal UI |
+| `--tui` | Plain terminal file browser |
+| `hack` (subcommand) | Animated terminal scan |
+| `gui` (subcommand) | Browser control panel (`--port`, `--dir`, `--library`, `--no-open`) |
+| `--fix-dry-run` | With `--fix`, show the changes without writing |
+| `--run-history <file>` | Run durations for PC025 |
+| `--format sarif` | SARIF output for code scanning |
 | `--fix` | Auto-fix unpinned actions / Docker images |
 | `--no-pinning` | Skip action pinning checks |
 | `--no-permissions` | Skip permissions checks |
@@ -78,65 +83,35 @@ pipechecker --diff --diff-branch main
 | `--init --template <name>` | Scaffold a workflow from template |
 | `--install-hook` | Install git pre-commit hook |
 
-## Auditors
+## Rules
 
-### 1. Syntax Auditor (PC002-PC005)
-Checks for structural issues: empty pipelines, duplicate job IDs, jobs without steps, and missing dependency targets.
+Run `pipechecker --explain PCxxx` for any rule. GitHub Actions has the full set; GitLab CI and CircleCI get the structure, graph, secret and timeout checks.
 
-### 2. DAG Auditor (PC001)
-Uses Tarjan's algorithm to detect circular job dependencies. Reports the exact cycle path with job names.
+| Group | Rules |
+|---|---|
+| Structure | PC001 empty pipeline, PC002 duplicate job id, PC003 job without steps, PC012 no trigger, PC013 no `runs-on`, PC015 invalid YAML |
+| Job graph | PC004 missing dependency, PC005 circular dependency (Tarjan's algorithm, reports the exact cycle) |
+| Secrets | PC006 hardcoded secret, PC007 secret reference, PC008 undeclared `${{ env.* }}`, PC023 insecure `pull_request_target` |
+| Reproducibility | PC009 action without a version, PC010 Docker `:latest`, PC019 deprecated action or command |
+| Time and cost | PC011 no timeout, PC020 timeout over 60 minutes, PC021 no concurrency group, PC022 large matrix without `fail-fast`, PC025 timeout far above real run times |
+| Safety | PC014 no `permissions:` block, PC016 no `cancel-in-progress`, PC017 static cache key, PC018 artifact without retention |
 
-### 3. Secrets Auditor (PC006-PC008)
-Scans environment variables at all levels (workflow, job, step) for hardcoded secrets, suspicious key names, and undeclared `${{ env.* }}` references.
+### The learned secret detector (PC006)
+PC006 combines exact rules (skip references, numbers, versions, hashes) with a small neural network (64 neurons) that scores every other `env:` and `with:` value. See [ML_SECRET_DETECTOR.md](ML_SECRET_DETECTOR.md). Switch it off with `ml_secret_detection: false`.
 
-### 4. Pinning Auditor (PC009-PC010)
-Warns about GitHub Actions without a version pin (`@v4`, `@v3`, etc.) and Docker images using the `:latest` tag.
-
-### 5. Timeout Auditor (PC011)
-Warns when jobs lack `timeout-minutes` (GitHub), `timeout` (GitLab), or `max_time` (CircleCI).
-
-### 6. Permissions Auditor (PC014)
-Checks that GitHub Actions jobs have explicit `permissions:` blocks instead of inheriting repo-level defaults.
-
-### 7. Schema Auditor (PC012-PC013, PC015)
-Validates YAML structure against provider-specific expectations: required keys, valid job structures, and known keywords.
-
-### 8. Concurrency Auditor (PC016)
-Checks that jobs using `concurrency:` groups have `cancel-in-progress: true`.
-
-### 9. Artifacts Auditor (PC017)
-Checks for artifact retention configuration in GitHub Actions upload-artifact steps.
-
-## Configuration File
-
-Place `.pipecheckerrc.yml` in your project root:
-
-```yaml
-# Files/patterns to ignore
-ignore:
-  - .github/workflows/old-*.yml
-  - templates/
-
-# Rule toggles (all default to true)
-rules:
-  circular_dependencies: true
-  missing_secrets: true
-  docker_latest_tag: true
-  timeout_validation: true
-  permissions_check: true
-  schema_validation: true
-  concurrency_validation: true
-  artifacts_check: true
-```
+### Run-history rule (PC025)
+`--run-history runs.json` supplies recent run durations; PC025 warns when a job's time limit is at least 10 times longer than the workflow ever runs. It is off without that file.
 
 ## Auto-Fix
 
-The `--fix` command pins unpinned GitHub Actions and Docker `:latest` tags to known safe versions:
+`--fix` adds a version to a known action that has none, and pins a `:latest` Docker image (`image:` lines and the one-line `container: node:latest`) to a known version:
 
-- `actions/checkout` → `actions/checkout@v4`
+- `uses: actions/checkout` → `uses: actions/checkout@v4`
 - `node:latest` → `node:20-alpine`
 - `postgres:latest` → `postgres:16-alpine`
-- And 20+ more mappings
+- and about 50 more actions and images
+
+It only touches those lines, keeps list dashes and indentation, and warns about actions it does not know. Preview first with `--fix --fix-dry-run`. `--fix` edits the file in place without a backup, so commit first; the dashboard's Apply fix keeps a copy in `.pipechecker-backups/`.
 
 ## Pre-commit Hook
 
@@ -146,26 +121,9 @@ pipechecker --install-hook
 
 Installs a hook that runs `pipechecker --all --strict` on staged workflow files before every commit.
 
-## Release Process
+## Releasing
 
-### Creating a New Release
-
-1. Update version in `Cargo.toml` and `package.json`
-2. Update `CHANGELOG.md`
-3. Commit and push:
-   ```bash
-   git add .
-   git commit -m "chore: bump to v0.X.Y"
-   git tag v0.X.Y
-   git push origin main --tags
-   ```
-4. GitHub Actions builds binaries, creates release, publishes to crates.io
-5. If npm publish fails, ensure `NPM_TOKEN` is an Automation token (2FA bypass)
-
-### Required GitHub Secrets
-
-- `NPM_TOKEN` — npm Automation token
-- `CARGO_TOKEN` — crates.io API token
+See [RELEASING.md](RELEASING.md).
 
 ## Troubleshooting
 
