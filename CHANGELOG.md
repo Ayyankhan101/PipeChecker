@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-01
+
 ### Removed
 - **The `network` feature and the `reqwest` dependency.** The "network" feature only gated the pinning auditor, which does static text checks and never touched the network; `reqwest` was used solely to define an error type nothing created. The dependency tree drops from 336 to 139 lines, and the old `--no-default-features` build failure is gone with the feature. **Breaking for library users:** `PipecheckError::NetworkError` and the `network` / `wasm` Cargo features no longer exist; the pinning auditor is always built in.
 - **Unused `tokio` dependency.**
