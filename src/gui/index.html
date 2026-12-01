@@ -431,6 +431,52 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
 .xdot { box-shadow: 0 0 8px currentColor; }
 ::selection { background: var(--scan); color: #00140b; }
 ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-track { background: #00140b; } ::-webkit-scrollbar-thumb { background: var(--line); border: 1px solid #00140b; } ::-webkit-scrollbar-thumb:hover { background: var(--scan); }
+
+/* ===== flow nav, plain-words boxes, folder window ===== */
+.tabs { overflow-x: auto; max-width: 100%; }
+.tab .nn { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid currentColor; border-radius: 50% !important; font-size: 11px; margin-right: 7px; }
+.tab[aria-selected="true"] .nn { background: #00140b; border-color: #00140b; color: var(--scan); }
+.inwords { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-left: 4px solid var(--scan); background: rgba(0,255,140,.05); padding: 12px 14px; font-size: 15px; line-height: 1.6; color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 500; }
+.inwords .ic { width: 22px; height: 22px; color: var(--scan); flex: none; margin-top: 2px; }
+.inwords b { color: var(--scan); }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .trio { grid-template-columns: 1fr; } }
+.trio .card { align-content: start; }
+.leak { margin: 0; background: #000604; border: 1px solid var(--line); padding: 12px; font: 12.5px/1.7 var(--mono); white-space: pre; overflow: auto; color: #b8ffd9; }
+.leak .hl { background: rgba(255,70,70,.3); outline: 1px solid var(--bad); color: #fff; padding: 0 2px; }
+.bignum { font: 800 clamp(46px, 7vw, 76px)/1 var(--mono); text-shadow: 0 0 20px currentColor; font-variant-numeric: tabular-nums; }
+.bignum.bad { color: var(--bad); } .bignum.good { color: var(--ok); }
+.cap { font-size: 14px; line-height: 1.5; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.pflow { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+.pf { flex: 1; min-width: 170px; border: 1px solid var(--line); padding: 12px; display: grid; gap: 6px; align-content: start; background: var(--panel2); }
+.pf .ic { width: 26px; height: 26px; color: var(--scan); } .pf b { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--scan); } .pf span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.pf.brainbox { border-color: var(--scan); box-shadow: 0 0 18px rgba(0,255,140,.25); }
+.pfa { align-self: center; color: var(--muted); } .pfa .ic { width: 22px; height: 22px; }
+.cta { display: flex; justify-content: flex-end; padding-top: 4px; }
+.cta .btn { font-size: 15px; padding: 12px 20px; letter-spacing: .12em; }
+.dimfile { opacity: .55; }
+.prov { font: 700 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); padding: 1px 6px; white-space: nowrap; }
+.pickrow { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.pickrow input { min-width: 0; }
+.picker-back { position: fixed; inset: 0; z-index: 90; background: rgba(0,8,5,.84); display: grid; place-items: center; padding: 16px; }
+.picker { width: min(780px, 100%); max-height: min(660px, 94vh); display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto; background: #020f09; border: 1px solid var(--scan); box-shadow: 0 0 44px rgba(0,255,140,.28); }
+.picker .pkhead { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.picker .pkhead h2 { margin: 0; }
+.picker .pq, .picker .ppath, .picker .pcrumbs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 14px; }
+.picker .ppath input { flex: 1; min-width: 0; }
+.picker .pcrumbs { gap: 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.crumb { background: none; border: 0; color: var(--scan); padding: 2px 4px; text-decoration: underline; text-underline-offset: 3px; }
+.sep { color: var(--muted); }
+.plist { overflow: auto; padding: 6px 8px; display: grid; gap: 2px; align-content: start; }
+.prow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; border: 1px solid transparent; background: none; padding: 6px 8px; font-size: 14px; color: var(--ink); }
+.prow:hover { border-color: var(--line); background: rgba(0,255,140,.06); }
+.prow.sel { border-color: var(--scan); background: var(--scan-soft); }
+.prow .ic { width: 18px; height: 18px; color: var(--scan); } .prow.dirrow .ic { color: var(--warn); }
+.prow b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow small { color: var(--muted); font-size: 11.5px; }
+.picker .pfoot { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.picker .pfoot .small { flex: 1; min-width: 180px; }
+
 /* boot sequence */
 #boot { position: fixed; inset: 0; z-index: 100; background: #000805; display: grid; place-items: center; transition: opacity .4s; cursor: pointer; }
 #boot.out { opacity: 0; pointer-events: none; }
@@ -486,7 +532,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
 <header class="top"><div class="wrap">
   <span class="brand">Pipe<b>Checker</b></span><span class="sub">// CI/CD threat scanner</span>
   <span class="mode" id="mode"><i></i><span>…</span></span>
-  <div class="tabs" role="tablist"><button class="tab" id="tab-project" role="tab" aria-selected="false" hidden><svg class="ic"><use href="#i-term"/></svg>Project</button><button class="tab" id="tab-scan" role="tab" aria-selected="true"><svg class="ic"><use href="#i-flow"/></svg>Scan</button><button class="tab" id="tab-proof" role="tab" aria-selected="false"><svg class="ic"><use href="#i-proof"/></svg>Proof</button></div>
+  <div class="tabs" role="tablist"><button class="tab" id="tab-why" role="tab" aria-selected="true"><span class="nn">1</span>Why</button><button class="tab" id="tab-scan" role="tab" aria-selected="false"><span class="nn">2</span>Try it</button><button class="tab" id="tab-brain" role="tab" aria-selected="false"><span class="nn">3</span>Brain</button><button class="tab" id="tab-proof" role="tab" aria-selected="false"><span class="nn">4</span>Proof</button><button class="tab" id="tab-project" role="tab" aria-selected="false" hidden><svg class="ic"><use href="#i-term"/></svg>Workbench</button></div>
   <span class="grow"></span>
   <button class="icon-btn" id="skip" aria-pressed="false" title="Skip animation" aria-label="Skip animation"><svg class="ic"><use href="#i-skip"/></svg></button>
   <button class="icon-btn" id="theme" title="CRT effects on / off" aria-label="Turn the rain and scanlines on or off"><svg class="ic"><use href="#i-moon"/></svg></button>
@@ -497,7 +543,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
     <div class="pj">
       <div class="stack">
         <div class="card">
-          <div class="row"><svg class="ic"><use href="#i-open"/></svg><input type="text" id="pjPath" class="grow" aria-label="Project folder"><button class="btn" id="pjOpen">Open</button></div>
+          <div class="row"><svg class="ic"><use href="#i-open"/></svg><input type="text" id="pjPath" class="grow" aria-label="Project folder"><button class="btn" id="pjBrowse">Browse…</button><button class="btn" id="pjOpen">Open</button></div>
           <div class="row" id="pjMeta"></div>
           <div class="pjfiles" id="pjFiles"></div>
           <div class="btns"><button class="btn primary" id="pjAll"><svg class="ic"><use href="#i-play"/></svg>Audit all</button><button class="btn" id="pjRefresh"><svg class="ic"><use href="#i-order"/></svg>Refresh</button><label class="btn tg" style="gap:6px"><input type="checkbox" id="pjWatch">Watch</label></div>
@@ -547,14 +593,29 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
   </section>
   <div class="layout" id="layout">
     <div class="stack">
+      <div class="card" id="pickCard">
+        <h2>① Choose what to scan</h2>
+        <div class="inwords"><svg class="ic"><use href="#i-tip"/></svg><span>Pick a <b>folder</b> and PipeChecker finds every YAML file inside it, or pick <b>one file</b>. Not sure? Try an example below.</span></div>
+        <div id="pickLive">
+          <div class="btns"><button class="btn primary" id="pickFolder"><svg class="ic"><use href="#i-open"/></svg>Choose a folder…</button><button class="btn" id="pickFile"><svg class="ic"><use href="#i-file"/></svg>Choose a YAML file…</button></div>
+          <div class="pickrow"><input type="text" id="pickPath" placeholder="…or paste a folder or file path" aria-label="Folder or file path"><button class="btn" id="pickGo">Go</button></div>
+          <div class="small" id="tryInfo"></div>
+          <div class="pjfiles" id="tryFiles"></div>
+          <div class="btns" id="tryAllRow" hidden><button class="btn" id="tryAll">Check every pipeline</button></div>
+        </div>
+        <div class="small" id="pickReplay" hidden>This hosted copy replays the examples. Run <b>pipechecker gui</b> on your computer to choose your own folder.</div>
+        <div class="small">Or try an example:</div>
+        <div class="samples" id="samples" role="group" aria-label="Example pipelines"></div>
+      </div>
       <div class="card" id="libCard" hidden>
+        <h2>Or open one the brain was tested on</h2>
+        <div class="small">3,302 real public pipelines. Files marked TEST belong to projects the brain never saw while it was learning.</div>
         <div class="libhead"><svg class="ic"><use href="#i-grid"/></svg><input id="libSearch" type="search" placeholder="Search 3,302 workflows" aria-label="Search the library"></div>
         <div class="libtabs" id="libTabs"></div>
         <div class="libgrid" id="libGrid"></div>
       </div>
       <div class="card">
-        <div class="samples" id="samples" role="group" aria-label="Example pipelines"></div>
-        <div class="row" id="filesRow" hidden><svg class="ic"><use href="#i-open"/></svg><select id="fileSelect" aria-label="Files in this project" style="flex:1;min-width:0"></select></div>
+        <h2>② The file, and the scan</h2>
         <div class="editor" id="editor">
           <div class="gutter" id="gutter" aria-hidden="true"></div>
           <div class="code"><div class="bands" id="bands"></div><textarea id="src" spellcheck="false" aria-label="Pipeline YAML"></textarea><div class="beam" id="beam"></div></div>
@@ -565,10 +626,6 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
           <button class="icon-btn" id="wide" aria-pressed="false" title="Bigger editor" aria-label="Bigger editor"><svg class="ic"><use href="#i-expand"/></svg></button>
           <label class="icon-btn" style="cursor:pointer" title="Open a file" aria-label="Open a file"><svg class="ic"><use href="#i-open"/></svg><input id="upload" type="file" accept=".yml,.yaml,text/yaml" hidden></label>
         </div>
-      </div>
-      <div class="card" id="repoCard" hidden>
-        <div class="row"><h2>Project</h2><span class="grow"></span><button class="icon-btn" id="scanAll" title="Scan every file" aria-label="Scan every file"><svg class="ic"><use href="#i-grid"/></svg></button></div>
-        <div class="heat" id="heat"></div>
       </div>
     </div>
 
@@ -585,10 +642,11 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
           </div>
         </div>
       </div>
-      <div class="card"><h2>Jobs</h2><div class="map" id="map"><div class="empty" style="margin:10px"><svg class="ic"><use href="#i-flow"/></svg></div></div></div>
-      <div class="card"><h2>Checks</h2><div class="tiles" id="tiles"></div></div>
-      <div class="card"><h2>Findings</h2><div class="chips" id="chips"></div><div id="detail"></div></div>
-      <div class="card"><h2>Secret brain</h2><div class="skipped" id="skipped"></div><div class="beads" id="beads"><div class="empty"><svg class="ic"><use href="#i-brain"/></svg></div></div></div>
+      <div class="card"><h2>③ What it found</h2><div class="small">Click a finding for the plain-words explanation and the fix.</div><div class="chips" id="chips"></div><div id="detail"></div></div>
+      <div class="card"><h2>④ The brain's verdict on every value</h2><div class="small">Each value that could be a password gets a score. Green = harmless, red = looks like a key. Skipped values are obvious things (numbers, versions, hashes).</div><div class="skipped" id="skipped"></div><div class="beads" id="beads"><div class="empty"><svg class="ic"><use href="#i-brain"/></svg></div></div></div>
+      <div class="card"><h2>The steps, and who waits for whom</h2><div class="map" id="map"><div class="empty" style="margin:10px"><svg class="ic"><use href="#i-flow"/></svg></div></div></div>
+      <div class="card"><h2>The safety checks</h2><div class="tiles" id="tiles"></div></div>
+      <div class="cta"><button class="btn primary" id="ctaBrain">Next: how the brain decides <svg class="ic"><use href="#i-arrow"/></svg></button></div>
     </div>
   </div>
 <section id="proof" hidden>
@@ -833,7 +891,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
     let report;
     try { report = await audit(name, text, currentSample); }
     catch (e) {
-      done(); const d = el('div', 'detail error'); d.append(icon('x'), el('b', null, e.unreadable ? 'Cannot read this file' : 'Cannot run'), el('div', 'raw', e.message)); $('detail').append(d); return;
+      done(); const d = el('div', 'detail error'); d.append(icon('x'), el('b', null, e.unreadable ? 'This file is not a pipeline PipeChecker knows' : 'Cannot run'), el('div', 'raw', e.unreadable ? 'PipeChecker reads GitHub Actions, GitLab CI and CircleCI files. Detail: ' + e.message : e.message)); $('detail').append(d); return;
     }
     if (token !== runToken) return;
     phaseOn('read');
@@ -878,57 +936,63 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
   $('theme').onclick = () => fxSet(document.documentElement.dataset.fx === 'off');
 
   // live-only: files found in the project folder, as heat tiles
-  async function liveFiles() {
-    const j = await (await fetch('/api/files')).json(); if (!j.files.length) return;
-    $('filesRow').hidden = false; $('repoCard').hidden = false; const sel = $('fileSelect'); sel.replaceChildren(el('option', null, '…'));
-    j.files.forEach((f) => { const o = el('option', null, f); o.value = f; sel.append(o); });
-    const load = async (f) => { const r = await (await fetch('/api/file?path=' + encodeURIComponent(f))).json(); document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', 'false')); setText(r.content, null); sel.value = f; };
-    sel.onchange = () => { if (sel.value) load(sel.value); };
-    $('scanAll').onclick = async () => {
-      const heat = $('heat'); heat.replaceChildren();
-      for (const f of j.files) {
-        const c = (await (await fetch('/api/file?path=' + encodeURIComponent(f))).json()).content;
-        const rep = await (await fetch('/api/audit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f, content: c }) })).json();
-        const t = el('button', 'ht'); t.append(el('b', null, f.split('/').pop())); t.title = f; const n = el('div', 'n');
-        if (!rep.counts) n.append(el('span', 'e', '?')); else if (!rep.counts.errors && !rep.counts.warnings) n.append(el('span', 'z', '✓')); else { n.append(el('span', 'e', '✕ ' + rep.counts.errors), el('span', 'w', '! ' + rep.counts.warnings)); }
-        t.append(n); t.onclick = () => { load(f); window.scrollTo({ top: 0, behavior: 'smooth' }); }; heat.append(t);
-      }
-    };
-  }
-
-
   // ---- views ----
   const fmt = (n) => Number(n).toLocaleString('en-US');
+  const VIEWS = ['why', 'scan', 'brain', 'proof', 'project'];
+  const STORY = ['why', 'brain', 'proof'];
   function show(v) {
-    $('layout').hidden = v !== 'scan'; $('proof').hidden = v !== 'proof'; $('project').hidden = v !== 'project';
-    ['project', 'scan', 'proof'].forEach((k) => $('tab-' + k).setAttribute('aria-selected', String(k === v)));
+    if (!VIEWS.includes(v) || (v === 'project' && mode !== 'live')) v = 'why';
+    $('layout').hidden = v !== 'scan'; $('project').hidden = v !== 'project'; $('proof').hidden = !STORY.includes(v);
+    VIEWS.forEach((k) => $('tab-' + k).setAttribute('aria-selected', String(k === v)));
     try { history.replaceState(null, '', '#' + v); } catch (e) { /* ignore */ }
     if (v === 'project' && !PJ.info) loadProject().catch(() => {});
-    if (v === 'proof') loadProof();
+    if (STORY.includes(v)) loadStory(v);
+    else window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-  $('tab-project').onclick = () => show('project'); $('tab-scan').onclick = () => show('scan'); $('tab-proof').onclick = () => show('proof');
+  VIEWS.forEach((k) => { $('tab-' + k).onclick = () => show(k); });
+  $('ctaBrain').onclick = () => show('brain');
   $('wide').onclick = () => { const b = $('wide'); const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); $('layout').classList.toggle('wide', on); };
 
 
   // ---- proof: six steps, one picture each ----
   let proofData = null, pstep = 0;
-  const STEPS = [['Problem', 'warn'], ['Brain', 'brain'], ['Training', 'hist'], ['Results', 'proof'], ['Exam', 'check'], ['Code', 'file']];
-  async function loadProof() {
+  const STEPS = [['Training', 'hist'], ['Results', 'proof'], ['Exam', 'check'], ['Code', 'file']];
+  const PLAIN = [
+    'We showed the brain about <b>50,000 examples</b>: real values from public pipelines, plus made-up key shapes. It practised 80 rounds. The <b>left line</b> is its mistakes shrinking; the <b>right line</b> is how well it does on examples it has never seen. In the second pass the hardest cases counted six times.',
+    'A fair test: <b>the same unseen cases for every method</b>. The brain raises far fewer false alarms and finds more real keys. The bottom chart shows it mostly reads the <b>value itself</b>, not just the name.',
+    'A live mini exam: <b>31 values, each labelled</b>. One dot per question, green is right, red is wrong. Click a dot to see the value. The old rule and the brain sit the same exam.',
+    'This is the <b>real code</b>. The Rust part runs inside the tool; the Python part is how the brain was trained. You can re-run all of it with the commands below.'
+  ];
+  const plain = (html) => { const d = el('div', 'inwords'); d.append(icon('tip')); const sp = el('span'); sp.innerHTML = html; d.append(sp); return d; };   // html is written in this file, never user data
+  const cta = (st, label, view) => { const d = el('div', 'cta'); const b = el('button', 'btn primary'); b.append(document.createTextNode(label + ' '), icon('arrow')); b.onclick = () => show(view); d.append(b); st.append(d); };
+  async function ensureProof() {
     if (!proofData) {
       try { proofData = mode === 'live' ? await (await fetch('/api/proof')).json() : (window.__PROOF__ || null); } catch (e) { proofData = null; }
       const st = $('stepper'); st.replaceChildren();
       STEPS.forEach(([l, ic], i) => { const b = el('button', 'step'); b.append(icon(ic), el('span', null, l)); b.onclick = () => goStep(i); st.append(b); });
     }
-    if (!proofData) { $('pstage').replaceChildren(el('div', 'empty', 'Proof data unavailable')); return; }
-    goStep(pstep);
+    return proofData;
+  }
+  async function loadStory(view) {
+    await ensureProof(); const st = $('pstage'); $('stepper').hidden = view !== 'proof';
+    if (!proofData) { st.replaceChildren(el('div', 'empty', 'Proof data unavailable')); return; }
+    if (view === 'proof') { goStep(pstep); return; }
+    st.replaceChildren(); st.style.gap = '16px';
+    if (view === 'why') { stepWhy(st, proofData); cta(st, 'Try it on a real file', 'scan'); }
+    else {
+      st.append(plain('Think of the brain as <b>64 tiny judges</b>. Each one looks at a value and votes: <b style="color:var(--bad)">red = this looks like a secret</b>, <b style="color:var(--ok)">green = harmless</b>. The votes add up to <b>one score</b>. Pick an example below, or <b>type any value</b> and watch them vote.'));
+      stepBrain(st, proofData); cta(st, 'See the proof', 'proof');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function goStep(i) {
     pstep = i; document.querySelectorAll('.step').forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('past', k < i); });
-    const st = $('pstage'); st.replaceChildren(); st.style.gap = '16px';
-    [stepProblem, stepBrain, stepTraining, stepResults, stepExam, stepCode][i](st, proofData);
+    const st = $('pstage'); st.replaceChildren(); st.style.gap = '16px'; st.append(plain(PLAIN[i]));
+    [stepTraining, stepResults, stepExam, stepCode][i](st, proofData);
     const nav = el('div', 'pnav');
     if (i > 0) { const b = el('button'); b.append(icon('arrow'), el('span', null, STEPS[i - 1][0])); b.firstChild.style.transform = 'scaleX(-1)'; b.onclick = () => goStep(i - 1); nav.append(b); }
     if (i < STEPS.length - 1) { const b = el('button', 'next'); b.append(el('span', null, STEPS[i + 1][0]), icon('arrow')); b.onclick = () => goStep(i + 1); nav.append(b); }
+    else if (mode === 'live') { const b = el('button', 'next'); b.append(el('span', null, 'Open the workbench'), icon('arrow')); b.onclick = () => show('project'); nav.append(b); }
     st.append(nav);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -937,12 +1001,26 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
     r.append(el('span', null, label), bar, el('b', null, value));
     requestAnimationFrame(() => requestAnimationFrame(() => { i.style.width = Math.max(1.5, Math.min(pct, 100)) + '%'; })); return r;
   }
-  function stepProblem(st, d) {
-    const r = d.evidence.real; const hero = el('div', 'hero'); hero.append(el('b', 'from', fmt(r.original)), icon('arrow'), el('b', 'to', fmt(r.brain))); hero.title = fmt(r.values) + ' real values from ' + fmt(r.workflows) + ' public workflows';
-    const bars = el('div', 'hbars'); const max = Math.log10(r.values); const pct = (n) => Math.log10(Math.max(n, 1)) / max * 100;
-    [['values', r.values, ''], ['old rule', r.original, 'bad'], ['+ filters', r.exact_rules, 'warn'], ['brain', r.brain, 'brain'], ['real keys', r.credential_looking, 'ok']].forEach(([l, n, c]) => bars.append(hrow(l, pct(n), fmt(n), c)));
-    const t = el('span', 'limit'); t.append(icon('tip'), document.createTextNode('log scale · ' + fmt(r.workflows) + ' public workflows')); const f = el('div', 'limits'); f.append(t);
-    st.append(hero, bars, f);
+  function stepWhy(st, d) {
+    const r = d.evidence.real;
+    st.append(plain('A pipeline file tells robots what to do when you save your code. People sometimes <b>type a password straight into it</b>, and anyone who can read the file can use that password. The old alarm shouted at almost everything, so people stopped listening. We trained a small <b>neural network</b> to judge the value itself, so the alarm only goes off when it matters.'));
+    const trio = el('div', 'trio');
+    const c1 = el('div', 'card'); c1.append(el('h2', null, 'What a leak looks like'));
+    const pre = el('pre', 'leak'); pre.append(document.createTextNode('env:\n  NODE_VERSION: 20\n  DEPLOY_PASSWORD: ')); const hl = el('span', 'hl', 'Zx9Qm2LkP7vR4tYw8NcB3hJf'); pre.append(hl);
+    c1.append(pre, el('div', 'cap', 'An example, not a real password. Anyone who can read this file can log in, and it stays in the history forever.'));
+    const c2 = el('div', 'card'); c2.append(el('h2', null, 'The old alarm'), el('div', 'bignum bad', fmt(r.original)), el('div', 'cap', 'alarms on ' + fmt(r.values) + ' real values from ' + fmt(r.workflows) + ' public pipelines. Almost all were harmless look-alikes: hashes, versions, web addresses.'));
+    const c3 = el('div', 'card'); c3.append(el('h2', null, 'The brain'), el('div', 'bignum good', fmt(r.brain)), el('div', 'cap', 'alarms on the same values. ' + r.credential_looking + ' of them look like real keys, so people can trust the alarm again.'));
+    trio.append(c1, c2, c3); st.append(trio);
+    const flow = el('div', 'card'); flow.append(el('h2', null, 'How it decides'));
+    const pf = el('div', 'pflow'); const box = (ic, t, d2, extra) => { const x = el('div', 'pf' + (extra ? ' ' + extra : '')); x.append(icon(ic), el('b', null, t), el('span', null, d2)); return x; };
+    const arrow = () => { const a = el('div', 'pfa'); a.append(icon('arrow')); return a; };
+    pf.append(box('file', 'A pipeline file', 'Every setting that could hold a password.'), arrow(), box('shield', 'Skip the obvious', 'Numbers, versions, hashes and references are never secrets.'), arrow(), box('brain', 'The brain reads the value', '64 neurons look at its shape, length and key name, then vote.', 'brainbox'), arrow(), box('warn', 'Alarm only if it looks like a key', 'So an alarm means something.'));
+    flow.append(pf); st.append(flow);
+    const bars = el('div', 'card'); bars.append(el('h2', null, 'How many alarms, step by step'));
+    const hb = el('div', 'hbars'); const max = Math.log10(r.values); const pct = (n) => Math.log10(Math.max(n, 1)) / max * 100;
+    [['all values', r.values, ''], ['old rule', r.original, 'bad'], ['+ skip obvious', r.exact_rules, 'warn'], ['the brain', r.brain, 'brain'], ['real keys', r.credential_looking, 'ok']].forEach(([l, n, c]) => hb.append(hrow(l, pct(n), fmt(n), c)));
+    bars.append(hb, el('div', 'cap', 'Log scale: each step is a big drop. Honest limits: the training keys are made up from public key formats, not leaked ones, and the real-key count rests on a few values.'));
+    st.append(bars);
   }
 
   const cls = (ch) => /[A-Z]/.test(ch) ? 'u' : /[a-z]/.test(ch) ? 'l' : /[0-9]/.test(ch) ? 'd' : 's';
@@ -1121,11 +1199,12 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
   }
   function renderFiles() {
     const box = $('pjFiles'); box.replaceChildren(); const files = (PJ.info && PJ.info.files) || [];
-    if (!files.length) { box.append(el('div', 'empty', 'No workflow files here')); return; }
+    if (!files.length) { box.append(el('div', 'empty', 'No YAML files here')); return; }
     files.forEach((f) => {
       const b = el('button', 'pjfile' + (PJ.sel === f.path ? ' sel' : '')); b.append(el('b', null, f.path)); b.title = f.path;
       const s = PJ.status[f.path]; if (s) { const st = el('span', 'st'); if (s.errors || s.warnings) { st.append(el('span', 'e', '✕' + s.errors), el('span', 'w', '!' + s.warnings)); } else st.append(el('span', 'z', '✓')); b.append(st); }
       if (PJ.sel === f.path && dirty()) b.append(el('span', 'dirty'));
+      if (!f.pipeline) b.classList.add('dimfile'); b.append(el('span', 'prov', f.provider || 'not a pipeline'));
       b.onclick = () => selectFile(f.path); box.append(b);
     });
   }
@@ -1175,7 +1254,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
     }
   }
   async function auditAll() {
-    const files = PJ.info.files; runCli(['--all', ...flags()]);
+    const files = PJ.info.files.filter((f) => f.pipeline); if (files.some((f) => /^(\.github\/workflows\/|\.circleci\/config\.|\.gitlab-ci\.)/.test(f.path))) runCli(['--all', ...flags()]);
     for (const f of files) {
       try { const c = (await call('/api/file?path=' + encodeURIComponent(f.path))).content; const r = await call('/api/audit', { name: f.path, content: c, options: PJ.opts }); PJ.status[f.path] = { errors: r.counts.errors, warnings: r.counts.warnings }; } catch (e) { PJ.status[f.path] = { errors: 1, warnings: 0 }; }
       renderFiles();
@@ -1200,7 +1279,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
   }
   function splitArgs(t) { const out = []; t.replace(/"([^"]*)"|(\S+)/g, (_, q, w) => { out.push(q !== undefined ? q : w); return ''; }); return out; }
   function wireProject() {
-    $('pjOpen').onclick = () => loadProject($('pjPath').value.trim()).catch((e) => toast(e.message));
+    $('pjOpen').onclick = () => { const v = $('pjPath').value.trim(); if (v) openProject(v, false).catch((e) => toast(e.message)); };
     $('pjPath').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pjOpen').click(); });
     $('pjRefresh').onclick = () => loadProject().catch((e) => toast(e.message));
     $('pjAll').onclick = auditAll; $('pjSave').onclick = saveFile; $('pjCheck').onclick = () => checkFile();
@@ -1264,6 +1343,87 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
     const t = setInterval(() => { if (i < lines.length) { pre.append(el('div', i === lines.length - 1 ? '' : '', lines[i])); i++; } else done(); }, 230);
     b.onclick = done; addEventListener('keydown', done, { once: true });
   })();
+
+  // ---- choosing a folder or a file: the picker window, and opening a project ----
+  const TRY = { sel: null, status: {} };
+  function openPicker(opts = {}) {
+    const fileMode = opts.mode === 'file';
+    return new Promise((resolve) => {
+      const back = el('div', 'picker-back'); const box = el('div', 'picker'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Choose a folder or a YAML file'); back.append(box);
+      const head = el('div', 'pkhead'); head.append(el('h2', null, fileMode ? 'Choose a YAML file' : 'Choose a folder')); const x = el('button', 'icon-btn'); x.append(icon('x')); x.setAttribute('aria-label', 'Close'); head.append(x);
+      const quick = el('div', 'pq'); const pathRow = el('div', 'ppath'); const pin = el('input'); pin.type = 'text'; pin.placeholder = 'Type or paste a folder or a .yml path, then press Enter'; pin.setAttribute('aria-label', 'Path'); const go = el('button', 'btn', 'Go'); pathRow.append(pin, go);
+      const crumbs = el('div', 'pcrumbs'); const list = el('div', 'plist'); const foot = el('div', 'pfoot'); const status = el('span', 'small'); const cancel = el('button', 'btn', 'Cancel'); const use = el('button', 'btn primary', fileMode ? 'Use this file' : 'Use this folder'); foot.append(status, cancel, use);
+      box.append(head, quick, pathRow, crumbs, list, foot); document.body.append(back);
+      let cur = null, chosen = null, quickDone = false;
+      const onKey = (e) => { if (e.key === 'Escape') close(null); };
+      const close = (v) => { back.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
+      document.addEventListener('keydown', onKey); x.onclick = () => close(null); cancel.onclick = () => close(null); back.addEventListener('mousedown', (e) => { if (e.target === back) close(null); });
+      const sepOf = (p) => (p.includes('\\') && !p.includes('/') ? '\\' : '/');
+      const joinPath = (a, b) => a + (a.endsWith('/') || a.endsWith('\\') ? '' : sepOf(a)) + b;
+      const row = (ic, name, extra, cls, onclick) => { const r = el('button', 'prow ' + (cls || '')); r.append(icon(ic), el('b', null, name), el('small', null, extra || '')); r.onclick = onclick; return r; };
+      async function nav(path) {
+        let b; try { b = await call('/api/browse' + (path ? '?path=' + encodeURIComponent(path) : '')); } catch (e) { status.textContent = e.message; return; }
+        cur = b.path; chosen = null; pin.value = b.path;
+        crumbs.replaceChildren(); b.crumbs.forEach((c, i) => { const k = el('button', 'crumb', c.name); k.onclick = () => nav(c.path); crumbs.append(k); if (i < b.crumbs.length - 1) crumbs.append(el('span', 'sep', '›')); });
+        if (!quickDone) { quickDone = true; b.quick.forEach((q) => { const k = el('button', 'btn', q.name); k.onclick = () => nav(q.path); quick.append(k); });
+          const sysBtn = (kind, label) => { const k = el('button', 'btn', label); k.title = 'Open the normal system window to choose'; k.onclick = async () => { try { const r = await call('/api/pick', { kind }); if (r.path) close(r.path); } catch (e) { k.hidden = true; status.textContent = e.message; } }; quick.append(k); };
+          sysBtn(fileMode ? 'file' : 'folder', fileMode ? 'System window…' : 'System window…'); }
+        list.replaceChildren();
+        if (b.parent) list.append(row('arrow', '.. (up one folder)', '', 'dirrow', () => nav(b.parent)));
+        b.entries.forEach((e) => {
+          const full = joinPath(b.path, e.name);
+          if (e.kind === 'dir') list.append(row('open', e.name, e.yaml ? e.yaml + ' yaml' : '', 'dirrow', () => nav(full)));
+          else { const r = row('file', e.name, 'yaml file', '', () => { list.querySelectorAll('.prow.sel').forEach((n) => n.classList.remove('sel')); r.classList.add('sel'); chosen = full; use.textContent = 'Use this file'; use.disabled = false; }); list.append(r); }
+        });
+        if (!b.entries.length) list.append(el('div', 'empty', 'Nothing to show here'));
+        const t = b.yaml_total; const tt = t >= 400 ? '400 or more' : String(t); status.textContent = (fileMode ? 'Click a YAML file, then “Use this file”. ' : tt + ' YAML file' + (t === 1 ? '' : 's') + ' found here and below, ' + b.pipelines + ' look like pipelines. ') + (b.truncated ? 'List shortened.' : '');
+        if (fileMode) { use.disabled = true; use.textContent = 'Use this file'; } else { use.disabled = false; use.textContent = 'Use this folder'; }
+      }
+      use.onclick = () => close(chosen || (fileMode ? null : cur));
+      const goTyped = async () => { const v = pin.value.trim(); if (!v) return; if (/\.ya?ml$/i.test(v)) { close(v); return; } await nav(v); };
+      go.onclick = goTyped; pin.addEventListener('keydown', (e) => { if (e.key === 'Enter') goTyped(); });
+      nav(opts.start || (PJ.info && PJ.info.base) || '');
+    });
+  }
+  function renderTry() {
+    const info = PJ.info; const box = $('tryFiles'), bar = $('tryInfo'); box.replaceChildren(); bar.replaceChildren(); if (!info) return;
+    const n = info.files.length, p = info.files.filter((f) => f.pipeline).length;
+    bar.append(icon('open'), document.createTextNode(' ' + info.base + ': ' + n + ' YAML file' + (n === 1 ? '' : 's') + ', ' + p + ' pipeline' + (p === 1 ? '' : 's')));
+    if (!n) box.append(el('div', 'empty', 'No YAML files in this folder'));
+    info.files.forEach((f) => {
+      const b = el('button', 'pjfile' + (TRY.sel === f.path ? ' sel' : '') + (f.pipeline ? '' : ' dimfile')); b.append(el('b', null, f.path)); b.title = f.path;
+      const s2 = TRY.status[f.path]; if (s2) { const st = el('span', 'st'); if (s2.errors || s2.warnings) st.append(el('span', 'e', '✕' + s2.errors), el('span', 'w', '!' + s2.warnings)); else st.append(el('span', 'z', '✓')); b.append(st); }
+      b.append(el('span', 'prov', f.provider || 'not a pipeline')); b.onclick = () => scanFile(f.path); box.append(b);
+    });
+    $('tryAllRow').hidden = !p;
+  }
+  async function scanFile(path) {
+    const r = await call('/api/file?path=' + encodeURIComponent(path)); TRY.sel = path;
+    document.querySelectorAll('.sample').forEach((c) => c.setAttribute('aria-pressed', 'false')); setText(r.content, null); renderTry(); await run();
+  }
+  async function openProject(path, scan) {
+    PJ.sel = null; $('pjEdit').value = ''; TRY.sel = null; TRY.status = {};
+    await loadProject(path); renderTry();
+    const info = PJ.info; const first = info.select || ((info.files.find((f) => f.pipeline) || info.files[0] || {}).path);
+    if (first) { try { await selectFile(first); } catch (e) { /* the workbench shows the problem */ } if (scan) await scanFile(first); }
+    else toast('No YAML files found in that folder');
+  }
+  async function chooseAndOpen(mode) {
+    show('scan'); const p = await openPicker({ mode }); if (!p) return;
+    try { await openProject(p, true); } catch (e) { toast(e.message); }
+  }
+  function wireTry() {
+    $('pickFolder').onclick = () => chooseAndOpen('folder'); $('pickFile').onclick = () => chooseAndOpen('file');
+    const typed = async () => { const v = $('pickPath').value.trim(); if (!v) return; try { await openProject(v, true); } catch (e) { toast(e.message); } };
+    $('pickGo').onclick = typed; $('pickPath').addEventListener('keydown', (e) => { if (e.key === 'Enter') typed(); });
+    $('tryAll').onclick = async () => {
+      for (const f of PJ.info.files.filter((x) => x.pipeline)) {
+        try { const c = (await call('/api/file?path=' + encodeURIComponent(f.path))).content; const r = await call('/api/audit', { name: f.path, content: c }); TRY.status[f.path] = { errors: r.counts.errors, warnings: r.counts.warnings }; } catch (e) { TRY.status[f.path] = { errors: 1, warnings: 0 }; }
+        renderTry();
+      }
+    };
+    $('pjBrowse').onclick = async () => { const p = await openPicker({}); if (p) { try { await openProject(p, false); } catch (e) { toast(e.message); } } };
+  }
   (async function init() {
     await detect();
     const m = $('mode'); m.className = 'mode ' + (mode === 'live' ? 'live' : mode === 'recorded' ? 'rec' : '');
@@ -1271,10 +1431,11 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
     m.title = mode === 'live' ? 'Running the real PipeChecker on this computer' : mode === 'recorded' ? 'Recorded real runs of the examples. Run pipechecker gui to check your own files.' : '';
     drawSamples(); drawGutter();
     const cards = document.querySelectorAll('.sample'); if (cards[1]) cards[1].click();
-    if (mode === 'live') { liveFiles().catch(() => {}); liveLibrary().catch(() => {}); }
+    if (mode === 'live') { liveLibrary().catch(() => {}); }
     updateRun();
-    if (mode === 'live') { $('tab-project').hidden = false; wireProject(); }
-    if (location.hash === '#proof') show('proof'); else if (mode === 'live' && location.hash !== '#scan') show('project');
+    if (mode === 'live') { $('tab-project').hidden = false; wireProject(); wireTry(); try { await loadProject(); renderTry(); } catch (e) { /* the page still works with the examples */ } }
+    else { $('pickLive').hidden = true; $('pickReplay').hidden = false; }
+    show((location.hash || '#why').slice(1));
   })();
 })();
 </script>

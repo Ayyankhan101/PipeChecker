@@ -36,7 +36,7 @@ Output formats: `text`, `json`, `sarif` (`--format`). Exit code is non-zero when
 |---|---|---|
 | **Terminal report** | `pipechecker` | Findings with line numbers and a suggested fix |
 | **Hacker TUI** | `pipechecker hack` | Animated scan: beam over the source, job graph, check tiles, the neural core firing |
-| **Web dashboard** | `pipechecker gui` | A control panel for your project: files, editor, fix, init, config, console, plus the animated Scan view and a Proof page |
+| **Web dashboard** | `pipechecker gui` | Pick any folder or file, watch the scan, see how the neural network decides, and read the proof; plus a workbench to edit, fix and configure |
 
 `pipechecker hack` needs a terminal of at least 100x34. Keys: `space` pause, `←/→` next file, `r` replay, `s` skip, `+/-` speed, `[ ]` choose which value the neural core shows, `q` quit. With no file it scans the workflows in the current folder, then six built-in demos.
 
@@ -73,7 +73,7 @@ Output formats: `text`, `json`, `sarif` (`--format`). Exit code is non-zero when
  q quit · space pause · ←/→ file · r replay · s skip · +/- speed · [ ] value · ↑↓ scroll    LIVE 4/8 x1
 ```
 
-`pipechecker gui` listens on `127.0.0.1` only (default port 7878) and opens on the **Project** tab for the current folder (or `--dir DIR`). Every button runs the real CLI, and every write keeps a backup in `.pipechecker-backups/` (add that folder to your `.gitignore`). `--library DIR` adds a clickable folder of workflows, `--no-open` skips opening the browser.
+`pipechecker gui` listens on `127.0.0.1` only (default port 7878; if it is busy it uses the next free one) and walks through a story in four steps: **1 Why**, **2 Try it**, **3 Brain**, **4 Proof**, with a **Workbench** for editing, fixing and configuring a project. In *Try it*, **Choose a folder…** opens a window (the system window on macOS, or a built-in browser) and finds every YAML file under the folder, wherever it lives. Every button runs the real CLI, and every write keeps a backup in `.pipechecker-backups/` (add that folder to your `.gitignore`). `--library DIR` adds a clickable folder of workflows, `--no-open` skips opening the browser.
 
 ## How it works
 

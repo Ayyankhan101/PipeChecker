@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
-use crate::{discover_workflows, load_from, Config, DiscoveryOptions};
+use crate::{load_from, parsers, Config};
 
 const MAX_OUTPUT: u64 = 2 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -24,7 +24,7 @@ const CONFIG_NAMES: [&str; 3] = [
 /// Arguments the console must not start: interactive modes, and the server itself.
 const BLOCKED: [&str; 6] = ["gui", "hack", "completions", "--tui", "--watch", "-w"];
 
-fn rel(base: &Path, p: &Path) -> String {
+pub(crate) fn rel(base: &Path, p: &Path) -> String {
     p.strip_prefix(base)
         .unwrap_or(p)
         .to_string_lossy()
@@ -62,25 +62,108 @@ fn config_path(base: &Path) -> Option<PathBuf> {
         .find(|p| p.exists())
 }
 
+/// Folders that never hold the pipelines a person means, skipped when looking for YAML files.
+const SKIP_DIRS: [&str; 13] = [
+    ".git",
+    "node_modules",
+    "target",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pipechecker-backups",
+    "dist",
+    "build",
+    "vendor",
+    ".idea",
+    ".next",
+    "Library",
+];
+/// Hidden folders that do hold pipelines.
+const PIPELINE_DIRS: [&str; 3] = [".github", ".circleci", ".gitlab"];
+const MAX_YAML: usize = 400;
+const MAX_DIRS: usize = 6000;
+const MAX_DEPTH: usize = 8;
+
+/// True for names ending in `.yml` or `.yaml`.
+pub fn is_yaml_name(name: &str) -> bool {
+    is_yaml(name)
+}
+
+fn is_yaml(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.ends_with(".yml") || n.ends_with(".yaml")
+}
+
+fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, visited: &mut usize) {
+    if depth > MAX_DEPTH || out.len() >= MAX_YAML || *visited >= MAX_DIRS {
+        return;
+    }
+    *visited += 1;
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        let name = e.file_name().to_string_lossy().into_owned();
+        // file_type() does not follow symlinks, so a link can never lead out of the folder
+        let Ok(kind) = e.file_type() else { continue };
+        if kind.is_dir() {
+            let hidden = name.starts_with('.') && !PIPELINE_DIRS.contains(&name.as_str());
+            if hidden || SKIP_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+            walk(&e.path(), depth + 1, out, visited);
+        } else if kind.is_file() && is_yaml(&name) && out.len() < MAX_YAML {
+            out.push(e.path());
+        }
+    }
+}
+
+/// Every YAML file under `base` (up to 400, 8 levels deep): pipelines in any folder layout, not only
+/// `.github/workflows`. Symbolic links are never followed.
+pub fn yaml_files(base: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut visited = 0;
+    walk(base, 0, &mut out, &mut visited);
+    out
+}
+
+fn provider_of(path: &Path) -> Option<&'static str> {
+    use crate::models::Provider;
+    let text = std::fs::read_to_string(path)
+        .ok()
+        .filter(|t| t.len() <= 262_144)?;
+    match parsers::detect_provider(&text).ok()? {
+        Provider::GitHubActions => Some("GitHub Actions"),
+        Provider::GitLabCI => Some("GitLab CI"),
+        Provider::CircleCI => Some("CircleCI"),
+    }
+}
+
 /// Everything the Project view shows: files, config, git state, templates.
 pub fn project(base: &Path) -> Value {
     let root = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
-    let files: Vec<Value> = discover_workflows(base, &DiscoveryOptions::default())
+    let mut files: Vec<Value> = yaml_files(base)
         .into_iter()
-        .map(PathBuf::from)
         .filter(|p| {
             p.canonicalize()
                 .map(|c| c.starts_with(&root))
                 .unwrap_or(false)
         })
         .map(|p| {
+            let provider = provider_of(&p);
             json!({
                 "path": rel(base, &p),
                 "bytes": std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0),
                 "mtime": mtime(&p),
+                "provider": provider,
+                "pipeline": provider.is_some(),
             })
         })
         .collect();
+    // pipelines first, then other YAML
+    files.sort_by_key(|f| !f["pipeline"].as_bool().unwrap_or(false));
     let cfg_file = config_path(base);
     let config: Config = cfg_file
         .as_ref()
@@ -188,12 +271,12 @@ pub fn save_file(base: &Path, path: &str, content: &str) -> Result<Value, String
         .join(path)
         .canonicalize()
         .map_err(|_| "no such file".to_string())?;
-    let listed = discover_workflows(base, &DiscoveryOptions::default())
+    let listed = yaml_files(base)
         .into_iter()
-        .filter_map(|p| PathBuf::from(p).canonicalize().ok())
+        .filter_map(|p| p.canonicalize().ok())
         .any(|p| p == target && p.starts_with(&root));
     if !listed {
-        return Err("only workflow files found in the project can be saved".into());
+        return Err("only YAML files found in the project can be saved".into());
     }
     let kept = backup(&root, &target);
     std::fs::write(&target, content).map_err(|e| format!("could not write: {e}"))?;
@@ -217,6 +300,140 @@ pub fn save_config(base: &Path, body: &Value) -> Result<Value, String> {
     let yaml = serde_yaml::to_string(&config).map_err(|e| e.to_string())?;
     std::fs::write(&target, yaml).map_err(|e| format!("could not write: {e}"))?;
     Ok(json!({ "saved": ".pipecheckerrc.yml", "backup": kept }))
+}
+
+fn expand(p: &str) -> PathBuf {
+    match p.strip_prefix("~/") {
+        Some(rest) => std::env::var("HOME")
+            .map(|h| PathBuf::from(h).join(rest))
+            .unwrap_or_else(|_| PathBuf::from(p)),
+        None if p == "~" => std::env::var("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from(p)),
+        None => PathBuf::from(p),
+    }
+}
+
+/// List one folder for the in-page folder picker: sub-folders and YAML files only.
+pub fn browse(path: Option<&str>) -> Result<Value, String> {
+    let home = std::env::var("HOME").ok().map(PathBuf::from);
+    let start = match path.filter(|p| !p.is_empty()) {
+        Some(p) => expand(p),
+        None => home.clone().unwrap_or_else(|| PathBuf::from("/")),
+    };
+    let dir = start
+        .canonicalize()
+        .map_err(|_| "that folder does not exist".to_string())?;
+    if !dir.is_dir() {
+        return Err("that is a file, not a folder".into());
+    }
+    let mut entries: Vec<(bool, String, Value)> = Vec::new();
+    for e in std::fs::read_dir(&dir)
+        .map_err(|e| format!("cannot read this folder: {e}"))?
+        .flatten()
+    {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let p = e.path();
+        if p.is_dir() {
+            if name.starts_with('.') && !PIPELINE_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+            // how many YAML files sit directly inside, or in .github/workflows
+            let count = |d: &Path| {
+                std::fs::read_dir(d)
+                    .map(|r| {
+                        r.flatten()
+                            .filter(|x| is_yaml(&x.file_name().to_string_lossy()))
+                            .count()
+                    })
+                    .unwrap_or(0)
+            };
+            let yaml = count(&p) + count(&p.join(".github/workflows"));
+            entries.push((
+                true,
+                name.to_lowercase(),
+                json!({ "name": name, "kind": "dir", "yaml": yaml }),
+            ));
+        } else if is_yaml(&name) {
+            entries.push((
+                false,
+                name.to_lowercase(),
+                json!({ "name": name, "kind": "yaml" }),
+            ));
+        }
+    }
+    entries.sort_by(|a, b| (!a.0, &a.1).cmp(&(!b.0, &b.1)));
+    let truncated = entries.len() > 600;
+    entries.truncate(600);
+    let crumbs: Vec<Value> = {
+        let mut acc = PathBuf::new();
+        dir.components()
+            .map(|c| {
+                acc.push(c.as_os_str());
+                let label = match c {
+                    std::path::Component::RootDir => "/".to_string(),
+                    other => other.as_os_str().to_string_lossy().into_owned(),
+                };
+                json!({ "name": label, "path": acc.to_string_lossy() })
+            })
+            .collect()
+    };
+    let total = yaml_files(&dir);
+    let pipelines = total.iter().filter(|p| provider_of(p).is_some()).count();
+    let quick: Vec<Value> = home
+        .iter()
+        .flat_map(|h| {
+            [
+                ("Home", h.clone()),
+                ("Desktop", h.join("Desktop")),
+                ("Documents", h.join("Documents")),
+                ("Downloads", h.join("Downloads")),
+            ]
+        })
+        .filter(|(_, p)| p.is_dir())
+        .map(|(n, p)| json!({ "name": n, "path": p.to_string_lossy() }))
+        .collect();
+    Ok(json!({
+        "path": dir.to_string_lossy(),
+        "parent": dir.parent().map(|p| p.to_string_lossy().into_owned()),
+        "crumbs": crumbs,
+        "entries": entries.into_iter().map(|e| e.2).collect::<Vec<_>>(),
+        "truncated": truncated,
+        "yaml_total": total.len(),
+        "pipelines": pipelines,
+        "quick": quick,
+    }))
+}
+
+/// Ask the operating system for a folder or a YAML file with its own window (macOS only).
+/// `Ok(None)` means the person cancelled.
+pub fn native_pick(kind: &str) -> Result<Option<String>, String> {
+    if !cfg!(target_os = "macos") {
+        return Err(
+            "the system window is only available on macOS; use the built-in browser".into(),
+        );
+    }
+    // `activate` brings the window in front of the browser instead of opening behind it
+    let script = if kind == "file" {
+        "tell current application\nactivate\nreturn POSIX path of (choose file with prompt \"Choose a pipeline YAML file\" of type {\"yml\", \"yaml\"})\nend tell"
+    } else {
+        "tell current application\nactivate\nreturn POSIX path of (choose folder with prompt \"Choose the folder to scan\")\nend tell"
+    };
+    let out = Command::new("osascript")
+        .args(["-e", script])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("could not open the system window: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return if err.contains("-128") || err.to_lowercase().contains("cancel") {
+            Ok(None)
+        } else {
+            Err("the system window failed".into())
+        };
+    }
+    let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok((!p.is_empty()).then_some(p))
 }
 
 #[cfg(test)]
@@ -299,6 +516,97 @@ mod tests {
             fs::read_to_string(dir.join("notes.txt")).unwrap(),
             "keep me"
         );
+    }
+
+    #[test]
+    fn finds_yaml_in_any_layout_and_skips_junk_folders() {
+        let dir = project_dir("yaml");
+        fs::create_dir_all(dir.join("deploy/prod")).unwrap();
+        fs::create_dir_all(dir.join("node_modules/pkg")).unwrap();
+        fs::create_dir_all(dir.join(".git/hooks")).unwrap();
+        fs::write(
+            dir.join("deploy/prod/pipeline.yaml"),
+            "stages:\n  - build\nbuild:\n  stage: build\n  script:\n    - echo hi\n",
+        )
+        .unwrap();
+        fs::write(dir.join("deploy/settings.yml"), "just: a setting\n").unwrap();
+        fs::write(dir.join("node_modules/pkg/ignored.yml"), "x: 1\n").unwrap();
+        fs::write(dir.join(".git/hooks/ignored.yml"), "x: 1\n").unwrap();
+        fs::write(dir.join("notes.txt"), "not yaml").unwrap();
+        let found: Vec<String> = yaml_files(&dir).iter().map(|p| rel(&dir, p)).collect();
+        assert!(
+            found.contains(&".github/workflows/ci.yml".to_string()),
+            "{found:?}"
+        );
+        assert!(
+            found.contains(&"deploy/prod/pipeline.yaml".to_string()),
+            "{found:?}"
+        );
+        assert!(found.contains(&"deploy/settings.yml".to_string()));
+        assert!(!found
+            .iter()
+            .any(|f| f.contains("node_modules") || f.contains(".git/")));
+        // pipelines are listed first and labelled; plain YAML is kept but marked as not a pipeline
+        let p = project(&dir);
+        let files = p["files"].as_array().unwrap();
+        assert_eq!(files.len(), 3);
+        assert_eq!(files[0]["pipeline"], true);
+        let settings = files
+            .iter()
+            .find(|f| f["path"] == "deploy/settings.yml")
+            .unwrap();
+        assert_eq!(settings["pipeline"], false);
+        let gitlab = files
+            .iter()
+            .find(|f| f["path"] == "deploy/prod/pipeline.yaml")
+            .unwrap();
+        assert_eq!(gitlab["provider"], "GitLab CI");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn yaml_search_never_follows_symlinks() {
+        let dir = project_dir("links");
+        let outside = std::env::temp_dir().join(format!("pipechecker_out_{}", std::process::id()));
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("secret.yml"), "x: 1\n").unwrap();
+        std::os::unix::fs::symlink(&outside, dir.join("link")).unwrap();
+        std::os::unix::fs::symlink(outside.join("secret.yml"), dir.join("file-link.yml")).unwrap();
+        let found: Vec<String> = yaml_files(&dir).iter().map(|p| rel(&dir, p)).collect();
+        assert!(
+            !found
+                .iter()
+                .any(|f| f.contains("link") || f.contains("secret")),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn browse_lists_folders_and_yaml_for_the_picker() {
+        let dir = project_dir("browse");
+        fs::create_dir_all(dir.join("apps/web")).unwrap();
+        fs::write(dir.join("apps/web/ci.yml"), "on: push\njobs: {}\n").unwrap();
+        fs::write(dir.join("readme.md"), "x").unwrap();
+        fs::write(dir.join("top.yaml"), "a: 1\n").unwrap();
+        let b = browse(Some(&dir.to_string_lossy())).unwrap();
+        let names: Vec<(&str, &str)> = b["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| (e["name"].as_str().unwrap(), e["kind"].as_str().unwrap()))
+            .collect();
+        // folders first, then YAML files; other files are not listed
+        assert_eq!(names.first().map(|n| n.1), Some("dir"), "{names:?}");
+        assert!(names.contains(&("top.yaml", "yaml")));
+        assert!(!names.iter().any(|n| n.0 == "readme.md"));
+        assert!(names.contains(&(".github", "dir")));
+        assert!(b["yaml_total"].as_u64().unwrap() >= 3);
+        assert_eq!(
+            b["crumbs"].as_array().unwrap().last().unwrap()["path"],
+            b["path"]
+        );
+        assert!(browse(Some("/definitely/not/here")).is_err());
+        assert!(browse(Some(&dir.join("top.yaml").to_string_lossy())).is_err());
     }
 
     #[test]

@@ -5,7 +5,7 @@
 ## Before you start (2 minutes)
 - Terminal window maximized (at least 100×34). Browser ready. Slides open.
 - `pipechecker --version` prints a version. (If not: `npm install -g pipechecker`.)
-- Double-click **`Run dashboard.command`** in the Desktop folder `PipeChecker-training-workflows`. The dashboard opens in your browser (press any key to skip the boot screen).
+- Double-click **`Run dashboard.command`** in the Desktop folder `PipeChecker-training-workflows`. The dashboard opens in your browser (press any key to skip the boot screen). If another dashboard is still running, this one picks the next free port and says so.
 - Backup if the laptop misbehaves: the slides, plus the replay page https://claude.ai/artifact/Rcpk8buaSr6etu5TPVtGms
 
 ## 1. Slides: the story (3 minutes)
@@ -13,12 +13,13 @@ Cover → Problem → Secret detector → How the brain works → Measured proof
 Say: "PipeChecker is a Rust tool that finds mistakes in CI/CD pipelines. Its secret check used a name-based rule that shouted at harmless things. We replaced the judging part with a 64-neuron network trained on real workflows."
 
 ## 2. Live dashboard (5 minutes)
-**Proof tab → Brain.** Click **Password**: the characters are chopped, 64 neurons vote (red = secret, green = harmless), the score is 37% and it raises an alarm. Click **Commit hash**: it stays quiet. Click **Reference**: skipped by an exact rule. Type your own value.
-**Training.** Two curves: mistakes fall, accuracy on unseen data stays high. The jump in the middle is the second pass where the hardest negatives count six times. The bar shows what it learned from.
-**Results.** False alarms per 1,000 look-alikes: 458 → 35. The bottom chart: it reads the value, not just the name.
-**Exam.** 31 hand-made cases, old rule vs brain, one dot each. Click the red dot on the brain row: its one miss is a 64-character hex key, which looks exactly like a hash. Say so before they ask.
-**Scan tab → library.** Open **Old rule cried wolf**, click a file marked **TEST** (the brain never saw that repository) and press **Run**. Point at the old-rule alarms against the brain's.
-**Project tab.** One click on a file shows findings, **Preview fix**, and the console that shows the real command being run.
+The dashboard follows the same story as the slides: **1 Why → 2 Try it → 3 Brain → 4 Proof**. Each screen starts with a short "in plain words" box you can read aloud.
+
+**1 Why.** Show the leak example, then the two numbers: the old alarm 1,349, the brain 10. Read the box.
+**2 Try it.** Click **Choose a folder…**, pick any project on the Mac (it finds every YAML file under it) and the scan runs by itself: a beam over the file, the job map, the checks, then the brain's verdict on each value. Click a finding for the explanation. Then open a file marked **TEST** from the library: the brain never saw that project while learning.
+**3 Brain.** Click **Password**: 64 neurons vote (red = secret, green = harmless), 37%, alarm. Click **Commit hash**: quiet. **Reference**: skipped by an exact rule. Type your own value.
+**4 Proof.** *Training*: mistakes fall, accuracy on unseen data stays high; the jump is the second pass with the hardest cases counted six times. *Results*: false alarms per 1,000 look-alikes 458 → 35; it reads the value, not just the name. *Exam*: 31 cases, old rule vs brain, one dot each; click the red dot on the brain row (its one miss is a 64-character hex key, which looks exactly like a hash: say so before they ask). *Code*: the real Rust and Python.
+**Workbench** (optional): one click on a file shows findings, **Preview fix**, and the console that shows the real command being run.
 
 ## 3. Terminal (1 minute)
 ```bash
