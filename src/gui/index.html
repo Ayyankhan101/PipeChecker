@@ -941,7 +941,7 @@ pre.code { background: #000604; border: 1px solid var(--line); color: #b8ffd9; b
   const VIEWS = ['why', 'scan', 'brain', 'proof', 'project'];
   const STORY = ['why', 'brain', 'proof'];
   function show(v) {
-    if (!VIEWS.includes(v)) v = 'why';
+    if (!VIEWS.includes(v) || (v === 'project' && mode !== 'live')) v = 'why';
     $('layout').hidden = v !== 'scan'; $('project').hidden = v !== 'project'; $('proof').hidden = !STORY.includes(v);
     VIEWS.forEach((k) => $('tab-' + k).setAttribute('aria-selected', String(k === v)));
     try { history.replaceState(null, '', '#' + v); } catch (e) { /* ignore */ }

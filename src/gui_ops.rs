@@ -413,10 +413,11 @@ pub fn native_pick(kind: &str) -> Result<Option<String>, String> {
             "the system window is only available on macOS; use the built-in browser".into(),
         );
     }
+    // `activate` brings the window in front of the browser instead of opening behind it
     let script = if kind == "file" {
-        r#"POSIX path of (choose file with prompt "Choose a pipeline YAML file" of type {"yml", "yaml"})"#
+        "tell current application\nactivate\nreturn POSIX path of (choose file with prompt \"Choose a pipeline YAML file\" of type {\"yml\", \"yaml\"})\nend tell"
     } else {
-        r#"POSIX path of (choose folder with prompt "Choose the folder to scan")"#
+        "tell current application\nactivate\nreturn POSIX path of (choose folder with prompt \"Choose the folder to scan\")\nend tell"
     };
     let out = Command::new("osascript")
         .args(["-e", script])
