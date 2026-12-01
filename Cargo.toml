@@ -24,18 +24,12 @@ regex = "1.10"
 colored = "2.1"
 ratatui = "0.26"
 crossterm = "0.27"
-tokio = { version = "1.36", features = ["full"], optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
 notify = "8.2.0"
 
 [features]
 default = ["network"]
-network = ["tokio", "reqwest"]
-wasm = ["wasm-bindgen"]
-
-[dependencies.wasm-bindgen]
-version = "0.2"
-optional = true
+network = ["reqwest"]
 
 [[bin]]
 name = "pipechecker"
