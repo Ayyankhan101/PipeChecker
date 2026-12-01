@@ -1,0 +1,38 @@
+name: macOS
+
+# GitHub's Apple Silicon runners are scarce, so macOS is tested here instead of on every push:
+# on pull requests into main, every night, and on demand. macos-15 is an older image than
+# macos-latest (macOS 26), which is a less crowded pool and gives binaries that run on more Macs.
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+env:
+  RUST_BACKTRACE: 1
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: macOS test
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - name: CLI smoke test
+        run: |
+          cargo run -- tests/fixtures/github/valid.yml
+          cargo run -- tests/fixtures/github/circular.yml || true
