@@ -282,6 +282,8 @@ difference 2e-7); `build.py` inlines the engine, weights and numbers read from `
 - Labels in Result 1 are PipeChecker's own output, false positives included; the model cannot beat the linter it imitates.
 - Seeds vary only initialisation; the splits are fixed (Result 1) so differences of a few F1 points are not significant.
 
+- `python3 ml/secrets/baselines.py` trains entropy-only, logistic-regression and gradient-boosted-tree models on the same data and scores them like `train.py` (`ml/results/secret_baselines.json`); see "Why a neural network?" in `docs/ML_SECRET_DETECTOR.md`.
+
 ## Dashboard evidence
 
 - `python3 ml/secrets/training_curve.py` re-runs both training stages of `train.py` with logging and writes `ml/results/secret_training_curve.json` (checks the result against the shipped weights).

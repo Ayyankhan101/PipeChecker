@@ -85,6 +85,34 @@ and 2 were false alarms. Of 40 held-out-repository values that the original heur
 none was a credential (one is a CI test database URL with the default password), and none of 17 unflagged values
 under secret-sounding keys was a credential.
 
+## Why a neural network? Simpler models on the same data
+
+`python3 ml/secrets/baselines.py` trains other models on the same rows, features, sample weights, hard-negative mining
+and validation-chosen threshold as `train.py`, and scores them with the same test definitions (results in
+`ml/results/secret_baselines.json`). These numbers score each **model alone** at its own threshold, so they are not
+comparable with the policy tables above, which add the name heuristic and the 0.2 and 0.5 thresholds.
+
+| held-out synthetic test | F1 | precision | recall | unseen-format recall | false alarms per 1,000 real values | per 1,000 look-alikes |
+|---|---|---|---|---|---|---|
+| entropy only (random-looking means secret) | 0.62 | 0.64 | 0.61 | 0.54 | 142.6 | 83.7 |
+| logistic regression (a linear model) | 0.94 | 0.96 | 0.92 | 0.82 | 3.8 | 21.7 |
+| gradient-boosted trees | 0.97 | 0.98 | 0.96 | 0.88 | 1.4 | 8.8 |
+| **neural network (shipped)** | 0.95 | 0.98 | 0.93 | 0.89 | 2.4 | 11.3 |
+
+What this does and does not show:
+
+- A rule on one number (entropy) is far worse, so a learned model of some kind is justified.
+- The linear model is close on F1 but has about twice the false alarms on look-alikes and misses more credential
+  formats it has never seen (0.82 against 0.89). The gain from the hidden layer is real, but it is a gain from using a
+  non-linear model.
+- **Gradient-boosted trees match or beat the network on this data** (F1 0.97 against 0.95). The network was not shown
+  to be better than every alternative. It is the concept this project studies, its forward pass is a short dependency-free
+  Rust function checked against Python with golden vectors, and its weights ship as one small JSON file.
+- One run, one seed, trees with near-default settings and no confidence intervals, so a gap of a point or two is not
+  evidence of a winner.
+- Key only (the old rule's information): F1 0.55 with 382 false alarms per 1,000 look-alikes. Value only: F1 0.95. The
+  value carries most of the signal.
+
 ## Limits
 
 - Positives are generated, and public workflows contain very few real secrets, so measured precision on real data
