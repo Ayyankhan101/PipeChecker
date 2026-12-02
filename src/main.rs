@@ -516,10 +516,6 @@ struct Cli {
     #[arg(long, requires = "fix")]
     fix_dry_run: bool,
 
-    /// Old name of `pipechecker hack` (kept so existing scripts keep working)
-    #[arg(long, hide = true)]
-    tui: bool,
-
     /// Output format: text (default), json, sarif, or github (workflow annotations)
     #[arg(short, long, value_name = "FORMAT")]
     format: Option<String>,
@@ -782,16 +778,6 @@ fn main() {
 
     if cli.watch {
         watch_mode(&cli);
-        return;
-    }
-
-    if cli.tui {
-        // the plain file browser was retired; --tui now opens the animated scan
-        eprintln!("note: --tui is now `pipechecker hack`");
-        if let Err(e) = pipechecker::hack::run(cli.file.as_deref()) {
-            eprintln!("hack mode error: {e}");
-            process::exit(1);
-        }
         return;
     }
 

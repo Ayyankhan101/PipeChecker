@@ -13,8 +13,6 @@ pipechecker hack                # workflows in this folder, then built-in demos
 pipechecker hack ci.yml         # one file, then the demos
 ```
 
-`pipechecker --tui` still works as a hidden alias of `hack`; the old plain file browser was retired.
-
 ## Keys
 
 | Key | Action |
