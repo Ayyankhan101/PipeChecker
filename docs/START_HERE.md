@@ -145,4 +145,4 @@ A misspelled key in the config stops the run with exit code 2 and names the key,
 - On 3,302 popular public workflows, 46% have at least one warning, mostly missing permissions and missing cancel settings, so a first run on an old project can be long. That is what the baseline is for.
 - Supported files: `.github/workflows/*.yml`, `.gitlab-ci.yml`, `.circleci/config.yml`.
 
-More: [Complete guide](COMPLETE_GUIDE.md) (every rule and flag) · [Terminal UI](TUI_GUIDE.md) · [Secret detector](ML_SECRET_DETECTOR.md)
+More: the [README](../README.md) (every rule, flag and setting; `pipechecker --help` lists all flags) · [Terminal UI](TUI_GUIDE.md) · [Secret detector](ML_SECRET_DETECTOR.md)
