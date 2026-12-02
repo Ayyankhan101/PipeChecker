@@ -1007,8 +1007,9 @@ fn watch_mode(cli: &Cli) {
         }
     };
 
-    // Initial audit pass, for what was asked for on the command line
-    if cli.diff || cli.all || cli.file.is_some() {
+    // Initial audit pass, for what was asked for on the command line. A bare `--watch` checks the
+    // whole project like a bare run does, but waits quietly when there is nothing to check yet.
+    if cli.diff || cli.all || cli.file.is_some() || !files_in_folder(".").is_empty() {
         pass(&plan(cli));
     }
 

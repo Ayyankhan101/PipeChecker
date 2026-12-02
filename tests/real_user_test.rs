@@ -452,6 +452,48 @@ fn no_argument_with_no_workflows_says_where_it_looked() {
 }
 
 #[test]
+fn a_bare_watch_starts_by_checking_the_whole_project() {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let p = Proj::new();
+    p.wf("bad.yml", BAD);
+    p.wf("clean.yml", CLEAN);
+    let mut child = Command::new(BIN)
+        .arg("--watch")
+        .current_dir(&p.dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut seen = String::new();
+        let mut buf = [0u8; 512];
+        while let Ok(n) = stdout.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+            if seen.contains("bad.yml") {
+                let _ = tx.send(seen);
+                return;
+            }
+        }
+    });
+    let first = rx.recv_timeout(Duration::from_secs(20));
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        first.is_ok(),
+        "a bare --watch printed nothing about bad.yml"
+    );
+}
+
+#[test]
 fn fix_without_a_file_still_picks_one_and_says_so() {
     let p = Proj::new();
     p.wf("aaa.yml", CLEAN);
