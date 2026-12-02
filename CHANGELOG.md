@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.10] - 2026-12-02
+
 Found by running the tool the way a project really uses it: a full folder, in CI, on a branch called `master`, with a config file. Several of these change exit codes, so read **Fixed** before upgrading CI.
 
 ### Fixed
