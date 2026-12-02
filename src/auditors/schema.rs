@@ -34,10 +34,11 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mapping = match yaml.as_mapping() {
         Some(m) => m,
         None => {
-            issues.push(Issue::new(
+            issues.push(Issue::with_code(
                 Severity::Error,
                 "Pipeline is not a YAML mapping (object)",
                 Some("Pipeline must be a YAML object with key-value pairs".to_string()),
+                rule_codes::INVALID_YAML,
             ));
             return Ok(issues);
         }
@@ -78,10 +79,11 @@ fn validate_github_actions(
 
     // Check for required 'jobs' key
     if !mapping.contains_key("jobs") {
-        issues.push(Issue::new(
+        issues.push(Issue::with_code(
             Severity::Error,
             "GitHub Actions workflow missing 'jobs' key",
             Some("Define at least one job in 'jobs: section".to_string()),
+            rule_codes::EMPTY_PIPELINE,
         ));
     }
 
@@ -112,37 +114,40 @@ fn validate_github_actions(
                     }
 
                     if !has_steps && !calls_reusable {
-                        issues.push(Issue::for_job(
+                        issues.push(Issue::for_job_with_code(
                             Severity::Warning,
                             &format!("Job '{}' missing 'steps'", job_name),
                             job_name,
                             0,
                             0,
                             Some("Add steps to perform work".to_string()),
+                            rule_codes::EMPTY_JOB_STEPS,
                         ));
                     }
 
                     // Validate 'needs' is array or single job
                     if let Some(needs_val) = job_map.get("needs") {
                         if !needs_val.is_sequence() && !needs_val.is_string() {
-                            issues.push(Issue::for_job(
+                            issues.push(Issue::for_job_with_code(
                                 Severity::Warning,
                                 &format!("Job '{}' 'needs' should be string or array", job_name),
                                 job_name,
                                 0,
                                 0,
                                 Some("Use 'job-name' or ['job1', 'job2']".to_string()),
+                                rule_codes::INVALID_YAML,
                             ));
                         }
                     }
                 } else {
-                    issues.push(Issue::for_job(
+                    issues.push(Issue::for_job_with_code(
                         Severity::Error,
                         &format!("Job '{}' is not a mapping", job_name),
                         job_name,
                         0,
                         0,
                         Some("Job must be a YAML object".to_string()),
+                        rule_codes::INVALID_YAML,
                     ));
                 }
             }
@@ -168,10 +173,11 @@ fn validate_github_actions(
     for (key, _) in mapping {
         if let Some(k) = key.as_str() {
             if !known_keys.contains(k) && !k.starts_with('.') {
-                issues.push(Issue::new(
+                issues.push(Issue::with_code(
                     Severity::Info,
                     &format!("Unknown top-level key in GitHub Actions: '{}'", k),
                     None,
+                    rule_codes::UNKNOWN_KEY,
                 ));
             }
         }
@@ -186,10 +192,11 @@ fn validate_gitlab_ci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Re
 
     // Check for stages (recommended but not required)
     if !mapping.contains_key("stages") {
-        issues.push(Issue::new(
+        issues.push(Issue::with_code(
             Severity::Info,
             "GitLab CI missing 'stages' definition",
             Some("Define stages for better pipeline control".to_string()),
+            rule_codes::MISSING_KEY,
         ));
     }
 
@@ -217,10 +224,11 @@ fn validate_gitlab_ci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Re
         .count();
 
     if job_count == 0 {
-        issues.push(Issue::new(
+        issues.push(Issue::with_code(
             Severity::Error,
             "GitLab CI has no jobs defined",
             Some("Define at least one job".to_string()),
+            rule_codes::EMPTY_PIPELINE,
         ));
     }
 
@@ -246,10 +254,11 @@ fn validate_gitlab_ci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Re
             // A top-level key holding a mapping is a job definition, not an unknown setting.
             let is_job = value.is_mapping();
             if !known_keys.contains(k) && !k.starts_with('.') && !k.ends_with(':') && !is_job {
-                issues.push(Issue::new(
+                issues.push(Issue::with_code(
                     Severity::Info,
                     &format!("Unknown top-level key in GitLab CI: '{}'", k),
                     None,
+                    rule_codes::UNKNOWN_KEY,
                 ));
             }
         }
@@ -264,10 +273,11 @@ fn validate_circleci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Res
 
     // Check for required 'version'
     if !mapping.contains_key("version") {
-        issues.push(Issue::new(
+        issues.push(Issue::with_code(
             Severity::Error,
             "CircleCI missing required 'version' key",
             Some("Add 'version: 2.1' or higher".to_string()),
+            rule_codes::MISSING_KEY,
         ));
     }
 
@@ -276,10 +286,11 @@ fn validate_circleci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Res
     let has_workflows = mapping.contains_key("workflows");
 
     if !has_jobs && !has_workflows {
-        issues.push(Issue::new(
+        issues.push(Issue::with_code(
             Severity::Warning,
             "CircleCI missing 'jobs' or 'workflows'",
             Some("Define jobs or workflows".to_string()),
+            rule_codes::EMPTY_PIPELINE,
         ));
     }
 
@@ -295,13 +306,14 @@ fn validate_circleci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Res
                     let has_resource = job_map.contains_key("resource_class");
 
                     if !has_docker && !has_machine && !has_resource {
-                        issues.push(Issue::for_job(
+                        issues.push(Issue::for_job_with_code(
                             Severity::Info,
                             &format!("Job '{}' has no executor specified", job_name),
                             job_name,
                             0,
                             0,
                             Some("Consider adding docker, machine, or resource_class".to_string()),
+                            rule_codes::MISSING_KEY,
                         ));
                     }
                 }
@@ -327,10 +339,11 @@ fn validate_circleci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Res
     for (key, _) in mapping {
         if let Some(k) = key.as_str() {
             if !known_keys.contains(k) && !k.starts_with('.') {
-                issues.push(Issue::new(
+                issues.push(Issue::with_code(
                     Severity::Info,
                     &format!("Unknown top-level key in CircleCI: '{}'", k),
                     None,
+                    rule_codes::UNKNOWN_KEY,
                 ));
             }
         }

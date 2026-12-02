@@ -331,6 +331,44 @@ fn classify_include(s: &str, info: &mut IncludeInfo) {
     }
 }
 
+/// Minutes (rounded up) in a GitLab duration such as `15 minutes`, `1h 30m` or `1 hour and 30 minutes`.
+/// `None` when it has no number with a unit we know, so a typo is never taken for a limit.
+fn parse_duration_minutes(text: &str) -> Option<u64> {
+    let mut seconds = 0.0_f64;
+    let mut found = false;
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
+            i += 1;
+        }
+        let number: f64 = text[start..i].parse().ok()?;
+        while i < bytes.len() && bytes[i] == b' ' {
+            i += 1;
+        }
+        let unit_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+            i += 1;
+        }
+        seconds += number
+            * match text[unit_start..i].to_ascii_lowercase().as_str() {
+                "s" | "sec" | "secs" | "second" | "seconds" => 1.0,
+                "m" | "min" | "mins" | "minute" | "minutes" => 60.0,
+                "h" | "hr" | "hrs" | "hour" | "hours" => 3600.0,
+                "d" | "day" | "days" => 86_400.0,
+                "w" | "week" | "weeks" => 604_800.0,
+                _ => return None,
+            };
+        found = true;
+    }
+    found.then(|| (seconds / 60.0).ceil().max(1.0) as u64)
+}
+
 fn parse_job(id: &str, map: &serde_yaml::Mapping) -> Result<Job> {
     let mut steps = Vec::new();
     let mut depends_on = Vec::new();
@@ -352,9 +390,12 @@ fn parse_job(id: &str, map: &serde_yaml::Mapping) -> Result<Job> {
 
     // Parse timeout
     if let Some(timeout_val) = map.get("timeout") {
-        if let Some(n) = timeout_val.as_u64() {
-            timeout_minutes = Some(n);
-        }
+        timeout_minutes = match timeout_val {
+            Value::Number(n) => n.as_u64(),
+            // GitLab writes durations in words: "15 minutes", "1h 30m", "3600 seconds"
+            Value::String(s) => parse_duration_minutes(s),
+            _ => None,
+        };
     }
 
     // Parse services
@@ -472,4 +513,27 @@ fn parse_job(id: &str, map: &serde_yaml::Mapping) -> Result<Job> {
         timeout_minutes,
         rules,
     })
+}
+
+#[cfg(test)]
+mod duration_tests {
+    use super::parse_duration_minutes as minutes;
+
+    #[test]
+    fn words_and_short_forms_become_minutes() {
+        assert_eq!(minutes("15 minutes"), Some(15));
+        assert_eq!(minutes("1h 30m"), Some(90));
+        assert_eq!(minutes("1 hour and 30 minutes"), Some(90));
+        assert_eq!(minutes("3600 seconds"), Some(60));
+        assert_eq!(minutes("2 hours"), Some(120));
+        assert_eq!(minutes("1 day"), Some(1440));
+        assert_eq!(minutes("90 seconds"), Some(2), "rounded up, never to zero");
+    }
+
+    #[test]
+    fn text_with_no_usable_duration_is_not_a_timeout() {
+        assert_eq!(minutes("soon"), None);
+        assert_eq!(minutes("15 fortnights"), None);
+        assert_eq!(minutes(""), None);
+    }
 }

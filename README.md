@@ -21,14 +21,17 @@ Prebuilt binaries for Linux, macOS and Windows are on the [Releases](https://git
 ```bash
 pipechecker                      # auto-detect the pipeline in this folder
 pipechecker ci.yml               # one file
-pipechecker --all                # every workflow file
-pipechecker --diff               # only files changed since main
+pipechecker .github/workflows    # every workflow in a folder
+pipechecker --all                # every workflow in the project
+pipechecker --diff               # only workflow files changed on this branch
 pipechecker --fix                # apply safe fixes (--fix-dry-run to preview)
 pipechecker --explain PC006      # what a rule means and how to fix it
 pipechecker --ci                 # strict, quiet, JSON: for pipelines
 ```
 
-Output formats: `text`, `json`, `sarif` (`--format`). Exit code is non-zero when errors are found (or warnings, with `--strict`).
+Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations on the pull request). A machine format puts one document on stdout, so you can pipe it.
+
+Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; info never fails a run), `2` the tool could not do what you asked (broken config, no base branch for `--diff`, unreadable baseline).
 
 ## Three ways to look at it
 
@@ -79,7 +82,7 @@ Output formats: `text`, `json`, `sarif` (`--format`). Exit code is non-zero when
 
 ```
  .github/workflows/*.yml                                      ┌──────────────────────────────┐
- .gitlab-ci.yml          ┌────────┐   ┌──────────┐            │ auditors  PC001 … PC025      │   ┌─────────────┐
+ .gitlab-ci.yml          ┌────────┐   ┌──────────┐            │ auditors  PC001 … PC028      │   ┌─────────────┐
  .circleci/config.yml ──▶│ parser │──▶│ Pipeline │──────────▶ │  syntax · job graph · pins · │──▶│   report    │
                          └────────┘   │ jobs     │            │  timeouts · permissions ·    │   │ text · JSON │
                                       │ steps    │            │  cost · secrets (PC006)      │   │ SARIF · TUI │
@@ -123,7 +126,7 @@ The positives are generated from community credential formats, not leaked secret
 
 | Group | Rules |
 |---|---|
-| Structure | PC001 empty pipeline · PC002 duplicate job · PC003 job without steps · PC012 no trigger · PC013 no `runs-on` · PC015 invalid YAML |
+| Structure | PC001 empty pipeline · PC002 duplicate job · PC003 job without steps · PC012 no trigger · PC013 no `runs-on` · PC015 invalid YAML · PC026 unknown top-level key · PC027 expected key missing · PC028 GitLab include needs a look |
 | Job graph | PC004 missing dependency · PC005 circular dependency |
 | Secrets | PC006 hardcoded secret (learned) · PC007 secret reference · PC008 undeclared env var · PC023 insecure `pull_request_target` |
 | Reproducibility | PC009 unpinned action · PC010 Docker `:latest` · PC019 deprecated action or command |
@@ -140,13 +143,32 @@ GitHub Actions has the full set; GitLab CI and CircleCI get the structure, graph
 ignore:
   - .github/workflows/experimental-*.yml
 rules:
-  circular_dependencies: true
-  missing_secrets: true
-  ml_secret_detection: true     # the learned detector
+  ml_secret_detection: true     # switch a whole check on or off by name
   timeout_validation: true
-  permissions_check: true
-  docker_latest_tag: true
+  PC011: info                   # or set one rule by its code: off, info, warning or error
+  PC007: off
 ```
+
+The file is found in the current folder or any parent folder up to the git root. A broken file or a misspelled key stops the run (exit code 2) instead of being ignored. To silence one finding where it happens, comment the job:
+
+```yaml
+jobs:
+  # pipechecker: ignore PC011      # on the job's line, or the comment lines directly above it
+  build:
+```
+
+`# pipechecker: ignore-file PC011` silences a code for the whole file. There is no "ignore everything" form on purpose.
+
+### Adopt it on a project that already has findings
+
+Most real projects have some (on 3,302 public workflows, 85% have at least one warning). Record what is there now, then fail only on what is new:
+
+```bash
+pipechecker --all --write-baseline .pipechecker-baseline.json   # commit this file
+pipechecker --all --strict --baseline .pipechecker-baseline.json
+```
+
+A finding is matched by file, rule code, job and message, not by line number, so editing a file does not wake up old findings.
 
 ## In CI and git
 
@@ -159,8 +181,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
-        with: { strict: "true" }      # path, strict, diff, diff-branch
+        with: { strict: "true" }      # path (file or folder), strict, format, baseline, diff, diff-branch
 ```
+
+Findings appear as annotations on the pull request (`format: github`, the default). For `diff: "true"`, check out with `fetch-depth: 0` so the base branch is there; the pull request's target is used automatically.
 
 `pipechecker --install-hook` adds a pre-commit hook. `pipechecker --watch` re-checks on every save. `pipechecker --init --template node` writes a starter workflow (`node`, `rust`, `docker`, `gitlab-node`).
 
