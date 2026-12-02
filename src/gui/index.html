@@ -706,7 +706,10 @@ details.more.inline[open] { display: block; flex-basis: 100%; }
     PC021: ['Duplicate runs', 'Pushing twice quickly starts two full runs. A group can cancel the older one.'],
     PC022: ['Big matrix', 'This starts many copies of the job, and one failure cancels the rest.'],
     PC023: ['Risky trigger', 'This trigger runs with write powers on code that outsiders can change.'],
-    PC025: ['Limit vs reality', 'The limit is over ten times longer than this job ever runs.']
+    PC025: ['Limit vs reality', 'The limit is over ten times longer than this job ever runs.'],
+    PC026: ['Unknown setting', 'The file has a top-level setting this system does not know. A typo is the usual cause.'],
+    PC027: ['Missing setting', 'A setting this system expects is not there, so it falls back to its default.'],
+    PC028: ['Include to check', 'This file pulls in another file that could not be read here, so its jobs were not checked.']
   };
   const TILE = { structure: ['Format', 'file'], order: ['Order', 'order'], secrets: ['Secrets', 'key'], versions: ['Versions', 'tag'], timeouts: ['Limits', 'clock'], permissions: ['Powers', 'shield'], concurrency: ['Duplicates', 'copy'], artifacts: ['Caches', 'box'], matrix: ['Matrix', 'grid'], deprecated: ['Outdated', 'old'], cost: ['Cost', 'coin'], history: ['History', 'hist'] };
   const SAMPLE_UI = { healthy: ['Tidy', 'check'], risky: ['Risky', 'key'], tangled: ['Tangled', 'order'], reusable: ['Reuse', 'link'], costly: ['Costly', 'coin'], gitlab: ['GitLab', 'branch'] };
@@ -1227,7 +1230,7 @@ details.more.inline[open] { display: block; flex-basis: 100%; }
   function renderMeta() {
     const m = $('pjMeta'); m.replaceChildren(); const i = PJ.info; if (!i) return;
     const chip = (ic, t, title) => { const c = el('span', 'limit'); c.style.color = 'var(--scan)'; c.style.background = 'var(--scan-soft)'; c.append(icon(ic), document.createTextNode(t)); if (title) c.title = title; m.append(c); };
-    if (i.git.branch) chip('branch', i.git.branch, 'git branch'); if (i.git.changed != null) chip('file', i.git.changed + ' changed', 'uncommitted changes'); chip('shield', i.config_file || 'default rules', 'config file'); chip('proof', 'v' + i.version);
+    if (i.git.branch) chip('branch', i.git.branch, 'git branch'); if (i.git.changed != null) chip('file', i.git.changed + ' changed', 'uncommitted changes'); chip('shield', i.config_file || 'default rules', 'config file'); if (i.config_error) chip('shield', 'config has an error', i.config_error); chip('proof', 'v' + i.version);
   }
   function renderFiles() {
     const box = $('pjFiles'); box.replaceChildren(); const files = (PJ.info && PJ.info.files) || [];
@@ -1370,7 +1373,7 @@ details.more.inline[open] { display: block; flex-basis: 100%; }
     let seen = false; try { seen = sessionStorage.getItem('pc-booted') === '1'; } catch (e) { /* ignore */ }
     if (seen || reducedMotion) return;
     const b = el('div'); b.id = 'boot'; const pre = el('pre'); b.append(pre); document.body.append(b);
-    const lines = ['> PIPECHECKER // CI/CD threat scanner', '> loading neural core ........ 64 neurons  [ OK ]', '> loading rules .............. PC001-PC025  [ OK ]', '> network .................... 127.0.0.1 only  [ OK ]', '> ready_'];
+    const lines = ['> PIPECHECKER // CI/CD threat scanner', '> loading neural core ........ 64 neurons  [ OK ]', '> loading rules .............. PC001-PC028  [ OK ]', '> network .................... 127.0.0.1 only  [ OK ]', '> ready_'];
     let i = 0; const done = () => { clearInterval(t); b.classList.add('out'); setTimeout(() => b.remove(), 450); try { sessionStorage.setItem('pc-booted', '1'); } catch (e) { /* ignore */ } };
     const t = setInterval(() => { if (i < lines.length) { pre.append(el('div', i === lines.length - 1 ? '' : '', lines[i])); i++; } else done(); }, 230);
     b.onclick = done; addEventListener('keydown', done, { once: true });

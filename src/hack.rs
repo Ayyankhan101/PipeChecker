@@ -272,12 +272,13 @@ struct Scan {
 }
 
 fn build_scan(name: &str, content: &str, intro: bool) -> Scan {
+    let config = load_config();
     let options = AuditOptions {
         check_docker_images: true,
         strict_mode: false,
-        rules: Some(load_config().rules),
+        rules: Some(config.rules),
     };
-    let report = match build_report(content, name, options) {
+    let report = match build_report(content, name, options, &config) {
         Ok(r) => r,
         Err(e) => {
             let tl = Timeline::new(content.lines().count(), 0, 0, 0, intro);

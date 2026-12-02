@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::auditors::secrets::explain_value;
 use crate::models::{AuditOptions, Pipeline, Provider, Severity};
-use crate::{audit_content, parsers, Result};
+use crate::{audit_content, parsers, Config, Result};
 
 #[derive(Debug, Serialize)]
 pub struct JobInfo {
@@ -285,7 +285,15 @@ fn collect_values(pipeline: &Pipeline, use_ml: bool) -> Vec<ValueInfo> {
 }
 
 /// Audit `content` with the real auditors and describe everything the dashboard shows.
-pub fn build_report(content: &str, file: &str, options: AuditOptions) -> Result<Report> {
+///
+/// `config` supplies the per-rule levels (`PC011: warning`) and the rules that are off until asked
+/// for (PC007), so this view agrees with the command line.
+pub fn build_report(
+    content: &str,
+    file: &str,
+    options: AuditOptions,
+    config: &Config,
+) -> Result<Report> {
     let provider = parsers::detect_provider(content)?;
     let pipeline = parsers::parse(content, provider)?;
     let use_ml = options
@@ -296,7 +304,9 @@ pub fn build_report(content: &str, file: &str, options: AuditOptions) -> Result<
     let docker_checks = options.check_docker_images;
 
     let started = Instant::now();
-    let result = audit_content(content, options)?;
+    let mut result = audit_content(content, options)?;
+    config.apply_levels(&mut result.issues);
+    result.refresh_summary();
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
 
     let jobs = pipeline
@@ -442,7 +452,7 @@ mod tests {
 
     #[test]
     fn report_has_jobs_edges_issues_and_values() {
-        let r = build_report(WORKFLOW, "ci.yml", options()).unwrap();
+        let r = build_report(WORKFLOW, "ci.yml", options(), &Config::default()).unwrap();
         assert_eq!(r.provider, "GitHub Actions");
         assert_eq!(r.jobs.len(), 2);
         assert_eq!(
@@ -462,7 +472,7 @@ mod tests {
 
     #[test]
     fn checks_say_whether_they_ran() {
-        let r = build_report(WORKFLOW, "ci.yml", options()).unwrap();
+        let r = build_report(WORKFLOW, "ci.yml", options(), &Config::default()).unwrap();
         let get = |id: &str| r.checks.iter().find(|c| c.id == id).unwrap();
         assert_eq!(get("timeouts").status, "ran");
         assert!(get("timeouts").found >= 1);
@@ -475,7 +485,7 @@ mod tests {
             }),
             ..options()
         };
-        let r = build_report(WORKFLOW, "ci.yml", off).unwrap();
+        let r = build_report(WORKFLOW, "ci.yml", off, &Config::default()).unwrap();
         assert_eq!(
             r.checks.iter().find(|c| c.id == "timeouts").unwrap().status,
             "disabled"
@@ -485,7 +495,7 @@ mod tests {
     #[test]
     fn github_only_checks_are_not_applicable_elsewhere() {
         let gitlab = "stages:\n  - build\nbuild:\n  stage: build\n  script:\n    - echo hi\n";
-        let r = build_report(gitlab, ".gitlab-ci.yml", options()).unwrap();
+        let r = build_report(gitlab, ".gitlab-ci.yml", options(), &Config::default()).unwrap();
         assert_eq!(r.provider, "GitLab CI");
         let status = |id: &str| r.checks.iter().find(|c| c.id == id).unwrap().status;
         assert_eq!(status("permissions"), "not_applicable");
@@ -494,6 +504,36 @@ mod tests {
 
     #[test]
     fn invalid_yaml_is_an_error_not_a_report() {
-        assert!(build_report("{{{ not yaml", "x.yml", options()).is_err());
+        assert!(build_report("{{{ not yaml", "x.yml", options(), &Config::default()).is_err());
+    }
+
+    #[test]
+    fn config_levels_and_defaults_apply_here_as_on_the_command_line() {
+        let uses_secret = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n";
+        let codes = |config: &Config| -> Vec<Option<&'static str>> {
+            build_report(uses_secret, "ci.yml", options(), config)
+                .unwrap()
+                .issues
+                .iter()
+                .map(|i| i.code)
+                .collect()
+        };
+        assert!(
+            !codes(&Config::default()).contains(&Some("PC007")),
+            "off by default"
+        );
+
+        let mut on = Config::default();
+        on.codes.insert("PC007".into(), crate::config::Level::Info);
+        assert!(codes(&on).contains(&Some("PC007")));
+
+        let mut strict = Config::default();
+        strict
+            .codes
+            .insert("PC011".into(), crate::config::Level::Error);
+        let r = build_report(WORKFLOW, "ci.yml", options(), &strict).unwrap();
+        let pc011 = r.issues.iter().find(|i| i.code == Some("PC011")).unwrap();
+        assert_eq!(pc011.severity, "error");
+        assert!(r.counts.errors >= 1 && r.summary.contains("errors"));
     }
 }

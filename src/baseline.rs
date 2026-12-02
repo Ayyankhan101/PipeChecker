@@ -1,0 +1,229 @@
+//! A baseline lets a project that already has findings adopt PipeChecker today: record what is there
+//! now, then fail only on findings that are new.
+//!
+//! A finding is identified by file, rule code, job and message. Line numbers are left out so that
+//! editing a file does not wake up old findings, and so is the learned detector's score (it changes
+//! when the model is retrained). The same finding twice in a job counts twice: a baseline of one never
+//! hides a second one.
+
+use crate::report::FileReport;
+use pipechecker::Issue;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+
+#[derive(Serialize, Deserialize)]
+struct Entry {
+    file: String,
+    code: String,
+    job: String,
+    message: String,
+    count: usize,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Document {
+    version: u32,
+    findings: Vec<Entry>,
+}
+
+type Key = (String, String, String, String);
+
+#[derive(Default, Debug)]
+pub struct Baseline {
+    counts: HashMap<Key, usize>,
+}
+
+/// `.github\workflows\ci.yml` and `./.github/workflows/ci.yml` are the same file on every machine.
+fn normal_path(file: &str) -> String {
+    let f = file.replace('\\', "/");
+    f.strip_prefix("./").unwrap_or(&f).to_string()
+}
+
+/// The message without the learned detector's score, which changes when the model is retrained.
+fn stable_message(message: &str) -> String {
+    match message.rfind(" (learned detector score ") {
+        Some(at) if message.ends_with(')') => message[..at].to_string(),
+        _ => message.to_string(),
+    }
+}
+
+fn key(file: &str, issue: &Issue) -> Key {
+    (
+        normal_path(file),
+        issue.rule_code.unwrap_or("").to_string(),
+        issue
+            .location
+            .as_ref()
+            .and_then(|l| l.job.clone())
+            .unwrap_or_default(),
+        stable_message(&issue.message),
+    )
+}
+
+impl Baseline {
+    /// What the reports hold right now.
+    pub fn record(reports: &[FileReport]) -> Baseline {
+        let mut counts = HashMap::new();
+        for r in reports {
+            for issue in &r.result.issues {
+                *counts.entry(key(&r.file, issue)).or_insert(0) += 1;
+            }
+        }
+        Baseline { counts }
+    }
+
+    pub fn read(path: &str) -> Result<Baseline, String> {
+        let text =
+            fs::read_to_string(path).map_err(|e| format!("{path}: cannot read baseline: {e}"))?;
+        let doc: Document = serde_json::from_str(&text)
+            .map_err(|e| format!("{path}: not a PipeChecker baseline ({e})"))?;
+        if doc.version != 1 {
+            return Err(format!(
+                "{path}: baseline version {} is not supported by this PipeChecker; write it again with --write-baseline",
+                doc.version
+            ));
+        }
+        let mut counts = HashMap::new();
+        for e in doc.findings {
+            *counts
+                .entry((normal_path(&e.file), e.code, e.job, e.message))
+                .or_insert(0) += e.count;
+        }
+        Ok(Baseline { counts })
+    }
+
+    pub fn write(&self, path: &str) -> Result<(), String> {
+        let mut findings: Vec<Entry> = self
+            .counts
+            .iter()
+            .map(|((file, code, job, message), count)| Entry {
+                file: file.clone(),
+                code: code.clone(),
+                job: job.clone(),
+                message: message.clone(),
+                count: *count,
+            })
+            .collect();
+        // sorted, so that the file in git only changes when the findings do
+        findings.sort_by(|a, b| {
+            (&a.file, &a.code, &a.job, &a.message).cmp(&(&b.file, &b.code, &b.job, &b.message))
+        });
+        let doc = Document {
+            version: 1,
+            findings,
+        };
+        let text = serde_json::to_string_pretty(&doc).expect("baseline serializes");
+        fs::write(path, text + "\n").map_err(|e| format!("{path}: cannot write baseline: {e}"))
+    }
+
+    pub fn total(&self) -> usize {
+        self.counts.values().sum()
+    }
+
+    /// Remove the findings the baseline already knows about; returns how many were removed.
+    pub fn filter(&mut self, file: &str, issues: &mut Vec<Issue>) -> usize {
+        let before = issues.len();
+        issues.retain(|issue| match self.counts.get_mut(&key(file, issue)) {
+            Some(left) if *left > 0 => {
+                *left -= 1;
+                false
+            }
+            _ => true,
+        });
+        before - issues.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pipechecker::Severity;
+
+    fn issue(code: &'static str, message: &str) -> Issue {
+        Issue::for_job_with_code(Severity::Warning, message, "build", 3, 1, None, code)
+    }
+
+    fn baseline_of(file: &str, issues: &[Issue]) -> Baseline {
+        let mut counts = HashMap::new();
+        for i in issues {
+            *counts.entry(key(file, i)).or_insert(0) += 1;
+        }
+        Baseline { counts }
+    }
+
+    #[test]
+    fn known_findings_are_removed_and_new_ones_stay() {
+        let old = [issue("PC011", "no timeout")];
+        let mut b = baseline_of("a.yml", &old);
+        let mut now = vec![
+            issue("PC011", "no timeout"),
+            issue("PC014", "no permissions"),
+        ];
+        assert_eq!(b.filter("a.yml", &mut now), 1);
+        assert_eq!(now.len(), 1);
+        assert_eq!(now[0].rule_code, Some("PC014"));
+    }
+
+    #[test]
+    fn a_baseline_of_one_does_not_hide_two() {
+        let mut b = baseline_of("a.yml", &[issue("PC011", "no timeout")]);
+        let mut now = vec![issue("PC011", "no timeout"), issue("PC011", "no timeout")];
+        assert_eq!(b.filter("a.yml", &mut now), 1);
+        assert_eq!(now.len(), 1);
+    }
+
+    #[test]
+    fn line_numbers_and_path_spelling_do_not_matter() {
+        let mut b = baseline_of(".github\\workflows\\a.yml", &[issue("PC011", "no timeout")]);
+        let mut moved = issue("PC011", "no timeout");
+        moved.location.as_mut().unwrap().line = 99;
+        let mut now = vec![moved];
+        assert_eq!(b.filter("./.github/workflows/a.yml", &mut now), 1);
+    }
+
+    #[test]
+    fn the_same_finding_in_another_file_is_new() {
+        let mut b = baseline_of("a.yml", &[issue("PC011", "no timeout")]);
+        let mut now = vec![issue("PC011", "no timeout")];
+        assert_eq!(b.filter("b.yml", &mut now), 0);
+    }
+
+    #[test]
+    fn the_model_score_is_not_part_of_the_identity() {
+        let a = issue(
+            "PC006",
+            "env 'X' may contain a hardcoded secret (learned detector score 0.91)",
+        );
+        let b = issue(
+            "PC006",
+            "env 'X' may contain a hardcoded secret (learned detector score 0.87)",
+        );
+        assert_eq!(key("a.yml", &a), key("a.yml", &b));
+        assert_ne!(
+            key("a.yml", &a),
+            key(
+                "a.yml",
+                &issue("PC006", "env 'Y' may contain a hardcoded secret")
+            )
+        );
+    }
+
+    #[test]
+    fn writing_then_reading_gives_the_same_baseline() {
+        let dir = std::env::temp_dir().join(format!("pc_baseline_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("b.json").to_string_lossy().into_owned();
+        let b = baseline_of(
+            "a.yml",
+            &[issue("PC011", "no timeout"), issue("PC011", "no timeout")],
+        );
+        b.write(&path).unwrap();
+        let back = Baseline::read(&path).unwrap();
+        assert_eq!(back.total(), 2);
+        assert!(Baseline::read("/definitely/missing.json").is_err());
+        fs::write(&path, "{\"version\": 2, \"findings\": []}").unwrap();
+        assert!(Baseline::read(&path).unwrap_err().contains("version 2"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

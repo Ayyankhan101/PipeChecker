@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::gui_report::build_report;
-use crate::{load_from, AuditOptions};
+use crate::{load_from, AuditOptions, Config};
 
 const PAGE: &str = include_str!("gui/index.html");
 const SAMPLES: &str = include_str!("gui/samples.json");
@@ -189,8 +189,8 @@ fn workflow_files(base: &Path) -> Vec<PathBuf> {
 }
 
 /// Rule settings come from the chosen folder, not from where the command was started.
-fn options(base: &Path, overrides: Option<&serde_json::Value>) -> AuditOptions {
-    let config = [
+fn folder_config(base: &Path) -> Config {
+    [
         ".pipecheckerrc.yml",
         ".pipecheckerrc.yaml",
         ".pipechecker.yml",
@@ -199,7 +199,10 @@ fn options(base: &Path, overrides: Option<&serde_json::Value>) -> AuditOptions {
     .map(|name| base.join(name))
     .find(|p| p.exists())
     .map(|p| load_from(&p.to_string_lossy()))
-    .unwrap_or_default();
+    .unwrap_or_default()
+}
+
+fn options(config: &Config, overrides: Option<&serde_json::Value>) -> AuditOptions {
     let flag = |k: &str| {
         overrides
             .and_then(|o| o.get(k))
@@ -475,7 +478,8 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 .get("name")
                 .and_then(|n| n.as_str())
                 .unwrap_or("pasted.yml");
-            match build_report(content, name, options(base, v.get("options"))) {
+            let config = folder_config(base);
+            match build_report(content, name, options(&config, v.get("options")), &config) {
                 Ok(report) => match serde_json::to_value(&report) {
                     Ok(value) => Response::json(200, &value),
                     Err(e) => Response::error(500, &e.to_string()),

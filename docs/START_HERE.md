@@ -12,13 +12,12 @@ npm install -g pipechecker       # npm (ships prebuilt binaries)
 ## First run
 
 ```bash
-pipechecker                      # auto-detect the pipeline in this folder
-pipechecker --all                # every workflow file
+pipechecker                      # every workflow in this project
 pipechecker .github/workflows/ci.yml
 pipechecker --explain PC005      # what a rule means and how to fix it
 ```
 
-Exit code is non-zero when errors are found (or warnings, with `--strict`).
+Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`), `2` the tool could not do what you asked (broken config, no base branch for `--diff`).
 
 ## Three ways to see the result
 
@@ -30,13 +29,13 @@ Exit code is non-zero when errors are found (or warnings, with `--strict`).
 
 ## What it checks
 
-Structure, the job graph, secrets, pinned versions, time limits, permissions and cost: 24 rules, `PC001` to `PC025`. The full table is in the [Complete guide](COMPLETE_GUIDE.md#rules); `pipechecker --explain PC006` explains any one of them.
+Structure, the job graph, secrets, pinned versions, time limits, permissions and cost: 27 rules, `PC001` to `PC028`. The full table is in the [Complete guide](COMPLETE_GUIDE.md#rules); `pipechecker --explain PC006` explains any one of them.
 
 ## Everyday commands
 
 ```bash
 pipechecker --all --strict       # warnings fail too
-pipechecker --diff               # only files changed since main
+pipechecker --diff               # only workflow files changed on this branch
 pipechecker --fix                # pin unversioned actions and :latest images (--fix-dry-run to preview)
 pipechecker --init --template node
 pipechecker --install-hook       # check before every commit
@@ -54,6 +53,7 @@ ignore:
 rules:
   timeout_validation: false      # turn a check off
   ml_secret_detection: true      # the learned detector for PC006
+  PC011: warning                 # set one rule by its code: off, info, warning or error
 ```
 
 ## Supported platforms

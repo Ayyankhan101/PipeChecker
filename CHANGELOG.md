@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.10] - 2026-12-02
+
+Found by running the tool the way a project really uses it: a full folder, in CI, on a branch called `master`, with a config file. Several of these change exit codes, so read **Fixed** before upgrading CI.
+
+### Fixed
+- **`--ci --all` (and any `--all --format json`) could never fail.** The error count was only kept for the text output, so a workflow with errors still exited 0. `--all` now fails exactly when a single-file run would. If you used `--ci --all` and it was always green, expect it to turn red where there are real findings: on 3,302 public workflows, 46% have at least one warning and `--ci` fails on warnings (mostly PC014 no `permissions:` and PC016 no `cancel-in-progress`). Use `--baseline` (below) or a per-rule level to adopt it gradually.
+- **`--diff` passed silently when it could not look.** On a repository whose default branch is `master` or `trunk`, or on the shallow clone `actions/checkout` makes by default, it printed "No workflow files changed since main" and exited 0. It now finds the base branch (see Changed), counts changes you have not committed yet, ignores workflow files that were deleted, works from a subfolder, and exits 2 with a fix hint when no base can be found.
+- **`--strict` failed on info findings** such as "uses secret: TOKEN". Only warnings and errors count now.
+- **A broken config file or a misspelled key was ignored without a word**, so you believed a setting was on when it was not. Both now stop the run with exit code 2 and name the file and the key. A `--config` file that does not exist is an error too. Library users keep the forgiving `load()` and get `try_load()` for the strict one.
+- **`ignore:` patterns with `*` never matched** the paths the tool prints (they begin with `./` internally). Matching now uses the path as printed.
+- **`pipechecker` with no argument checked an arbitrary single workflow**: the "prefer `ci.yml`" list could never match, and the order came from the file system, so a project with several workflows was only partly checked and never knew it. It now checks every workflow (see Changed).
+- **The bundled GitHub Action failed with its own default.** The default `path` is `.github/workflows`, a folder, and the CLI answered "Is a directory". A folder argument now checks every workflow in it.
+- **`--all --format sarif` printed plain text, and `--all --format json` printed several JSON documents back to back.** Each now prints one valid document, and nothing else goes to stdout (banners moved to stderr).
+- **`--watch` printed nothing** (the results were thrown away), and `--watch --diff` checked once and stopped watching.
+- **`--config FILE --all` took its rules from FILE but its `ignore:` list from the default file.** The config is read once.
+- **PC008 ("undeclared env var") reported variables the workflow sets itself** with `echo "NAME=value" >> $GITHUB_ENV`. It now reads those writes (including `printf` and the multi-line `NAME<<EOF` form). If a step writes names it cannot read (`cat file >> $GITHUB_ENV`), PC008 stays quiet for the rest of that job rather than guess. On 3,302 real workflows, 582 of 721 PC008 findings disappeared (files with one: 147 to 38); the ones left are variables defined nowhere in the file. Nothing else changed in any workflow's findings.
+- **GitLab `timeout: 15 minutes` (and `1h 30m`, `3600 seconds`) counted as no timeout**, so PC011 fired on a job that had one. Human-readable durations are understood. A bare number still means minutes, as before.
+- **The dashboard and `pipechecker hack` ignored per-rule levels**, so `PC011: info` in the config changed the command line but not what they showed. They now apply the config's levels, so all three agree.
+- **`pipechecker --watch` with no argument** waited for the first file change before printing anything. It now checks the whole project first, like a bare run.
+- **The GitLab starter template** (`--init --template gitlab-node`) now audits clean; in 0.4.9 it tripped the PC011 false positive above.
+- **76 findings had no rule code** (PC000 in SARIF): the unknown-key, missing-key and GitLab-include checks. They now carry PC026, PC027 and PC028, which also makes them configurable.
+
+### Added
+- **Set a rule's level by its code.** In `.pipecheckerrc.yml`, `rules:` takes the codes you see in the output: `PC011: info` (or `off`, `warning`, `error`). The old names (`timeout_validation: false`) keep working.
+- **Silence a finding where it happens.** `# pipechecker: ignore PC011` on a job's line, or in the comment lines directly above it, silences that code for the job. `# pipechecker: ignore-file PC011` silences it for the file. Only named codes work; there is no ignore-everything form.
+- **`--write-baseline FILE` and `--baseline FILE`** let a project that already has findings fail CI only on new ones. Findings are matched by file, code, job and message (not line numbers, not the model's score).
+- **`--format github`** prints `::error file=…,line=…,title=PC011::` annotations, so findings appear on the pull request. The bundled Action uses it by default (`format:` input) and takes a `baseline:` input.
+- **The config file is found from a subfolder**, up to the git root (never above it, so a stray file in your home folder is not picked up).
+- **JSON output names the file** (`"file"`), and says how many findings a baseline hid (`"baselined"`).
+- **PC026 unknown top-level key, PC027 expected key missing, PC028 GitLab include needs a look**, explained by `--explain`.
+
+### Changed
+- **`pipechecker` with no argument checks every workflow in the project**, the same as `--all`, instead of one file. So `pipechecker --format json` with no argument now prints an array, like `--all`. `--fix` with no file still picks one file (preferring `ci.yml`) and says so.
+- **PC011 ("no timeout") is Info, not Warning.** It is advice, it was reported for 73% of real workflows, and as a warning it made `--strict` and `--ci` fail on most of them. Set `PC011: warning` to make it count again.
+- **PC011 is no longer reported for CircleCI.** It told users to add `max_time`, which is not a CircleCI key (a `config.yml` has no job-level timeout: only `no_output_timeout` on a `run` step, and a fixed 5-hour limit), so there was nothing valid to add.
+- **PC007 ("uses a secret") is off by default.** It was Info and true of about a quarter of real workflows. Set `PC007: info` to see it again. The dashboard follows the same defaults and levels; the library's `audit_file` still returns everything and leaves levels to the caller (`Config::apply_levels`).
+- **JSON for a folder, `--all` or `--diff` is one array** of `{file, provider, issues, summary}` objects (one file still gives one object). Before, it was several objects printed one after another.
+- **`--diff-branch` no longer defaults to `main`.** The base is the name you give, else the pull or merge request target (`GITHUB_BASE_REF`, `CI_MERGE_REQUEST_TARGET_BRANCH_NAME`), else the remote's default branch, else `main`, else `master`. The Action's `diff-branch` input is empty by default for the same reason.
+- **`--ci` no longer overrides `--format`**: `--ci --format sarif` gives SARIF.
+- **Library:** `Config` has a new `codes` field (code-literal construction needs `..Default::default()`), and the dashboard, terminal-animation and ML-export modules are hidden from the docs (`#[doc(hidden)]`): they are part of the command-line program, not a stable API.
+- **The dashboard keeps rule levels you wrote by hand.** Its "Save config" panel only shows the on/off switches; it used to rewrite the whole file, so `PC011: info` lines would have been erased. It now keeps them, and shows a chip when the config file has a mistake instead of quietly showing defaults.
+- A repeated option (`--format json --format github`) takes the last one instead of failing, so the Action's default `--format github` never clashes with your own `args`.
+- The rule codes PC026 to PC028 and the config grammar are covered by `tests/real_user_test.rs`, which runs the real binary in throwaway projects and git repositories.
+
+### Removed
+- `templates/pre-commit-hook.sh`: unused, and still named `pipecheck`.
+
 ## [0.4.9] - 2026-12-01
 
 ### Changed

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
-use crate::{load_from, parsers, Config};
+use crate::{parsers, try_load_from, Config};
 
 const MAX_OUTPUT: u64 = 2 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -165,14 +165,20 @@ pub fn project(base: &Path) -> Value {
     // pipelines first, then other YAML
     files.sort_by_key(|f| !f["pipeline"].as_bool().unwrap_or(false));
     let cfg_file = config_path(base);
-    let config: Config = cfg_file
+    // a config file with a mistake is reported to the page, not quietly replaced by the defaults
+    let (config, config_error): (Config, Option<String>) = match cfg_file
         .as_ref()
-        .map(|p| load_from(&p.to_string_lossy()))
-        .unwrap_or_default();
+        .map(|p| try_load_from(&p.to_string_lossy()))
+    {
+        Some(Ok(c)) => (c, None),
+        Some(Err(e)) => (Config::default(), Some(e)),
+        None => (Config::default(), None),
+    };
     json!({
         "base": root.to_string_lossy(),
         "files": files,
         "config": config,
+        "config_error": config_error,
         "config_file": cfg_file.map(|p| rel(base, &p)),
         "git": {
             "branch": git(base, &["rev-parse", "--abbrev-ref", "HEAD"]),
@@ -285,7 +291,7 @@ pub fn save_file(base: &Path, path: &str, content: &str) -> Result<Value, String
 
 /// Write `.pipecheckerrc.yml` from the dashboard's rule toggles and ignore list.
 pub fn save_config(base: &Path, body: &Value) -> Result<Value, String> {
-    let config: Config =
+    let mut config: Config =
         serde_json::from_value(body.clone()).map_err(|e| format!("bad config: {e}"))?;
     if config.ignore.len() > 200
         || config
@@ -296,6 +302,10 @@ pub fn save_config(base: &Path, body: &Value) -> Result<Value, String> {
         return Err("bad ignore list".into());
     }
     let target = base.join(".pipecheckerrc.yml");
+    // The panel only shows the on/off switches, so keep the per-rule levels (PC011: info) written by hand.
+    if let Ok(old) = try_load_from(&target.to_string_lossy()) {
+        config.codes = old.codes;
+    }
     let kept = target.exists().then(|| backup(base, &target)).flatten();
     let yaml = serde_yaml::to_string(&config).map_err(|e| e.to_string())?;
     std::fs::write(&target, yaml).map_err(|e| format!("could not write: {e}"))?;
@@ -620,5 +630,42 @@ mod tests {
         assert_eq!(p["config"]["ignore"][0], "old-*.yml");
         assert_eq!(p["config_file"], ".pipecheckerrc.yml");
         assert!(save_config(&dir, &json!({ "ignore": ["../x"] })).is_err());
+    }
+
+    #[test]
+    fn saving_the_panel_keeps_rule_levels_written_by_hand() {
+        let dir = project_dir("cfg_levels");
+        std::fs::write(
+            dir.join(".pipecheckerrc.yml"),
+            "rules:\n  PC011: info\n  PC007: off\n",
+        )
+        .unwrap();
+        save_config(
+            &dir,
+            &json!({ "rules": { "timeout_validation": false }, "ignore": [] }),
+        )
+        .unwrap();
+        let p = project(&dir);
+        assert_eq!(p["config"]["rules"]["timeout_validation"], false);
+        assert_eq!(p["config"]["rules"]["PC011"], "info");
+        assert_eq!(p["config"]["rules"]["PC007"], "off");
+        assert!(p["config_error"].is_null());
+    }
+
+    #[test]
+    fn a_config_with_a_mistake_is_reported_to_the_page() {
+        let dir = project_dir("cfg_bad");
+        std::fs::write(
+            dir.join(".pipecheckerrc.yml"),
+            "rules:\n  timeout_validaton: false\n",
+        )
+        .unwrap();
+        let p = project(&dir);
+        assert!(p["config_error"]
+            .as_str()
+            .unwrap()
+            .contains("timeout_validaton"));
+        // the panel still has sensible defaults to show
+        assert_eq!(p["config"]["rules"]["timeout_validation"], true);
     }
 }
