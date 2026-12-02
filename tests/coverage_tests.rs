@@ -305,11 +305,9 @@ jobs:
         jobs: vec![Job {
             id: "build".to_string(),
             steps: vec![Step {
-                name: None,
                 uses: Some("actions/cache@v4".to_string()),
-                run: None,
-                env: vec![],
                 with_inputs: Some(serde_yaml::from_str("key: my-static-cache").unwrap()),
+                ..Default::default()
             }],
             ..Default::default()
         }],
@@ -337,11 +335,9 @@ jobs:
         jobs: vec![Job {
             id: "build".to_string(),
             steps: vec![Step {
-                name: None,
                 uses: Some("actions/upload-artifact@v4".to_string()),
-                run: None,
-                env: vec![],
                 with_inputs: Some(serde_yaml::from_str("name: my-artifact").unwrap()),
+                ..Default::default()
             }],
             ..Default::default()
         }],
@@ -370,13 +366,11 @@ jobs:
         jobs: vec![Job {
             id: "build".to_string(),
             steps: vec![Step {
-                name: None,
                 uses: Some("actions/upload-artifact@v4".to_string()),
-                run: None,
-                env: vec![],
                 with_inputs: Some(
                     serde_yaml::from_str("name: my-artifact\nretention-days: 7").unwrap(),
                 ),
+                ..Default::default()
             }],
             ..Default::default()
         }],
@@ -398,15 +392,13 @@ fn test_secrets_step_env_hardcoded() {
         jobs: vec![Job {
             id: "build".to_string(),
             steps: vec![Step {
-                name: None,
-                uses: None,
                 run: Some("echo hi".to_string()),
                 env: vec![EnvVar {
                     key: "API_KEY".to_string(),
                     value: "sk_live_abc123def456".to_string(),
                     is_secret: false,
                 }],
-                with_inputs: None,
+                ..Default::default()
             }],
             ..Default::default()
         }],
@@ -426,11 +418,8 @@ fn test_secrets_run_secret_ref() {
         jobs: vec![Job {
             id: "build".to_string(),
             steps: vec![Step {
-                name: None,
-                uses: None,
                 run: Some("echo ${{ secrets.MY_TOKEN }}".to_string()),
-                env: vec![],
-                with_inputs: None,
+                ..Default::default()
             }],
             ..Default::default()
         }],
@@ -450,11 +439,8 @@ fn test_secrets_run_undeclared_env_ref() {
         jobs: vec![Job {
             id: "build".to_string(),
             steps: vec![Step {
-                name: None,
-                uses: None,
                 run: Some("echo ${{ env.UNDECLARED_VAR }}".to_string()),
-                env: vec![],
-                with_inputs: None,
+                ..Default::default()
             }],
             ..Default::default()
         }],
@@ -474,13 +460,11 @@ fn test_secrets_with_inputs_secret_ref() {
         jobs: vec![Job {
             id: "build".to_string(),
             steps: vec![Step {
-                name: None,
                 uses: Some("actions/checkout@v4".to_string()),
-                run: None,
-                env: vec![],
                 with_inputs: Some(
                     serde_yaml::from_str("token: ${{ secrets.GITHUB_TOKEN }}").unwrap(),
                 ),
+                ..Default::default()
             }],
             ..Default::default()
         }],
@@ -500,11 +484,9 @@ fn test_secrets_with_inputs_undeclared_env() {
         jobs: vec![Job {
             id: "build".to_string(),
             steps: vec![Step {
-                name: None,
                 uses: Some("actions/checkout@v4".to_string()),
-                run: None,
-                env: vec![],
                 with_inputs: Some(serde_yaml::from_str("ref: ${{ env.MY_REF }}").unwrap()),
+                ..Default::default()
             }],
             ..Default::default()
         }],
@@ -562,14 +544,12 @@ fn test_secrets_with_inputs_sequence() {
         jobs: vec![Job {
             id: "build".to_string(),
             steps: vec![Step {
-                name: None,
                 uses: Some("actions/checkout@v4".to_string()),
-                run: None,
-                env: vec![],
                 with_inputs: Some(
                     serde_yaml::from_str("- ${{ secrets.TOKEN }}\n- ${{ env.UNDECLARED }}")
                         .unwrap(),
                 ),
+                ..Default::default()
             }],
             ..Default::default()
         }],

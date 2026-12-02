@@ -56,16 +56,8 @@ mod tests {
         let pipeline = Pipeline {
             provider: Provider::GitHubActions,
             jobs: vec![crate::models::Job {
-                reusable_workflow: None,
                 id: "build".to_string(),
-                name: None,
-                depends_on: vec![],
-                steps: vec![],
-                env: vec![],
-                container_image: None,
-                service_images: vec![],
-                timeout_minutes: None,
-                rules: vec![],
+                ..Default::default()
             }],
             env: vec![],
             source: "jobs:\n  build:\n    steps:\n      - run: echo hi\n".to_string(),
@@ -86,16 +78,9 @@ mod tests {
         let pipeline = Pipeline {
             provider: Provider::GitHubActions,
             jobs: vec![crate::models::Job {
-                reusable_workflow: None,
                 id: "build".to_string(),
-                name: None,
-                depends_on: vec![],
-                steps: vec![],
-                env: vec![],
-                container_image: None,
-                service_images: vec![],
                 timeout_minutes: Some(30),
-                rules: vec![],
+                ..Default::default()
             }],
             env: vec![],
             source: "jobs:\n  build:\n    timeout-minutes: 30\n    steps: []\n".to_string(),
@@ -115,28 +100,14 @@ mod tests {
             provider: Provider::GitHubActions,
             jobs: vec![
                 crate::models::Job {
-                    reusable_workflow: None,
                     id: "build".to_string(),
-                    name: None,
-                    depends_on: vec![],
-                    steps: vec![],
-                    env: vec![],
-                    container_image: None,
-                    service_images: vec![],
                     timeout_minutes: Some(15),
-                    rules: vec![],
+                    ..Default::default()
                 },
                 crate::models::Job {
-                    reusable_workflow: None,
                     id: "deploy".to_string(),
-                    name: None,
                     depends_on: vec!["build".to_string()],
-                    steps: vec![],
-                    env: vec![],
-                    container_image: None,
-                    service_images: vec![],
-                    timeout_minutes: None,
-                    rules: vec![],
+                    ..Default::default()
                 },
             ],
             env: vec![],

@@ -97,13 +97,11 @@ mod tests {
     fn test_no_include_block() {
         let pipeline = Pipeline {
             provider: crate::models::Provider::GitLabCI,
-            jobs: vec![],
-            env: vec![],
             source: "stages: [build]\nbuild: script: echo hi\n".to_string(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         };
 
         let issues = audit(&pipeline).unwrap();
@@ -113,14 +111,11 @@ mod tests {
     #[test]
     fn test_local_include_not_applicable_to_github() {
         let pipeline = Pipeline {
-            provider: crate::models::Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: "jobs:\n  build:\n    runs-on: ubuntu\n".to_string(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         };
 
         let issues = audit(&pipeline).unwrap();

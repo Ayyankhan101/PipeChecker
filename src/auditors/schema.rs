@@ -359,14 +359,11 @@ mod tests {
     #[test]
     fn test_invalid_yaml_rejected() {
         let pipeline = Pipeline {
-            provider: crate::models::Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: "invalid: [}\n".to_string(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         };
 
         let issues = audit(&pipeline).unwrap();
@@ -377,14 +374,11 @@ mod tests {
     #[test]
     fn test_github_missing_jobs() {
         let pipeline = Pipeline {
-            provider: crate::models::Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: "on: push\n".to_string(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         };
 
         let issues = audit(&pipeline).unwrap();
@@ -395,13 +389,11 @@ mod tests {
     fn test_circleci_missing_version() {
         let pipeline = Pipeline {
             provider: crate::models::Provider::CircleCI,
-            jobs: vec![],
-            env: vec![],
             source: "jobs:\n  build:\n    docker:\n      - image: node:18\n".to_string(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         };
 
         let issues = audit(&pipeline).unwrap();

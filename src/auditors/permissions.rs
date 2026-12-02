@@ -134,13 +134,10 @@ jobs:
     fn test_gitlab_not_checked() {
         let pipeline = Pipeline {
             provider: Provider::GitLabCI,
-            jobs: vec![],
-            env: vec![],
-            source: String::new(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         };
         let issues = audit(&pipeline).unwrap();
         assert!(issues.is_empty());

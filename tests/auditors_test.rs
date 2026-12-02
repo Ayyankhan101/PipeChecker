@@ -2,43 +2,31 @@
 
 use pipechecker::auditors::pinning;
 use pipechecker::auditors::{dag, secrets, syntax};
-use pipechecker::models::{EnvVar, Job, Pipeline, Provider, Severity, Step};
+use pipechecker::models::{EnvVar, Job, Pipeline, Severity, Step};
 
 fn create_test_step(name: &str, uses: Option<&str>, run: Option<&str>) -> Step {
     Step {
         name: Some(name.to_string()),
         uses: uses.map(|s| s.to_string()),
         run: run.map(|s| s.to_string()),
-        env: vec![],
-        with_inputs: None,
+        ..Default::default()
     }
 }
 
 fn create_test_job(id: &str, needs: Vec<String>, steps: Vec<Step>) -> Job {
     Job {
-        reusable_workflow: None,
         id: id.to_string(),
         name: Some(format!("Job {}", id)),
         depends_on: needs,
         steps,
-        env: vec![],
-        container_image: None,
-        service_images: vec![],
-        timeout_minutes: None,
-        rules: vec![],
+        ..Default::default()
     }
 }
 
 fn make_pipeline(jobs: Vec<Job>) -> Pipeline {
     Pipeline {
-        provider: Provider::GitHubActions,
         jobs,
-        env: vec![],
-        source: String::new(),
-        is_reusable: false,
-        workflow_call_inputs: vec![],
-        workflow_call_secrets: vec![],
-        workflow_rules: vec![],
+        ..Default::default()
     }
 }
 
@@ -186,20 +174,15 @@ fn test_secrets_ignores_declared_env() {
         Some("echo ${{ env.KNOWN }}"),
     )];
     let jobs = vec![Job {
-        reusable_workflow: None,
         id: "test-job".to_string(),
         name: Some("Test".to_string()),
-        depends_on: vec![],
         steps,
         env: vec![EnvVar {
             key: "KNOWN".to_string(),
             value: "value".to_string(),
             is_secret: false,
         }],
-        container_image: None,
-        service_images: vec![],
-        timeout_minutes: None,
-        rules: vec![],
+        ..Default::default()
     }];
 
     let pipeline = make_pipeline(jobs);
@@ -266,16 +249,9 @@ fn test_pinning_detects_unpinned_action() {
 #[test]
 fn test_pinning_detects_docker_container_latest() {
     let jobs = vec![Job {
-        reusable_workflow: None,
         id: "web".to_string(),
-        name: None,
-        depends_on: vec![],
-        steps: vec![],
-        env: vec![],
         container_image: Some("nginx:latest".to_string()),
-        service_images: vec![],
-        timeout_minutes: None,
-        rules: vec![],
+        ..Default::default()
     }];
     let pipeline = make_pipeline(jobs);
 
@@ -286,16 +262,9 @@ fn test_pinning_detects_docker_container_latest() {
 #[test]
 fn test_pinning_detects_docker_container_no_tag() {
     let jobs = vec![Job {
-        reusable_workflow: None,
         id: "web".to_string(),
-        name: None,
-        depends_on: vec![],
-        steps: vec![],
-        env: vec![],
         container_image: Some("nginx".to_string()),
-        service_images: vec![],
-        timeout_minutes: None,
-        rules: vec![],
+        ..Default::default()
     }];
     let pipeline = make_pipeline(jobs);
 
@@ -308,16 +277,10 @@ fn test_pinning_detects_docker_container_no_tag() {
 #[test]
 fn test_pinning_detects_service_image_latest() {
     let jobs = vec![Job {
-        reusable_workflow: None,
         id: "web".to_string(),
-        name: None,
-        depends_on: vec![],
-        steps: vec![],
-        env: vec![],
         container_image: Some("nginx:1.25".to_string()),
         service_images: vec!["postgres:latest".to_string()],
-        timeout_minutes: None,
-        rules: vec![],
+        ..Default::default()
     }];
     let pipeline = make_pipeline(jobs);
 
@@ -330,16 +293,9 @@ fn test_pinning_detects_service_image_latest() {
 #[test]
 fn test_pinning_detects_service_image_no_tag() {
     let jobs = vec![Job {
-        reusable_workflow: None,
         id: "web".to_string(),
-        name: None,
-        depends_on: vec![],
-        steps: vec![],
-        env: vec![],
         container_image: Some("nginx:latest".to_string()),
-        service_images: vec![],
-        timeout_minutes: None,
-        rules: vec![],
+        ..Default::default()
     }];
     let pipeline = make_pipeline(jobs);
 
@@ -351,16 +307,11 @@ fn test_pinning_detects_service_image_no_tag() {
 fn test_pinning_detects_multiple_issues_in_one_job() {
     let steps = vec![create_test_step("checkout", Some("actions/checkout"), None)];
     let jobs = vec![Job {
-        reusable_workflow: None,
         id: "web".to_string(),
-        name: None,
-        depends_on: vec![],
         steps,
-        env: vec![],
         container_image: Some("nginx:latest".to_string()),
         service_images: vec!["redis".to_string()],
-        timeout_minutes: None,
-        rules: vec![],
+        ..Default::default()
     }];
     let pipeline = make_pipeline(jobs);
 
@@ -375,9 +326,8 @@ fn test_secrets_catches_with_inputs() {
     let steps = vec![Step {
         name: Some("deploy".to_string()),
         uses: Some("some/action@v1".to_string()),
-        run: None,
-        env: vec![],
         with_inputs: Some(with_val),
+        ..Default::default()
     }];
     let jobs = vec![create_test_job("deploy", vec![], steps)];
     let pipeline = make_pipeline(jobs);
@@ -389,20 +339,13 @@ fn test_secrets_catches_with_inputs() {
 #[test]
 fn test_secrets_catches_hardcoded_env_value() {
     let jobs = vec![Job {
-        reusable_workflow: None,
         id: "build".to_string(),
-        name: None,
-        depends_on: vec![],
-        steps: vec![],
         env: vec![EnvVar {
             key: "API_SECRET".to_string(),
             value: "sk_live_abc123secretkey".to_string(),
             is_secret: false,
         }],
-        container_image: None,
-        service_images: vec![],
-        timeout_minutes: None,
-        rules: vec![],
+        ..Default::default()
     }];
     let pipeline = make_pipeline(jobs);
 

@@ -739,11 +739,8 @@ mod tests {
                 name: None,
                 depends_on: vec![],
                 steps: vec![crate::models::Step {
-                    name: None,
                     uses: Some("actions/checkout@v4".to_string()),
-                    run: None,
-                    env: vec![],
-                    with_inputs: None,
+                    ..Default::default()
                 }],
                 env: vec![],
                 container_image: None,
@@ -775,14 +772,12 @@ mod tests {
                 name: None,
                 depends_on: vec![],
                 steps: vec![crate::models::Step {
-                    name: None,
                     uses: Some("actions/checkout@v4".to_string()),
-                    run: None,
-                    env: vec![],
                     with_inputs: Some(
                         serde_yaml::from_str("ref: ${{ github.event.pull_request.head.sha }}")
                             .unwrap(),
                     ),
+                    ..Default::default()
                 }],
                 env: vec![],
                 container_image: None,
@@ -814,11 +809,8 @@ mod tests {
                 name: None,
                 depends_on: vec![],
                 steps: vec![crate::models::Step {
-                    name: None,
-                    uses: None,
                     run: Some("echo hi".to_string()),
-                    env: vec![],
-                    with_inputs: None,
+                    ..Default::default()
                 }],
                 env: vec![],
                 container_image: None,
@@ -850,11 +842,8 @@ mod tests {
                 name: None,
                 depends_on: vec![],
                 steps: vec![crate::models::Step {
-                    name: None,
                     uses: Some("actions/checkout@v4".to_string()),
-                    run: None,
-                    env: vec![],
-                    with_inputs: None,
+                    ..Default::default()
                 }],
                 env: vec![],
                 container_image: None,

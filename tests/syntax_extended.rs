@@ -1,43 +1,30 @@
 //! Extended syntax auditor tests
 
 use pipechecker::auditors::syntax;
-use pipechecker::models::{Job, Pipeline, Provider, Severity, Step};
+use pipechecker::models::{Job, Pipeline, Severity, Step};
 
 fn create_test_step(name: &str, run: &str) -> Step {
     Step {
         name: Some(name.to_string()),
-        uses: None,
         run: Some(run.to_string()),
-        env: vec![],
-        with_inputs: None,
+        ..Default::default()
     }
 }
 
 fn create_test_job(id: &str, needs: Vec<String>) -> Job {
     Job {
-        reusable_workflow: None,
         id: id.to_string(),
         name: Some(format!("Job {}", id)),
         depends_on: needs,
         steps: vec![create_test_step("step1", "echo hello")],
-        env: vec![],
-        container_image: None,
-        service_images: vec![],
-        timeout_minutes: None,
-        rules: vec![],
+        ..Default::default()
     }
 }
 
 fn make_pipeline(jobs: Vec<Job>) -> Pipeline {
     Pipeline {
-        provider: Provider::GitHubActions,
         jobs,
-        env: vec![],
-        source: String::new(),
-        is_reusable: false,
-        workflow_call_inputs: vec![],
-        workflow_call_secrets: vec![],
-        workflow_rules: vec![],
+        ..Default::default()
     }
 }
 
