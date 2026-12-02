@@ -29,5 +29,3 @@ pipechecker hack ci.yml         # one file, then the demos
 ## Requirements
 
 A terminal of at least 100x34 with 24-bit colour (Terminal.app, iTerm2, Windows Terminal, most Linux terminals). A smaller window shows "terminal too small".
-
-To print any frame as text (for docs or bug reports): `cargo run --example hack_snapshot -- demo:risky 9000`.
