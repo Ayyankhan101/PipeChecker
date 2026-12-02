@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-01
+
 ### Changed
 - **The dashboard is easier to present.** Technical material is folded behind one click instead of shown at once: the library of 3,302 pipelines, extra examples, the job map and safety checks (Try it), the sums behind a score (Brain), F1 and ROC-AUC (Proof), and settings, console and secondary buttons (Workbench). Results show two plain charts (wrong alarms, keys caught). The file sits directly under the picker. Left and right arrow keys move between screens.
 - **Version data brought up to date.** `--fix` now pins current majors (for example `actions/checkout@v7`, `actions/setup-node@v7`) and supported images (node 24, nginx 1.30, mysql 8.4, ubuntu 24.04, alpine 3.23, go 1.26, rust 1.100, ruby 3.4, gradle 9). PC019 now flags `node:18` and `node:20` containers as end of life (Node 20 ended on 2026-04-30) and suggests node 22 or 24. The sample pipelines, docs and generated templates use current versions; the Python template no longer tests on 3.10 (end of life).
@@ -75,8 +77,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.4.2] - 2026-12-01
 
-## [Unreleased]
-
 ### Added
 - **Project view in `pipechecker gui`** — operate the whole package from the browser on a real project folder: pick or switch the folder, see every workflow with its status, edit and save files (timestamped backup in `.pipechecker-backups/` first), check with strict / skip-pinning / skip-permissions / skip-schema, preview and apply `--fix`, audit all, changed-files-only (`--diff`), create a workflow from a template, install the git hook, explain any rule, export JSON or SARIF, toggle rules and ignore patterns into `.pipecheckerrc.yml`, watch for changes on disk, and a console that runs the real CLI (no shell; interactive modes and paths outside the project are refused).
 
@@ -143,7 +143,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 2 new config toggles: `deprecated_feature_check`, `cost_efficiency_check`
 - Test count increased from 134 to 257
 
-[0.3.2]: https://github.com/Ayyankhan101/PipeCheck/compare/v0.3.1...v0.3.2
+[0.3.2]: https://github.com/Ayyankhan101/PipeChecker/compare/v0.3.1...v0.3.2
 
 ## [0.3.1] - 2026-07-02
 
@@ -158,7 +158,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - npm publish: requires Automation token with 2FA bypass
 
-[0.3.1]: https://github.com/Ayyankhan101/PipeCheck/compare/v0.3.0...v0.3.1
+[0.3.1]: https://github.com/Ayyankhan101/PipeChecker/compare/v0.3.0...v0.3.1
 
 ## [0.3.0] - 2026-06-27
 
@@ -184,9 +184,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed compile errors in `artifacts.rs` (`serde_yaml::Value` type mismatches).
 - `--explain` error message now correctly shows `PC001-PC018` instead of `PC001-PC015`.
 
-[0.3.0]: https://github.com/Ayyankhan101/PipeCheck/compare/v0.2.10...v0.3.0
+[0.3.0]: https://github.com/Ayyankhan101/PipeChecker/compare/v0.2.10...v0.3.0
 
-## [0.2.10] - Unreleased
+## [0.2.10] - 2026-04-23
 
 ### Added
 - **Template Library** — New `--init --template` flag to initialize workflows from pre-built templates.
@@ -199,9 +199,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped version to 0.2.10
 - Improved cycle detection path reporting for complex dependency graphs.
 
-[0.2.10]: https://github.com/Ayyankhan101/PipeCheck/compare/v0.2.9...v0.2.10
+[0.2.10]: https://github.com/Ayyankhan101/PipeChecker/compare/v0.2.9...v0.2.10
 
-## [0.2.9] - Unreleased
+## [0.2.9] - 2026-04-22
 
 ### Fixed
 - **NPM wrapper binary path fix** — Fixed npm package to correctly locate the binary inside platform-specific folders. Users can now run `npm install pipechecker` and use it immediately without errors.
@@ -209,7 +209,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Updated `bin/pipechecker.js` to append `/pipechecker` suffix to binary path
 
-[0.2.8]: https://github.com/Ayyankhan101/PipeCheck/compare/v0.2.7...v0.2.8
+[0.2.8]: https://github.com/Ayyankhan101/PipeChecker/compare/v0.2.7...v0.2.8
 
 ## [0.2.7] - 2026-04-16
 
@@ -220,7 +220,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - CircleCI parser now correctly extracts service images from multiple docker entries (2nd, 3rd, etc. images treated as services)
 
-[0.2.7]: https://github.com/Ayyankhan101/PipeCheck/compare/v0.2.6...v0.2.7
+[0.2.7]: https://github.com/Ayyankhan101/PipeChecker/compare/v0.2.6...v0.2.7
 
 ## [0.2.6] - 2026-04-15
 
@@ -236,7 +236,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AuditOptions` now carries an optional `Rules` struct to control which auditors run
 - All parsers (GitHub Actions, GitLab CI, CircleCI) now extract job timeout fields
 
-[0.2.4]: https://github.com/Ayyankhan101/PipeCheck/compare/v0.2.3...v0.2.4
+[0.2.4]: https://github.com/Ayyankhan101/PipeChecker/compare/v0.2.3...v0.2.4
 
 ## [0.2.3] - 2026-04-12
 
@@ -284,5 +284,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial project structure and concept
 - Basic GitHub Actions parsing logic
 
-[0.2.2]: https://github.com/Ayyankhan101/PipeCheck/compare/v0.0.1...v0.2.2
-[0.0.1]: https://github.com/Ayyankhan101/PipeCheck/releases/tag/v0.0.1
+[0.2.2]: https://github.com/Ayyankhan101/PipeChecker/compare/v0.0.1...v0.2.2
+[0.0.1]: https://github.com/Ayyankhan101/PipeChecker/releases/tag/v0.0.1
