@@ -62,7 +62,7 @@ This file has three obvious mistakes. The password value is shortened here on pu
 |---|---|---|---|
 | Error | `PC004`, 13 | `deploy` waits for a job called `tests`, and there is none | Add a job with id `tests` or remove the dependency |
 | Warning | `PC006`, 14 | `DEPLOY_PASSWORD` looks like a real password written into the file (the detector scored it 0.49) | Use repository secrets |
-| Warning | `PC009`, 11 | `actions/checkout` has no version, so it can change under you | Use `@v4` or a commit id |
+| Warning | `PC009`, 11 | `actions/checkout` has no version, so it can change under you | Add a version such as `@v7`, or a commit id |
 | Warning | `PC014`, 7 and 12 | Neither job has a `permissions:` block, so each gets more access than it needs | `permissions: read-all` or specific scopes |
 | Info | `PC011`, 8 and 16 | Neither job has a time limit | Add `timeout-minutes` |
 | Info | `PC021` | No `concurrency` group, so runs can overlap | Add one to cancel outdated runs |

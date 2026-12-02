@@ -986,7 +986,7 @@ details.more.inline[open] { display: block; flex-basis: 100%; }
   $('theme').onclick = () => fxSet(document.documentElement.dataset.fx === 'off');
   const themeSet = (t) => { document.documentElement.dataset.theme = t; $('phosphor').media = PHOSPHOR.includes(t) ? 'all' : 'not all'; try { localStorage.setItem('pc-theme', t); } catch (e) { /* ignore */ } };
   $('themeSel').value = document.documentElement.dataset.theme;
-  $('themeSel').onchange = (e) => themeSet(e.target.value);
+  $('themeSel').onchange = (e) => { themeSet(e.target.value); e.target.blur(); };  // so the arrow keys go back to moving between screens
 
   // live-only: files found in the project folder, as heat tiles
   // ---- views ----
