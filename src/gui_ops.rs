@@ -22,7 +22,7 @@ const CONFIG_NAMES: [&str; 3] = [
     ".pipechecker.yml",
 ];
 /// Arguments the console must not start: interactive modes, and the server itself.
-const BLOCKED: [&str; 6] = ["gui", "hack", "completions", "--tui", "--watch", "-w"];
+const BLOCKED: [&str; 4] = ["gui", "hack", "--watch", "-w"];
 
 pub(crate) fn rel(base: &Path, p: &Path) -> String {
     p.strip_prefix(base)
@@ -478,7 +478,6 @@ mod tests {
         let exe = PathBuf::from("/definitely/not/a/binary");
         for bad in [
             vec!["gui"],
-            vec!["--tui"],
             vec!["--watch"],
             vec!["../../etc/passwd"],
             vec!["/etc/passwd"],

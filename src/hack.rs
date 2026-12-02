@@ -1274,35 +1274,6 @@ fn run_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::Result
     }
 }
 
-/// Render one moment of the animation as plain text (`source` is a file path or a `demo:` name; `t_ms` is the clock).
-/// Used by the docs and for debugging without a terminal.
-pub fn snapshot(source: &str, t_ms: f64, width: u16, height: u16) -> String {
-    let mut app = App::new(if source.starts_with("demo:") {
-        None
-    } else {
-        Some(source)
-    });
-    if let Some(i) = app.sources.iter().position(|(n, _)| n == source) {
-        app.load(i, false);
-    } else {
-        app.load(0, false);
-    }
-    app.clock = t_ms;
-    let mut term =
-        Terminal::new(ratatui::backend::TestBackend::new(width, height)).expect("test terminal");
-    term.draw(|f| ui(f, &app)).expect("draw");
-    let buf = term.backend().buffer().clone();
-    let mut out = String::new();
-    for y in 0..buf.area.height {
-        let row: String = (0..buf.area.width)
-            .map(|x| buf.get(x, y).symbol().to_string())
-            .collect();
-        out.push_str(row.trim_end());
-        out.push('\n');
-    }
-    out
-}
-
 /// Run the animated terminal dashboard on `file`, or on the workflows found in the current folder.
 pub fn run(file: Option<&str>) -> io::Result<()> {
     if !io::stdout().is_terminal() {

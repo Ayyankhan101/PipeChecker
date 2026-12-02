@@ -1,6 +1,6 @@
 """Train the secret detector (a small MLP over hashed character n-grams) and export it for Rust.
 
-Model: input (1792 hashed sparse features + 14 numbers) -> 24 ReLU units -> 1 sigmoid. About 43k weights.
+Model: input (1792 hashed sparse features + 14 numbers) -> 64 ReLU units -> 1 sigmoid. 115,713 weights.
 
 Evaluation, all on held-out data:
   * test            : real negatives from held-out repositories + hard negatives + positives of seen formats

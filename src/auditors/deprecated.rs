@@ -150,14 +150,12 @@ mod tests {
 
     fn make_pipeline(source: &str, jobs: Vec<crate::models::Job>) -> Pipeline {
         Pipeline {
-            provider: Provider::GitHubActions,
             jobs,
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -173,11 +171,9 @@ mod tests {
             name: None,
             depends_on: vec![],
             steps: vec![crate::models::Step {
-                name: None,
                 uses,
                 run,
-                env: vec![],
-                with_inputs: None,
+                ..Default::default()
             }],
             env: vec![],
             container_image: container,
@@ -279,13 +275,11 @@ mod tests {
         let source = "stages:\n  - build\nbuild:\n  script: echo hi\n";
         let pipeline = Pipeline {
             provider: Provider::GitLabCI,
-            jobs: vec![],
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         };
         let issues = audit(&pipeline).unwrap();
         assert!(issues.is_empty());

@@ -2,8 +2,9 @@ use crate::config::Rules;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Provider {
+    #[default]
     GitHubActions,
     GitLabCI,
     CircleCI,
@@ -264,7 +265,7 @@ impl AuditResult {
 }
 
 /// Common pipeline representation
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Pipeline {
     pub provider: Provider,
     pub jobs: Vec<Job>,
@@ -279,21 +280,6 @@ pub struct Pipeline {
     pub workflow_call_secrets: Vec<String>,
     /// GitLab CI workflow:rules parsed from top-level `workflow:rules:`
     pub workflow_rules: Vec<RuleCondition>,
-}
-
-impl Default for Pipeline {
-    fn default() -> Self {
-        Self {
-            provider: Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
-            source: String::new(),
-            is_reusable: false,
-            workflow_call_inputs: vec![],
-            workflow_call_secrets: vec![],
-            workflow_rules: vec![],
-        }
-    }
 }
 
 #[derive(Debug, Default)]
@@ -316,7 +302,7 @@ pub struct Job {
     pub reusable_workflow: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Step {
     pub name: Option<String>,
     pub uses: Option<String>,
@@ -428,14 +414,8 @@ mod tests {
     fn test_pipeline_find_line_basic() {
         let source = "name: CI\njobs:\n  build:\n    runs-on: ubuntu";
         let pipeline = Pipeline {
-            provider: Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
-            workflow_call_inputs: vec![],
-            workflow_call_secrets: vec![],
-            workflow_rules: vec![],
+            ..Default::default()
         };
 
         let (line, col) = pipeline.find_line("jobs:");
@@ -447,14 +427,8 @@ mod tests {
     fn test_pipeline_find_line_indented() {
         let source = "name: CI\njobs:\n  build:\n    runs-on: ubuntu";
         let pipeline = Pipeline {
-            provider: Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
-            workflow_call_inputs: vec![],
-            workflow_call_secrets: vec![],
-            workflow_rules: vec![],
+            ..Default::default()
         };
 
         let (line, col) = pipeline.find_line("runs-on:");
@@ -466,14 +440,8 @@ mod tests {
     fn test_pipeline_find_line_not_found() {
         let source = "name: CI\non: push";
         let pipeline = Pipeline {
-            provider: Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
-            workflow_call_inputs: vec![],
-            workflow_call_secrets: vec![],
-            workflow_rules: vec![],
+            ..Default::default()
         };
 
         let (line, col) = pipeline.find_line("missing:");
@@ -488,14 +456,8 @@ mod tests {
         // find_job_line now finds the specific line of the key_hint within the job block
         let source = "jobs:\n  build:\n    runs-on: ubuntu\n    steps:";
         let pipeline = Pipeline {
-            provider: Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
-            workflow_call_inputs: vec![],
-            workflow_call_secrets: vec![],
-            workflow_rules: vec![],
+            ..Default::default()
         };
 
         let (line, col) = pipeline.find_job_line("build", "runs-on");
@@ -509,14 +471,8 @@ mod tests {
         // "build-extra:" has a "runs-on" but we want the one under "build:"
         let source = "jobs:\n  build-extra:\n    runs-on: ubuntu\n  build:\n    runs-on: ubuntu";
         let pipeline = Pipeline {
-            provider: Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
-            workflow_call_inputs: vec![],
-            workflow_call_secrets: vec![],
-            workflow_rules: vec![],
+            ..Default::default()
         };
 
         let (line, _col) = pipeline.find_job_line("build", "runs-on");
@@ -529,14 +485,8 @@ mod tests {
         // When job_id isn't found, it should not leak hints from other jobs
         let source = "jobs:\n  build:\n    runs-on: ubuntu";
         let pipeline = Pipeline {
-            provider: Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
-            workflow_call_inputs: vec![],
-            workflow_call_secrets: vec![],
-            workflow_rules: vec![],
+            ..Default::default()
         };
 
         let (line, col) = pipeline.find_job_line("deploy", "runs-on");
@@ -548,14 +498,8 @@ mod tests {
     fn test_pipeline_find_job_line_not_found_at_all() {
         let source = "jobs:\n  build:\n    runs-on: ubuntu";
         let pipeline = Pipeline {
-            provider: Provider::GitHubActions,
-            jobs: vec![],
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
-            workflow_call_inputs: vec![],
-            workflow_call_secrets: vec![],
-            workflow_rules: vec![],
+            ..Default::default()
         };
 
         let (line, col) = pipeline.find_job_line("deploy", "steps");
@@ -600,9 +544,7 @@ mod tests {
         let step = Step {
             name: Some("Build".to_string()),
             uses: Some("actions/checkout@v4".to_string()),
-            run: None,
-            env: vec![],
-            with_inputs: None,
+            ..Default::default()
         };
 
         assert_eq!(step.name, Some("Build".to_string()));
@@ -614,14 +556,13 @@ mod tests {
     fn test_step_with_run_command() {
         let step = Step {
             name: Some("Test".to_string()),
-            uses: None,
             run: Some("cargo test".to_string()),
             env: vec![EnvVar {
                 key: "RUST_BACKTRACE".to_string(),
                 value: "1".to_string(),
                 is_secret: false,
             }],
-            with_inputs: None,
+            ..Default::default()
         };
 
         assert_eq!(step.run, Some("cargo test".to_string()));
@@ -633,16 +574,10 @@ mod tests {
     #[test]
     fn test_job_with_dependencies() {
         let job = Job {
-            reusable_workflow: None,
             id: "deploy".to_string(),
             name: Some("Deploy".to_string()),
             depends_on: vec!["build".to_string(), "test".to_string()],
-            steps: vec![],
-            env: vec![],
-            container_image: None,
-            service_images: vec![],
-            timeout_minutes: None,
-            rules: vec![],
+            ..Default::default()
         };
 
         assert_eq!(job.depends_on.len(), 2);
@@ -653,16 +588,10 @@ mod tests {
     #[test]
     fn test_job_with_container_and_services() {
         let job = Job {
-            reusable_workflow: None,
             id: "ci".to_string(),
-            name: None,
-            depends_on: vec![],
-            steps: vec![],
-            env: vec![],
             container_image: Some("node:18".to_string()),
             service_images: vec!["postgres:15".to_string(), "redis:7".to_string()],
-            timeout_minutes: None,
-            rules: vec![],
+            ..Default::default()
         };
 
         assert_eq!(job.container_image, Some("node:18".to_string()));

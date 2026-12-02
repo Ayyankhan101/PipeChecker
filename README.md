@@ -16,6 +16,8 @@ npm install -g pipechecker       # npm (downloads the prebuilt binary)
 
 Prebuilt binaries for Linux, macOS and Windows are on the [Releases](https://github.com/Ayyankhan101/PipeChecker/releases) page. From source: `cargo install --path .`
 
+New to CI/CD pipelines? [Start here](docs/START_HERE.md) explains what PipeChecker does, how it works and how to use it in plain words.
+
 ## Use it
 
 ```bash
@@ -75,7 +77,7 @@ Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; inf
  q quit · space pause · ←/→ file · r replay · s skip · +/- speed · [ ] value · ↑↓ scroll    LIVE 4/8 x1
 ```
 
-`pipechecker gui` listens on `127.0.0.1` only (default port 7878; if it is busy it uses the next free one) and walks through a story in four steps: **1 Why**, **2 Try it**, **3 Brain**, **4 Proof**, with a **Workbench** for editing, fixing and configuring a project. In *Try it*, **Choose a folder…** opens a window (the system window on macOS, or a built-in browser) and finds every YAML file under the folder, wherever it lives. Every button runs the real CLI, and every write keeps a backup in `.pipechecker-backups/` (add that folder to your `.gitignore`). `--library DIR` adds a clickable folder of workflows, `--no-open` skips opening the browser.
+`pipechecker gui` listens on `127.0.0.1` only (default port 7878; if it is busy it uses the next free one) and walks through a story in four steps: **1 Why**, **2 Try it**, **3 Brain**, **4 Proof**, with a **Workbench** for editing, fixing and configuring a project. A picker in the top bar switches between four themes: Hacker (the default), Amber terminal, Projector (light) and Night. In *Try it*, **Choose a folder…** opens a window (the system window on macOS, or a built-in browser) and finds every YAML file under the folder, wherever it lives. Every button runs the real CLI, and every write keeps a backup in `.pipechecker-backups/` (add that folder to your `.gitignore`). `--library DIR` adds a clickable folder of workflows, `--no-open` skips opening the browser.
 
 ## How it works
 
@@ -186,6 +188,15 @@ jobs:
 Findings appear as annotations on the pull request (`format: github`, the default). For `diff: "true"`, check out with `fetch-depth: 0` so the base branch is there; the pull request's target is used automatically.
 
 `pipechecker --install-hook` adds a pre-commit hook. `pipechecker --watch` re-checks on every save. `pipechecker --init --template node` writes a starter workflow (`node`, `rust`, `docker`, `gitlab-node`).
+
+### Details worth knowing
+
+- **`--diff` base.** `--diff-branch NAME`, else the pull or merge request target a CI system announces (`GITHUB_BASE_REF`, `CI_MERGE_REQUEST_TARGET_BRANCH_NAME`), else the remote's default branch, else `main` or `master`. Changes you have not committed yet count. If no base can be found the run stops with exit code 2 and says how to fix it; it never reports "nothing changed" because it could not look.
+- **`--fix`** adds a version to a known action that has none and pins a `:latest` Docker image to a known version (about 50 actions and images, for example `actions/checkout` to `@v7` and `node:latest` to `node:24-alpine`). It touches only those lines and edits the file in place without a backup, so commit first; `--fix --fix-dry-run` previews. The dashboard's Apply fix keeps a copy in `.pipechecker-backups/`.
+- **Pre-commit hook.** `--install-hook` runs `pipechecker --all --strict` before a commit that stages workflow files. Info-only findings never block a commit.
+- **PC025** is off unless you pass `--run-history runs.json` (recent run durations). It warns when a job's time limit is at least 10 times longer than the workflow ever runs.
+- **Dashboard flags.** `pipechecker gui` takes `--port`, `--dir`, `--library` and `--no-open`.
+- If `pipechecker` is not found after `npm install -g`, put npm's global bin directory on your `PATH`.
 
 ## Project layout
 

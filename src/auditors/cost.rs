@@ -73,14 +73,12 @@ mod tests {
 
     fn make_pipeline(source: &str, jobs: Vec<crate::models::Job>) -> Pipeline {
         Pipeline {
-            provider: Provider::GitHubActions,
             jobs,
-            env: vec![],
             source: source.to_string(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -90,16 +88,10 @@ mod tests {
         let pipeline = make_pipeline(
             source,
             vec![crate::models::Job {
-                reusable_workflow: None,
                 id: "build".to_string(),
-                name: None,
-                depends_on: vec![],
-                steps: vec![],
-                env: vec![],
-                container_image: None,
-                service_images: vec![],
                 timeout_minutes: Some(120),
                 rules: Vec::new(),
+                ..Default::default()
             }],
         );
         let issues = audit(&pipeline).unwrap();
@@ -114,16 +106,10 @@ mod tests {
         let pipeline = make_pipeline(
             source,
             vec![crate::models::Job {
-                reusable_workflow: None,
                 id: "build".to_string(),
-                name: None,
-                depends_on: vec![],
-                steps: vec![],
-                env: vec![],
-                container_image: None,
-                service_images: vec![],
                 timeout_minutes: Some(30),
                 rules: Vec::new(),
+                ..Default::default()
             }],
         );
         let issues = audit(&pipeline).unwrap();
@@ -156,13 +142,11 @@ mod tests {
     fn test_gitlab_provider_skipped() {
         let pipeline = Pipeline {
             provider: Provider::GitLabCI,
-            jobs: vec![],
-            env: vec![],
             source: "stages:\n  - build\n".to_string(),
-            is_reusable: false,
             workflow_call_inputs: Vec::new(),
             workflow_call_secrets: Vec::new(),
             workflow_rules: Vec::new(),
+            ..Default::default()
         };
         let issues = audit(&pipeline).unwrap();
         assert!(issues.is_empty());

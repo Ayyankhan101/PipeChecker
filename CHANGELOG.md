@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
+This release adds dashboard themes and removes a few things nothing used. Two of the removals are command-line surface (`completions`, `--tui`), so it is a minor version.
+
+### Added
+- **Dashboard themes.** A picker in the top bar switches between Hacker (the default, green with rain and scanlines), Amber terminal, Projector (light, for a bright room) and Night. The choice is remembered in the browser. The light and dark themes were already in the stylesheet but could never show, because the hacker rules always won.
+- `ml/secrets/baselines.py` trains entropy-only, logistic-regression and gradient-boosted-tree models on the same data as the network and scores them the same way (`ml/results/secret_baselines.json`). The result is in `docs/ML_SECRET_DETECTOR.md`: a linear model is close on F1 but has about twice the false alarms on look-alikes, and trees match or beat the network.
+
+### Changed
+- `docs/START_HERE.md` is now a plain-words guide to what PipeChecker does, how it works and how to use it, with real output from a small example file. It replaces the shorter quick start, and the README links to it.
+- `Provider` (GitHub Actions first), `Pipeline` and `Step` implement `Default`, and about 280 lines of fields that only repeated a default value are gone from the tests. No behaviour change.
+
+### Fixed
+- The selected sub-tab on the dashboard's Proof page was unreadable, because a later rule overrode its highlight.
+
+### Removed
+- **The `completions` subcommand** and the `clap_complete` dependency. It was undocumented. To keep shell completion, stay on 0.4.10 or write the script from `pipechecker --help`.
+- **The hidden `--tui` flag.** It only printed a note and ran `pipechecker hack`; use `pipechecker hack`.
+- `hack::snapshot` and `examples/hack_snapshot.rs`, a helper that printed one terminal frame as text.
+- The standalone data dashboard builder under `ml/dashboard/` (`template.html`, `build.py`, `engine.js`, `check_engine.mjs`) and the data only it used (`ml/make_dashboard_data.py`, `ml/results/dashboard/`). The dashboard in `pipechecker gui` replaced that page.
+- `docs/COMPLETE_GUIDE.md`. What it had that the README lacked is now in the README's "Details worth knowing".
+
 ## [0.4.10] - 2026-12-02
 
 Found by running the tool the way a project really uses it: a full folder, in CI, on a branch called `master`, with a config file. Several of these change exit codes, so read **Fixed** before upgrading CI.

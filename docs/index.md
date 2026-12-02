@@ -1,8 +1,7 @@
 # PipeChecker documentation
 
 ## Using PipeChecker
-- [Start here](START_HERE.md): a quick introduction.
-- [Complete guide](COMPLETE_GUIDE.md): every feature in detail.
+- [Start here](START_HERE.md): what it does, how it works and how to use it, in plain words.
 - [Terminal UI guide](TUI_GUIDE.md): the animated scan, `pipechecker hack`.
 
 ## Presenting
