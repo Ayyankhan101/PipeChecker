@@ -16,6 +16,8 @@ npm install -g pipechecker       # npm (downloads the prebuilt binary)
 
 Prebuilt binaries for Linux, macOS and Windows are on the [Releases](https://github.com/Ayyankhan101/PipeChecker/releases) page. From source: `cargo install --path .`
 
+New to CI/CD pipelines? [Start here](docs/START_HERE.md) explains what PipeChecker does, how it works and how to use it in plain words.
+
 ## Use it
 
 ```bash
@@ -75,7 +77,7 @@ Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; inf
  q quit · space pause · ←/→ file · r replay · s skip · +/- speed · [ ] value · ↑↓ scroll    LIVE 4/8 x1
 ```
 
-`pipechecker gui` listens on `127.0.0.1` only (default port 7878; if it is busy it uses the next free one) and walks through a story in four steps: **1 Why**, **2 Try it**, **3 Brain**, **4 Proof**, with a **Workbench** for editing, fixing and configuring a project. In *Try it*, **Choose a folder…** opens a window (the system window on macOS, or a built-in browser) and finds every YAML file under the folder, wherever it lives. Every button runs the real CLI, and every write keeps a backup in `.pipechecker-backups/` (add that folder to your `.gitignore`). `--library DIR` adds a clickable folder of workflows, `--no-open` skips opening the browser.
+`pipechecker gui` listens on `127.0.0.1` only (default port 7878; if it is busy it uses the next free one) and walks through a story in four steps: **1 Why**, **2 Try it**, **3 Brain**, **4 Proof**, with a **Workbench** for editing, fixing and configuring a project. A picker in the top bar switches between four themes: Hacker (the default), Amber terminal, Projector (light) and Night. In *Try it*, **Choose a folder…** opens a window (the system window on macOS, or a built-in browser) and finds every YAML file under the folder, wherever it lives. Every button runs the real CLI, and every write keeps a backup in `.pipechecker-backups/` (add that folder to your `.gitignore`). `--library DIR` adds a clickable folder of workflows, `--no-open` skips opening the browser.
 
 ## How it works
 

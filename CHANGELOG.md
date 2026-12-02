@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Dashboard themes.** A picker in the top bar switches between Hacker (the default, green with rain and scanlines), Amber terminal, Projector (light, for a bright room) and Night. The choice is remembered in the browser. The light and dark themes were already in the stylesheet but could never show, because the hacker rules always won.
+- `ml/secrets/baselines.py` trains entropy-only, logistic-regression and gradient-boosted-tree models on the same data as the network and scores them the same way (`ml/results/secret_baselines.json`). The result is in `docs/ML_SECRET_DETECTOR.md`: a linear model is close on F1 but has about twice the false alarms on look-alikes, and trees match or beat the network.
+
+### Changed
+- `docs/START_HERE.md` is now a plain-words guide to what PipeChecker does, how it works and how to use it, with real output from a small example file. It replaces the shorter quick start, and the README links to it.
+- `Provider` (GitHub Actions first), `Pipeline` and `Step` implement `Default`, and about 280 lines of fields that only repeated a default value are gone from the tests. No behaviour change.
+
+### Fixed
+- The selected sub-tab on the dashboard's Proof page was unreadable, because a later rule overrode its highlight.
+
 ## [0.4.10] - 2026-12-02
 
 Found by running the tool the way a project really uses it: a full folder, in CI, on a branch called `master`, with a config file. Several of these change exit codes, so read **Fixed** before upgrading CI.
