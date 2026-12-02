@@ -4,7 +4,6 @@ mod report;
 
 use baseline::Baseline;
 use clap::Parser;
-use clap_complete::{generate, Shell};
 use pipechecker::{
     audit_file, audit_file_with_history, config, discover_workflows, rule_codes, AuditOptions,
     Config, DiscoveryOptions, RunHistory,
@@ -12,7 +11,7 @@ use pipechecker::{
 use report::{FileReport, Format, Style};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
-use std::{fs, io, path::Path, process, time::Duration, time::Instant};
+use std::{fs, path::Path, process, time::Duration, time::Instant};
 
 /// Run history given with `--run-history`, shared by every audit in this process.
 static RUN_HISTORY: OnceLock<RunHistory> = OnceLock::new();
@@ -601,12 +600,6 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Commands {
-    /// Generate shell completions for the specified shell
-    Completions {
-        /// Shell to generate completions for
-        #[arg(short, long)]
-        shell: Shell,
-    },
     /// Animated hacker-style terminal dashboard: watch the scan, the job graph and the neural core live
     Hack {
         /// Workflow file to scan (default: workflows found in this folder, then built-in demos)
@@ -771,12 +764,6 @@ fn main() {
         }
         return;
     }
-    if let Some(Commands::Completions { shell }) = cli.command {
-        let mut cmd = <Cli as clap::CommandFactory>::command();
-        generate(shell, &mut cmd, "pipechecker", &mut io::stdout());
-        return;
-    }
-
     // Handle --explain before anything else — no file needed
     if let Some(ref code) = cli.explain {
         explain_rule(code);
