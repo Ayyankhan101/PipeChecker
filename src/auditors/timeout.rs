@@ -1,15 +1,17 @@
-//! Timeout auditor — warns when jobs lack `timeout-minutes` (or equivalent)
+//! Timeout auditor — reports when jobs lack `timeout-minutes` (or equivalent)
 //!
 //! Jobs without timeouts risk running forever if something hangs,
-//! wasting CI minutes and money.
+//! wasting CI minutes and money. This is advice, not a defect, so it is reported as Info; a project
+//! that wants it to fail a run sets `PC011: warning` in its config.
 //!
 //! Platform keywords:
 //! - GitHub Actions: `timeout-minutes`
 //! - GitLab CI:      `timeout`
-//! - CircleCI:       `max_time`
+//! - CircleCI:       none. A config.yml has no job-level timeout (only `no_output_timeout` on a
+//!   `run` step, and a fixed 5-hour limit), so there is nothing to tell a CircleCI user to add.
 
 use crate::error::Result;
-use crate::models::{rule_codes, Issue, Pipeline, Severity};
+use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
 
 /// Audit a pipeline for missing job timeouts
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
@@ -20,12 +22,12 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         if job.timeout_minutes.is_none() && job.reusable_workflow.is_none() {
             let (line, col) = pipeline.find_job_line(&job.id, "steps");
             let keyword = match pipeline.provider {
-                crate::models::Provider::GitHubActions => "timeout-minutes",
-                crate::models::Provider::GitLabCI => "timeout",
-                crate::models::Provider::CircleCI => "max_time",
+                Provider::GitHubActions => "timeout-minutes",
+                Provider::GitLabCI => "timeout",
+                Provider::CircleCI => continue,
             };
             issues.push(Issue::for_job_with_code(
-                Severity::Warning,
+                Severity::Info,
                 &format!(
                     "Job '{}' has no '{}' — may run indefinitely if something hangs",
                     job.id, keyword
@@ -48,7 +50,6 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::Provider;
 
     #[test]
     fn test_no_timeout_warns() {
@@ -76,7 +77,7 @@ mod tests {
 
         let issues = audit(&pipeline).unwrap();
         assert_eq!(issues.len(), 1);
-        assert_eq!(issues[0].severity, Severity::Warning);
+        assert_eq!(issues[0].severity, Severity::Info);
         assert!(issues[0].message.contains("build"));
     }
 

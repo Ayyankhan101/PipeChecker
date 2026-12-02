@@ -12,8 +12,7 @@ npm install -g pipechecker       # npm (ships prebuilt binaries)
 ## First run
 
 ```bash
-pipechecker                      # auto-detect the pipeline in this folder
-pipechecker --all                # every workflow file
+pipechecker                      # every workflow in this project
 pipechecker .github/workflows/ci.yml
 pipechecker --explain PC005      # what a rule means and how to fix it
 ```
@@ -54,7 +53,7 @@ ignore:
 rules:
   timeout_validation: false      # turn a check off
   ml_secret_detection: true      # the learned detector for PC006
-  PC011: info                    # or set one rule by its code: off, info, warning or error
+  PC011: warning                 # set one rule by its code: off, info, warning or error
 ```
 
 ## Supported platforms

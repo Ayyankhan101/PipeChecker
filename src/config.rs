@@ -39,6 +39,12 @@ pub enum Level {
     Error,
 }
 
+/// Rules the command line leaves out until the config turns them on (`PC007: info`).
+///
+/// PC007 ("a step uses a secret") is true of about a quarter of real workflows and tells the
+/// author nothing they did not already know.
+pub const OFF_BY_DEFAULT: &[&str] = &[rule_codes::SECRET_REFERENCE];
+
 /// Pipechecker configuration loaded from a `.pipecheckerrc.yml` file.
 ///
 /// Supports glob patterns for ignoring files, toggling individual checks and setting the level of
@@ -330,13 +336,17 @@ impl Config {
     }
 
     /// Apply the per-rule-code levels: drop findings of codes set to `off`, re-level the rest.
+    ///
+    /// Codes in [`OFF_BY_DEFAULT`] are dropped unless the config sets a level for them.
     pub fn apply_levels(&self, issues: &mut Vec<Issue>) {
-        if self.codes.is_empty() {
-            return;
-        }
         issues.retain_mut(|issue| {
-            let Some(level) = issue.rule_code.and_then(|c| self.codes.get(c)) else {
+            let Some(code) = issue.rule_code else {
                 return true;
+            };
+            let level = match self.codes.get(code) {
+                Some(level) => level,
+                None if OFF_BY_DEFAULT.contains(&code) => return false,
+                None => return true,
             };
             match level {
                 Level::Off => return false,
@@ -503,6 +513,21 @@ mod tests {
         assert_eq!(issues.len(), 2);
         assert_eq!(issues[0].severity, Severity::Error);
         assert_eq!(issues[1].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn pc007_is_dropped_unless_the_config_sets_a_level() {
+        let issue = || Issue::with_code(Severity::Info, "uses a secret", None, "PC007");
+
+        let mut issues = vec![issue()];
+        Config::default().apply_levels(&mut issues);
+        assert!(issues.is_empty(), "off by default");
+
+        let mut c = Config::default();
+        c.codes.insert("PC007".into(), Level::Info);
+        let mut issues = vec![issue()];
+        c.apply_levels(&mut issues);
+        assert_eq!(issues.len(), 1, "`PC007: info` turns it on");
     }
 
     // --- finding the file ---

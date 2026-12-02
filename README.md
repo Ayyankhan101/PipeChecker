@@ -19,10 +19,9 @@ Prebuilt binaries for Linux, macOS and Windows are on the [Releases](https://git
 ## Use it
 
 ```bash
-pipechecker                      # auto-detect the pipeline in this folder
+pipechecker                      # every workflow in the project (same as --all)
 pipechecker ci.yml               # one file
 pipechecker .github/workflows    # every workflow in a folder
-pipechecker --all                # every workflow in the project
 pipechecker --diff               # only workflow files changed on this branch
 pipechecker --fix                # apply safe fixes (--fix-dry-run to preview)
 pipechecker --explain PC006      # what a rule means and how to fix it
@@ -128,12 +127,12 @@ The positives are generated from community credential formats, not leaked secret
 |---|---|
 | Structure | PC001 empty pipeline · PC002 duplicate job · PC003 job without steps · PC012 no trigger · PC013 no `runs-on` · PC015 invalid YAML · PC026 unknown top-level key · PC027 expected key missing · PC028 GitLab include needs a look |
 | Job graph | PC004 missing dependency · PC005 circular dependency |
-| Secrets | PC006 hardcoded secret (learned) · PC007 secret reference · PC008 undeclared env var · PC023 insecure `pull_request_target` |
+| Secrets | PC006 hardcoded secret (learned) · PC007 secret reference (off unless you set `PC007: info`) · PC008 undeclared env var · PC023 insecure `pull_request_target` |
 | Reproducibility | PC009 unpinned action · PC010 Docker `:latest` · PC019 deprecated action or command |
-| Time and cost | PC011 no timeout · PC020 timeout over 60 min · PC025 timeout far above real run times (`--run-history`) · PC021 no concurrency · PC022 large matrix without `fail-fast` |
+| Time and cost | PC011 no timeout (info; not checked on CircleCI, which has no job timeout) · PC020 timeout over 60 min · PC025 timeout far above real run times (`--run-history`) · PC021 no concurrency · PC022 large matrix without `fail-fast` |
 | Safety | PC014 no `permissions:` · PC016 no `cancel-in-progress` · PC017 static cache key · PC018 artifact without retention |
 
-GitHub Actions has the full set; GitLab CI and CircleCI get the structure, graph, secret and timeout checks. Run `pipechecker --explain PCxxx` for any rule.
+GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
 
 ## Configure
 
@@ -145,8 +144,8 @@ ignore:
 rules:
   ml_secret_detection: true     # switch a whole check on or off by name
   timeout_validation: true
-  PC011: info                   # or set one rule by its code: off, info, warning or error
-  PC007: off
+  PC011: warning               # set one rule by its code: off, info, warning or error
+  PC007: info                  # off until you ask for it
 ```
 
 The file is found in the current folder or any parent folder up to the git root. A broken file or a misspelled key stops the run (exit code 2) instead of being ignored. To silence one finding where it happens, comment the job:
@@ -161,7 +160,7 @@ jobs:
 
 ### Adopt it on a project that already has findings
 
-Most real projects have some (on 3,302 public workflows, 85% have at least one warning). Record what is there now, then fail only on what is new:
+Most real projects have some (on 3,302 public workflows, 46% have at least one warning, mostly PC014 and PC016). Record what is there now, then fail only on what is new:
 
 ```bash
 pipechecker --all --write-baseline .pipechecker-baseline.json   # commit this file

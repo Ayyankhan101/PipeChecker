@@ -10,8 +10,8 @@ ignore:
 # Turn individual checks off by setting them to false, or set one rule by the code you see in
 # the output (PC011 ...) to off, info, warning or error. A misspelled key stops the run with an error.
 rules:
-  # PC011: info                    # missing timeout: show it, but do not fail --strict
-  # PC007: off                     # "uses a secret" notes
+  # PC011: warning                 # missing timeout is only info by default; make it fail --strict
+  # PC007: info                    # "uses a secret" notes are off by default; show them
   circular_dependencies: true      # PC005 job loops
   missing_secrets: true            # PC006-PC008 secrets
   ml_secret_detection: true        # use the learned detector for PC006

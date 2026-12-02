@@ -42,11 +42,10 @@ jobs:
       - run: echo ${{ secrets.TOKEN }}
 "#;
 
-/// Exactly one Warning (PC011, no timeout), no errors.
+/// Exactly one Warning (PC014, no `permissions:`) and no errors. It has no timeout either, which
+/// is only an Info finding (PC011).
 const WARN_ONLY: &str = r#"name: warn
 on: [push]
-permissions:
-  contents: read
 concurrency:
   group: warn
   cancel-in-progress: true
@@ -260,7 +259,7 @@ fn warnings_are_shown_when_not_strict() {
     p.wf("warn.yml", WARN_ONLY);
     for args in [vec!["--all"], vec![".github/workflows/warn.yml"]] {
         let o = p.run(&args);
-        assert!(out(&o).contains("PC011"), "{args:?}: {}", out(&o));
+        assert!(out(&o).contains("PC014"), "{args:?}: {}", out(&o));
     }
 }
 
@@ -405,28 +404,65 @@ fn project_root_folder_finds_the_workflows_in_it() {
 }
 
 #[test]
-fn auto_detect_prefers_ci_yml_and_says_how_many_it_skipped() {
+fn no_argument_checks_every_workflow_in_the_project() {
     let p = Proj::new();
     p.wf("aaa.yml", BAD);
     p.wf("ci.yml", CLEAN);
     p.wf("zzz.yml", BAD);
     let o = p.run(&[]);
-    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
-    let e = err(&o);
-    assert!(e.contains("Auto-detected: .github/workflows/ci.yml"), "{e}");
-    assert!(e.contains("1 of 3"), "{e}");
-    assert!(e.contains("--all"), "{e}");
+    assert_eq!(o.status.code(), Some(1), "{}\n{}", out(&o), err(&o));
+    assert!(
+        err(&o).contains("Checking 3 workflow file(s)"),
+        "{}",
+        err(&o)
+    );
+    for name in ["aaa.yml", "zzz.yml"] {
+        assert!(out(&o).contains(name), "{name} was skipped: {}", out(&o));
+    }
 }
 
 #[test]
-fn auto_detect_is_stable_when_there_is_no_ci_yml() {
+fn no_argument_and_all_give_the_same_answer() {
     let p = Proj::new();
-    p.wf("b.yml", CLEAN);
-    p.wf("a.yml", CLEAN);
-    p.wf("c.yml", CLEAN);
-    for _ in 0..3 {
-        assert!(err(&p.run(&[])).contains("Auto-detected: .github/workflows/a.yml"));
-    }
+    p.wf("bad.yml", BAD);
+    p.wf("warn.yml", WARN_ONLY);
+    let bare = p.run(&["--format", "json"]);
+    let all = p.run(&["--all", "--format", "json"]);
+    assert_eq!(bare.status.code(), all.status.code());
+    assert_eq!(json(&bare), json(&all));
+    assert!(json(&bare).is_array());
+}
+
+#[test]
+fn no_argument_in_a_project_with_one_workflow_still_checks_it() {
+    let p = Proj::new();
+    p.wf("only.yml", CLEAN);
+    assert_eq!(p.run(&[]).status.code(), Some(0));
+    p.wf("only.yml", BAD);
+    assert_eq!(p.run(&[]).status.code(), Some(1));
+}
+
+#[test]
+fn no_argument_with_no_workflows_says_where_it_looked() {
+    let p = Proj::new();
+    let o = p.run(&[]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(err(&o).contains(".github/workflows"), "{}", err(&o));
+    assert!(err(&o).contains(".gitlab-ci.yml"), "{}", err(&o));
+}
+
+#[test]
+fn fix_without_a_file_still_picks_one_and_says_so() {
+    let p = Proj::new();
+    p.wf("aaa.yml", CLEAN);
+    p.wf("ci.yml", CLEAN);
+    let o = p.run(&["--fix", "--fix-dry-run"]);
+    let text = format!("{}{}", out(&o), err(&o));
+    assert!(
+        text.contains("Auto-detected: .github/workflows/ci.yml"),
+        "{text}"
+    );
+    assert!(text.contains("1 of 2"), "{text}");
 }
 
 // ---------------------------------------------------------------------------
@@ -582,28 +618,28 @@ fn a_config_given_with_dash_dash_config_must_exist_and_parse() {
 fn a_rule_code_can_be_turned_off_in_config() {
     let p = Proj::new();
     p.wf("warn.yml", WARN_ONLY);
-    p.write(".pipecheckerrc.yml", "rules:\n  PC011: off\n");
+    p.write(".pipecheckerrc.yml", "rules:\n  PC014: off\n");
     let o = p.run(&["--all", "--strict"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
-    assert!(!out(&o).contains("PC011"));
+    assert!(!out(&o).contains("PC014"));
 }
 
 #[test]
 fn a_rule_code_can_be_lowered_to_info_or_raised_to_error() {
     let p = Proj::new();
     p.wf("warn.yml", WARN_ONLY);
-    p.write(".pipecheckerrc.yml", "rules:\n  PC011: info\n");
+    p.write(".pipecheckerrc.yml", "rules:\n  PC014: info\n");
     let o = p.run(&["--all", "--strict"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
     // a single-file run lists info findings: still shown, just quieter
     let o = p.run(&[".github/workflows/warn.yml"]);
     assert!(
-        out(&o).contains("INFO") && out(&o).contains("PC011"),
+        out(&o).contains("INFO") && out(&o).contains("PC014"),
         "{}",
         out(&o)
     );
 
-    p.write(".pipecheckerrc.yml", "rules:\n  PC011: error\n");
+    p.write(".pipecheckerrc.yml", "rules:\n  PC014: error\n");
     assert_eq!(p.run(&["--all"]).status.code(), Some(1));
 }
 
@@ -613,7 +649,7 @@ fn rule_code_and_old_style_toggles_work_together() {
     p.wf("warn.yml", WARN_ONLY);
     p.write(
         ".pipecheckerrc.yml",
-        "rules:\n  timeout_validation: true\n  PC011: warning\n  PC007: off\n",
+        "rules:\n  timeout_validation: true\n  PC014: warning\n  PC007: off\n",
     );
     assert_eq!(p.run(&["--all", "--strict"]).status.code(), Some(1));
 }
@@ -626,7 +662,7 @@ fn an_unknown_rule_code_or_level_is_an_error() {
     let o = p.run(&["--all"]);
     assert_eq!(o.status.code(), Some(2));
     assert!(err(&o).contains("PC999"), "{}", err(&o));
-    p.write(".pipecheckerrc.yml", "rules:\n  PC011: loud\n");
+    p.write(".pipecheckerrc.yml", "rules:\n  PC014: loud\n");
     let o = p.run(&["--all"]);
     assert_eq!(o.status.code(), Some(2));
     assert!(err(&o).contains("loud"), "{}", err(&o));
@@ -637,7 +673,7 @@ fn config_is_found_from_a_subfolder_up_to_the_git_root() {
     let p = Proj::new();
     p.git(&["init", "-q", "-b", "master"]);
     p.wf("warn.yml", WARN_ONLY);
-    p.write(".pipecheckerrc.yml", "rules:\n  PC011: off\n");
+    p.write(".pipecheckerrc.yml", "rules:\n  PC014: off\n");
     fs::create_dir_all(p.dir.join("services/api")).unwrap();
     let o = p.run_in(
         "services/api",
@@ -650,7 +686,7 @@ fn config_is_found_from_a_subfolder_up_to_the_git_root() {
 #[test]
 fn config_search_does_not_climb_above_the_git_root() {
     let p = Proj::new();
-    p.write(".pipecheckerrc.yml", "rules:\n  PC011: off\n"); // outside the repo below
+    p.write(".pipecheckerrc.yml", "rules:\n  PC014: off\n"); // outside the repo below
     fs::create_dir_all(p.dir.join("repo")).unwrap();
     p.git_in("repo", &["init", "-q", "-b", "master"]);
     p.write("repo/.github/workflows/warn.yml", WARN_ONLY);
@@ -713,17 +749,17 @@ fn warn_with(header: &str, job_line_suffix: &str) -> String {
 #[test]
 fn a_comment_above_the_job_silences_that_rule_for_that_job() {
     let p = Proj::new();
-    let wf = WARN_ONLY.replace("  build:\n", "  # pipechecker: ignore PC011\n  build:\n");
+    let wf = WARN_ONLY.replace("  build:\n", "  # pipechecker: ignore PC014\n  build:\n");
     p.wf("warn.yml", &wf);
     let o = p.run(&["--strict", ".github/workflows/warn.yml"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
-    assert!(!out(&o).contains("PC011"));
+    assert!(!out(&o).contains("PC014"));
 }
 
 #[test]
 fn a_comment_on_the_job_line_silences_that_rule_too() {
     let p = Proj::new();
-    p.wf("warn.yml", &warn_with("", "  # pipechecker: ignore PC011"));
+    p.wf("warn.yml", &warn_with("", "  # pipechecker: ignore PC014"));
     let o = p.run(&["--strict", ".github/workflows/warn.yml"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
 }
@@ -731,7 +767,7 @@ fn a_comment_on_the_job_line_silences_that_rule_too() {
 #[test]
 fn a_comment_for_another_code_silences_nothing() {
     let p = Proj::new();
-    p.wf("warn.yml", &warn_with("", "  # pipechecker: ignore PC014"));
+    p.wf("warn.yml", &warn_with("", "  # pipechecker: ignore PC011"));
     let o = p.run(&["--strict", ".github/workflows/warn.yml"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
 }
@@ -741,7 +777,7 @@ fn several_codes_can_share_one_comment() {
     let p = Proj::new();
     p.wf(
         "warn.yml",
-        &warn_with("", "  # pipechecker: ignore PC014, PC011"),
+        &warn_with("", "  # pipechecker: ignore PC011, PC014"),
     );
     assert_eq!(
         p.run(&["--strict", ".github/workflows/warn.yml"])
@@ -754,7 +790,7 @@ fn several_codes_can_share_one_comment() {
 #[test]
 fn ignore_file_silences_a_rule_everywhere_in_the_file() {
     let p = Proj::new();
-    let wf = format!("# pipechecker: ignore-file PC011\n{WARN_ONLY}");
+    let wf = format!("# pipechecker: ignore-file PC014\n{WARN_ONLY}");
     p.wf("warn.yml", &wf);
     assert_eq!(
         p.run(&["--strict", ".github/workflows/warn.yml"])
@@ -767,7 +803,7 @@ fn ignore_file_silences_a_rule_everywhere_in_the_file() {
 #[test]
 fn a_suppression_in_one_job_does_not_hide_the_same_rule_in_another_job() {
     let p = Proj::new();
-    let wf = WARN_ONLY.replace("  build:\n", "  # pipechecker: ignore PC011\n  build:\n")
+    let wf = WARN_ONLY.replace("  build:\n", "  # pipechecker: ignore PC014\n  build:\n")
         + "  second:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n";
     p.wf("warn.yml", &wf);
     let o = p.run(&["--format", "json", ".github/workflows/warn.yml"]);
@@ -776,7 +812,7 @@ fn a_suppression_in_one_job_does_not_hide_the_same_rule_in_another_job() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|i| i["rule_code"] == "PC011")
+        .filter(|i| i["rule_code"] == "PC014")
         .map(|i| i["location"]["job"].as_str().unwrap())
         .collect();
     assert_eq!(jobs, ["second"]);
@@ -1040,6 +1076,68 @@ fn gitlab_job_without_a_timeout_is_still_reported() {
         .unwrap()
         .iter()
         .any(|i| i["rule_code"] == "PC011"));
+}
+
+// ---------------------------------------------------------------------------
+// Defaults: PC011 is advice (Info), PC007 is off until asked for
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_missing_timeout_is_info_so_it_never_fails_a_run() {
+    let p = Proj::new();
+    let no_timeout = CLEAN.replace("    timeout-minutes: 10\n", "");
+    p.wf("ci.yml", &no_timeout);
+    let v = json(&p.run(&["--format", "json", ".github/workflows/ci.yml"]));
+    let found: Vec<_> = v["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["rule_code"] == "PC011")
+        .collect();
+    assert_eq!(found.len(), 1, "{v}");
+    assert_eq!(found[0]["severity"], "Info");
+    for flags in [vec!["--strict"], vec!["--ci"]] {
+        let mut args = flags.clone();
+        args.push("--all");
+        assert_eq!(p.run(&args).status.code(), Some(0), "{flags:?}");
+    }
+}
+
+#[test]
+fn a_project_can_make_a_missing_timeout_count_again() {
+    let p = Proj::new();
+    p.wf("ci.yml", &CLEAN.replace("    timeout-minutes: 10\n", ""));
+    p.write(".pipecheckerrc.yml", "rules:\n  PC011: warning\n");
+    assert_eq!(p.run(&["--strict", "--all"]).status.code(), Some(1));
+}
+
+#[test]
+fn circleci_has_no_job_timeout_so_none_is_asked_for() {
+    let p = Proj::new();
+    p.write(
+        ".circleci/config.yml",
+        "version: 2.1\njobs:\n  build:\n    docker:\n      - image: cimg/base:2024.01\n    steps:\n      - checkout\n      - run: echo hi\nworkflows:\n  main:\n    jobs:\n      - build\n",
+    );
+    let v = json(&p.run(&["--format", "json", ".circleci/config.yml"]));
+    let text = v.to_string();
+    assert!(!text.contains("PC011"), "{text}");
+    assert!(!text.contains("max_time"), "{text}");
+}
+
+#[test]
+fn using_a_secret_is_not_reported_unless_asked_for() {
+    let p = Proj::new();
+    p.wf("ci.yml", INFO_ONLY);
+    let seen = |p: &Proj| {
+        json(&p.run(&["--format", "json", ".github/workflows/ci.yml"]))["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["rule_code"] == "PC007")
+    };
+    assert!(!seen(&p), "PC007 should be off by default");
+    p.write(".pipecheckerrc.yml", "rules:\n  PC007: info\n");
+    assert!(seen(&p), "`PC007: info` should turn it on");
 }
 
 // ---------------------------------------------------------------------------

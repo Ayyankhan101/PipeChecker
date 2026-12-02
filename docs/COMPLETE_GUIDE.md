@@ -32,7 +32,7 @@ npm install -g pipechecker
 pipechecker
 ```
 
-Auto-detects the first workflow file in your project and runs all auditors.
+Checks every workflow file in your project (GitHub Actions, GitLab CI and CircleCI) with all auditors. The same as `--all`.
 
 ### Check All Workflows
 
@@ -63,7 +63,7 @@ The base is the name you give with `--diff-branch`, else the pull or merge reque
 
 | Flag | Description |
 |------|-------------|
-| `--all` | Check all discovered workflows |
+| `--all` | Check all discovered workflows (what no argument does too) |
 | `--strict` | Warnings fail the run too (info never does) |
 | `--ci` | CI mode: `--quiet --strict`, and JSON unless `--format` says otherwise |
 | `--quiet` | Only show errors |
@@ -90,15 +90,15 @@ The base is the name you give with `--diff-branch`, else the pull or merge reque
 
 ## Rules
 
-Run `pipechecker --explain PCxxx` for any rule. GitHub Actions has the full set; GitLab CI and CircleCI get the structure, graph, secret and timeout checks.
+Run `pipechecker --explain PCxxx` for any rule. GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one.
 
 | Group | Rules |
 |---|---|
 | Structure | PC001 empty pipeline, PC002 duplicate job id, PC003 job without steps, PC012 no trigger, PC013 no `runs-on`, PC015 invalid YAML, PC026 unknown top-level key, PC027 expected key missing, PC028 GitLab include needs a look |
 | Job graph | PC004 missing dependency, PC005 circular dependency (Tarjan's algorithm, reports the exact cycle) |
-| Secrets | PC006 hardcoded secret, PC007 secret reference, PC008 undeclared `${{ env.* }}`, PC023 insecure `pull_request_target` |
+| Secrets | PC006 hardcoded secret, PC007 secret reference (off unless `PC007: info` is set), PC008 undeclared `${{ env.* }}`, PC023 insecure `pull_request_target` |
 | Reproducibility | PC009 action without a version, PC010 Docker `:latest`, PC019 deprecated action or command |
-| Time and cost | PC011 no timeout, PC020 timeout over 60 minutes, PC021 no concurrency group, PC022 large matrix without `fail-fast`, PC025 timeout far above real run times |
+| Time and cost | PC011 no timeout (info; CircleCI has no job timeout, so it is not checked there), PC020 timeout over 60 minutes, PC021 no concurrency group, PC022 large matrix without `fail-fast`, PC025 timeout far above real run times |
 | Safety | PC014 no `permissions:` block, PC016 no `cancel-in-progress`, PC017 static cache key, PC018 artifact without retention |
 
 ### The learned secret detector (PC006)

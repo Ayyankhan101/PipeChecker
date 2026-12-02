@@ -89,8 +89,8 @@ fn init_from_template(template: Option<String>, force: bool) {
     println!("   Run 'pipechecker {}' to validate", dest.display());
 }
 
-/// Auto-detect a single workflow file from common patterns.
-/// Uses `discover_workflows` under the hood, then prefers known filenames.
+/// Pick one workflow file from common patterns, for `--fix` when no file is named (a check run
+/// looks at every workflow instead). Uses `discover_workflows`, then prefers known filenames.
 fn auto_detect_workflow() -> String {
     let files = discover_workflows(Path::new("."), &DiscoveryOptions::default());
 
@@ -113,13 +113,18 @@ fn auto_detect_workflow() -> String {
         eprintln!("✓ Auto-detected: {}", file);
         if files.len() > 1 {
             eprintln!(
-                "  Checked 1 of {} workflow files. Use --all to check every one.",
+                "  Using 1 of {} workflow files. Name a file to pick another.",
                 files.len()
             );
         }
         return file;
     }
 
+    no_workflows_found()
+}
+
+/// Tell the user where pipechecker looked, then stop.
+fn no_workflows_found() -> ! {
     eprintln!("❌ No workflow files found. Please specify a file:");
     eprintln!("   pipechecker <FILE>");
     eprintln!("\nSearched for:");
@@ -205,36 +210,43 @@ fn plan(cli: &Cli) -> Plan {
         };
     }
 
-    let folder = cli
+    // One named file is checked alone. A folder, `--all`, or no argument at all checks every workflow.
+    if let Some(file) = cli
         .file
         .as_deref()
-        .filter(|f| Path::new(f).is_dir())
-        .or(if cli.all { Some(".") } else { None });
-    if let Some(dir) = folder {
-        let targets = files_in_folder(dir);
-        if targets.is_empty() {
-            eprintln!("❌ No workflow files found in {}", plain(dir));
-            process::exit(1);
-        }
-        if cli.verbose {
-            eprintln!("📄 Discovered {} workflow file(s)", targets.len());
-            for t in &targets {
-                eprintln!("   - {}", t.display);
-            }
-            eprintln!();
-        }
-        eprintln!("Checking {} workflow file(s)...\n", targets.len());
+        .filter(|f| !cli.all && !Path::new(f).is_dir())
+    {
         return Plan {
-            targets,
-            multi: true,
+            targets: vec![Target::at(file)],
+            multi: false,
             nothing_to_do: String::new(),
         };
     }
 
-    let file = cli.file.clone().unwrap_or_else(auto_detect_workflow);
+    let dir = cli
+        .file
+        .as_deref()
+        .filter(|f| Path::new(f).is_dir())
+        .unwrap_or(".");
+    let targets = files_in_folder(dir);
+    if targets.is_empty() {
+        if cli.file.is_none() {
+            no_workflows_found();
+        }
+        eprintln!("❌ No workflow files found in {}", plain(dir));
+        process::exit(1);
+    }
+    if cli.verbose {
+        eprintln!("📄 Discovered {} workflow file(s)", targets.len());
+        for t in &targets {
+            eprintln!("   - {}", t.display);
+        }
+        eprintln!();
+    }
+    eprintln!("Checking {} workflow file(s)...\n", targets.len());
     Plan {
-        targets: vec![Target::at(&file)],
-        multi: false,
+        targets,
+        multi: true,
         nothing_to_do: String::new(),
     }
 }
@@ -293,7 +305,9 @@ fn explain_rule(code: &str) {
             rule_codes::SECRET_REFERENCE,
             "Secret reference in run block",
             "Informational: a step references a secret via '${{ secrets.X }}'. \
-             Ensure the secret is configured in your repository or organisation settings.",
+             Ensure the secret is configured in your repository or organisation settings. \
+             Off by default because it is noise on most projects; turn it on with \
+             'PC007: info' under 'rules:' in .pipecheckerrc.yml.",
         ),
         (
             rule_codes::UNDECLARED_ENV_VAR,
@@ -323,8 +337,11 @@ fn explain_rule(code: &str) {
             rule_codes::MISSING_TIMEOUT,
             "Job has no timeout",
             "A job without a timeout can run indefinitely if it hangs, wasting CI \
-             minutes and blocking other runs. Add 'timeout-minutes: 30' (or an \
-             appropriate value) to the job definition.",
+             minutes and blocking other runs. Add 'timeout-minutes: 30' (GitHub \
+             Actions) or 'timeout: 30m' (GitLab CI) to the job. Reported as Info; use \
+             'PC011: warning' under 'rules:' in .pipecheckerrc.yml to make it count \
+             with --strict or --ci. CircleCI has no job-level timeout setting, so it \
+             is not checked there.",
         ),
         (
             rule_codes::MISSING_TRIGGER,
@@ -476,11 +493,11 @@ fn explain_rule(code: &str) {
 #[command(args_override_self = true)]
 #[command(about = "CI/CD Pipeline Auditor - Catch errors before you push", long_about = None)]
 struct Cli {
-    /// A pipeline file, or a folder of them such as .github/workflows (auto-detects if not provided)
+    /// A pipeline file, or a folder of them such as .github/workflows (checks every workflow in the project if not provided)
     #[arg(value_name = "FILE")]
     file: Option<String>,
 
-    /// Check all workflow files in directory
+    /// Check every workflow in the project (this is also what no argument does)
     #[arg(short, long)]
     all: bool,
 
