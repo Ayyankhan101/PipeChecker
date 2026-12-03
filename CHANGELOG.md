@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-03
+
+This release rebuilds the dashboard around the essentials and adds the machine-learning work behind it: a feedback loop, an explanation of a score, and five training runs with their spread. It also records two experiments that did not pass their ship gate. No rule or command-line behaviour changes except the `--library` help text.
+
 ### Changed
 
 - The dashboard is rewritten around the essentials: a folder, its pipelines with live results, the YAML with the
@@ -14,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   four themes (light and dark follow the system, with one toggle), the story tabs, the training curves, the Workbench
   (editor, fixes, rules and config, watch, git hook, templates) and the 3,302-file library window are gone; ask for any
   of them back. `--library` currently does nothing.
+
+### Removed
+
+- `ml/dashboard/build_gui.py`, the build of the hosted replay copy of the dashboard, and the replay page itself.
 
 ### Added
 
