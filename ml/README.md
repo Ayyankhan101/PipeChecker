@@ -276,6 +276,7 @@ leaked secrets.
 
 - `python3 ml/secrets/baselines.py` trains entropy-only, logistic-regression and gradient-boosted-tree models on the same data and scores them like `train.py` (`ml/results/secret_baselines.json`); see "Why a neural network?" in `docs/ML_SECRET_DETECTOR.md`.
 - `python3 ml/secrets/training_curve.py` re-runs both training stages of `train.py` with logging and writes `ml/results/secret_training_curve.json` (checks the result against the shipped weights).
-- `python3 ml/dashboard/make_proof.py` writes `src/gui/proof.json` (numbers for the Proof page) from the evaluation results.
-- `python3 ml/dashboard/make_library.py` copies the scraped workflows to `~/Desktop/PipeChecker-training-workflows` with an index; open it with `pipechecker gui --library <folder>`.
-- `python3 ml/dashboard/build_gui.py` builds the replay-only hosted copy.
+- `python3 ml/secrets/seeds.py` trains the shipped recipe five times (`ml/results/secret_seeds.json`).
+- `python3 ml/dashboard/make_proof.py` writes `src/gui/proof.json` (the numbers in the dashboard's Evidence panel) from the evaluation results.
+- `python3 ml/dashboard/make_library.py` copies the scraped workflows to `~/Desktop/PipeChecker-training-workflows` with an `INDEX.json`. The dashboard no longer shows a library; the index is what a sample-folder recipe reads.
+- The hosted replay copy of the dashboard (`build_gui.py`) was retired in 0.5.1.

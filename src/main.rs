@@ -612,7 +612,7 @@ enum Commands {
         /// Do not open a browser window, only print the address
         #[arg(long)]
         no_open: bool,
-        /// Folder made by ml/dashboard/make_library.py: adds a clickable library of workflows
+        /// Folder made by ml/dashboard/make_library.py. Accepted, but the current dashboard does not show it
         #[arg(long, value_name = "DIR")]
         library: Option<String>,
     },

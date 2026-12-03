@@ -40,7 +40,7 @@ Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; inf
 |---|---|---|
 | **Terminal report** | `pipechecker` | Findings with line numbers and a suggested fix |
 | **Hacker TUI** | `pipechecker hack` | Animated scan: beam over the source, job graph, check tiles, the neural core firing |
-| **Web dashboard** | `pipechecker gui` | Pick any folder or file, watch the scan, see how the neural network decides, and read the proof; plus a workbench to edit, fix and configure |
+| **Web dashboard** | `pipechecker gui` | Pick a folder: every pipeline with its problems, the jobs as an animated graph, a terminal that runs the real command, and for every value that could be a password the old rule next to the neural network |
 
 `pipechecker hack` needs a terminal of at least 100x34. Keys: `space` pause, `←/→` next file, `r` replay, `s` skip, `+/-` speed, `[ ]` choose which value the neural core shows, `q` quit. With no file it scans the workflows in the current folder, then six built-in demos.
 
@@ -77,7 +77,7 @@ Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; inf
  q quit · space pause · ←/→ file · r replay · s skip · +/- speed · [ ] value · ↑↓ scroll    LIVE 4/8 x1
 ```
 
-`pipechecker gui` listens on `127.0.0.1` only (default port 7878; if it is busy it uses the next free one) and walks through a story in four steps: **1 Why**, **2 Try it**, **3 Brain**, **4 Proof**, with a **Workbench** for editing, fixing and configuring a project. A picker in the top bar switches between four themes: Hacker (the default), Amber terminal, Projector (light) and Night. In *Try it*, **Choose a folder…** opens a window (the system window on macOS, or a built-in browser) and finds every YAML file under the folder, wherever it lives. Every button runs the real CLI, and every write keeps a backup in `.pipechecker-backups/` (add that folder to your `.gitignore`). `--library DIR` adds a clickable folder of workflows, `--no-open` skips opening the browser.
+`pipechecker gui` listens on `127.0.0.1` only (default port 7878; if it is busy it uses the next free one). **Change…** next to the folder name opens a system window (macOS) or takes a pasted path, and the dashboard finds every YAML file under the folder and checks them all. The left list is sorted worst first, the middle panel shows the pipeline's jobs as an animated **Flow** graph (or the **Code**), and the right panel lists the **Problems** and a **Secret check**: for every value that could be a password, the old rule's verdict next to the brain's, with a score and a reason. **Test a value** lets you type one and watch the 64 neurons, and **Why this score?** shows which characters moved it. **Evidence** has the held-out numbers, five training runs and a calibration chart. The **terminal** along the bottom really runs `pipechecker` for every file you click and for anything you type; start a line with `/` for dashboard commands (`/help` lists them). **Real secret** and **Not a secret** buttons keep your verdicts as model features, never the values, in `~/.pipechecker/feedback.jsonl`. Light and dark follow your system. `--no-open` skips opening the browser.
 
 ## How it works
 
@@ -195,7 +195,7 @@ Findings appear as annotations on the pull request (`format: github`, the defaul
 - **`--fix`** adds a version to a known action that has none and pins a `:latest` Docker image to a known version (about 50 actions and images, for example `actions/checkout` to `@v7` and `node:latest` to `node:24-alpine`). It touches only those lines and edits the file in place without a backup, so commit first; `--fix --fix-dry-run` previews. The dashboard's Apply fix keeps a copy in `.pipechecker-backups/`.
 - **Pre-commit hook.** `--install-hook` runs `pipechecker --all --strict` before a commit that stages workflow files. Info-only findings never block a commit.
 - **PC025** is off unless you pass `--run-history runs.json` (recent run durations). It warns when a job's time limit is at least 10 times longer than the workflow ever runs.
-- **Dashboard flags.** `pipechecker gui` takes `--port`, `--dir`, `--library` and `--no-open`.
+- **Dashboard flags.** `pipechecker gui` takes `--port`, `--dir` and `--no-open`. `--library` is still accepted but the current dashboard does not show it.
 - If `pipechecker` is not found after `npm install -g`, put npm's global bin directory on your `PATH`.
 
 ## Project layout
