@@ -16,7 +16,8 @@ The gate is a rate ratio: the model's flag rate on a provider divided by the Git
 interval that includes the uncertainty of both counts (a conditional binomial on the pooled flags). The result is
 "pass" when the whole interval is within TOLERANCE, "fail" when all of it is above, and "inconclusive" otherwise.
 Values are counted once per (file, key, masked value, length), like the GitHub data, which is deduplicated per
-repository; the raw count of occurrences is recorded next to it.
+repository; the raw count of occurrences is recorded next to it. Because one file can dominate, the rate without the
+file that has the most flags is reported too.
 
 There are no labelled positives for these providers, so precision is estimated from a small hand review of the flagged
 values: write the counts to ml/results/secret_crossprovider_review.json
@@ -26,6 +27,7 @@ content and stay in ml/data/other/flagged_for_review.jsonl (gitignored), never i
 Sample bias: the files are found through GitHub, so GitLab files are mostly mirrors and small projects and CircleCI
 files belong to projects that also live on GitHub. The numbers below are not a random sample of either system.
 """
+import collections
 import json
 import pathlib
 import subprocess
@@ -80,6 +82,13 @@ def summarize(provider, rows, flagged_out):
             seen.add(k)
             values.append((f, v))
     n = len(values)
+    # One file can dominate (a project with many near-identical variables), so also report the rate without the file
+    # that has the most flags, in both the flags and the values.
+    per_file = collections.Counter(f for f, v in values if v["flagged"])
+    top_file, top_flags = (per_file.most_common(1)[0] if per_file else (None, 0))
+    rest = [(f, v) for f, v in values if f != top_file]
+    n_rest = len(rest)
+    flagged_rest = sum(1 for _, v in rest if v["flagged"])
     skipped = sum(1 for _, v in values if v["skip_reason"])
     old = [(f, v) for f, v in values if v["heuristic"] and v["place"] != "with"]
     flagged = [(f, v) for f, v in values if v["flagged"]]
@@ -97,7 +106,15 @@ def summarize(provider, rows, flagged_out):
         flagged_out.append(dict(provider=provider, file=pathlib.Path(f).name, job=v["job"], key=v["key"],
                                 place=v["place"], score=v["score"], preview=v["preview"], length=v["length"],
                                 old_rule=bool(v["heuristic"] and v["place"] != "with")))
+    interval_r = ratio_interval(flagged_rest, n_rest, HELD_OUT["new model"], HELD_OUT["values"]) if n_rest else None
     return dict(
+        without_largest_contributor=dict(
+            file_flags=top_flags, values=n_rest, model_flags=flagged_rest,
+            model_per_1000=round(flagged_rest / n_rest * 1000, 2) if n_rest else 0.0,
+            rate_ratio=round(flagged_rest / n_rest * 1000 / gh_rate, 1) if n_rest and gh_rate else None,
+            rate_ratio_ci95=[round(x, 1) if x != float("inf") else None for x in interval_r] if interval_r else None,
+            gate=gate(interval_r)),
+        files_with_a_flag=len(per_file),
         files=len(rows), parsed=len(parsed), parse_errors=len(rows) - len(parsed), values=n,
         values_counted_with_repeats=len(everything),
         where=places, skipped_by_exact_filters=skipped, skip_reasons=reasons,
@@ -143,6 +160,10 @@ def main():
               f"{s['parsed']}/{s['files']} files; old rule {s['old_rule_flags']} ({s['old_rule_per_1000']}/1000), "
               f"model {s['model_flags']} ({s['model_per_1000']}/1000) vs GitHub held-out {s['github_held_out_per_1000']}"
               f"/1000: ratio {s['rate_ratio']} (95% {s['rate_ratio_ci95']}), gate within {TOLERANCE}x: {s['gate']}")
+        d = s["without_largest_contributor"]
+        print(f"   without the file with the most flags ({d['file_flags']}): {d['model_flags']} of {d['values']} "
+              f"({d['model_per_1000']}/1000), ratio {d['rate_ratio']} (95% {d['rate_ratio_ci95']}): {d['gate']}; "
+              f"{s['files_with_a_flag']} files hold a flag")
     print(f"flagged values for hand review: {OTHER / 'flagged_for_review.jsonl'} ({len(flagged)})")
 
 

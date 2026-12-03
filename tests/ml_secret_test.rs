@@ -121,6 +121,11 @@ fn exact_prefilter_rules() {
         ("TOKEN", ""),
         ("TOKEN", "${{ secrets.X }}"),
         ("TOKEN", "${{ github.token }}"),
+        // an SSH key fingerprint, written as colon-separated hex (found on a real CircleCI file)
+        (
+            "submodule-fingerprint",
+            "89:9b:ce:5b:89:61:a8:4e:be:36:a8:45:63:f5:8f:2d",
+        ),
         ("API_KEY", "true"),
         ("PASSWORD", "12345"),
         ("TAG", "v1.2.3-rc1"),

@@ -363,9 +363,10 @@ numbers do not transfer unchanged. Public workflows of active repositories only.
 
 The shipped model was trained on GitHub Actions workflows only. PC006 also runs on GitLab CI (`variables:`) and
 CircleCI (`environment:` and orb parameters), and nothing had measured it there. `python3 ml/scrape_other.py` fetches
-public `.gitlab-ci.yml` and `.circleci/config.yml` files (250 of each, one per repository, no forks) with GitHub code
+public `.gitlab-ci.yml` and `.circleci/config.yml` files (900 of each, one per repository, no forks) with GitHub code
 search, and `python3 ml/secrets/crossprovider.py` runs the real tool over them (`examples/values_report.rs`, the code
-behind the dashboard's Secret check) and writes `ml/results/secret_crossprovider.json`.
+behind the dashboard's Secret check) and writes `ml/results/secret_crossprovider.json`. A first run on 250 files of
+each gave the same picture with wider intervals (GitLab 5.4x, 1.9 to 15.3); the numbers below are the 900-file run.
 
 **The baseline is the GitHub values the model never trained on.** The validation and test splits of the real GitHub
 Actions values hold 5,707 values; the model flags 10 of them (about 1.75 per 1,000, and 6 of the 10 look like real
@@ -376,45 +377,53 @@ input. The 35 false alarms per 1,000 in the README are measured on generated loo
 **The gate** is a rate ratio, the model's flag rate on the provider divided by the GitHub held-out rate, within 3x. It
 is judged by an exact 95% interval that includes the uncertainty of both counts (a conditional binomial on the pooled
 flags): "pass" when the whole interval is at most 3, "fail" when all of it is above 3, "inconclusive" otherwise.
-Values are counted once per file, key and value, as the GitHub data is deduplicated per repository; the raw number of
-occurrences is in the result file.
+Values are counted once per file, key and value, as the GitHub data is deduplicated per repository.
 
 | | GitLab CI | CircleCI |
 |---|---|---|
-| Files found, parsed by the tool | 250, 222 | 250, 245 |
-| Distinct values (occurrences) | 840 (1,256) | 371 (582) |
-| Where | 429 job `variables:`, 411 top-level | 119 job `environment:`, 252 orb parameters |
-| Skipped by the exact filters / scored by the network | 239 / 601 | 158 / 213 |
-| Old name rule flags | 55 (65 per 1,000) | 2 (5 per 1,000) |
-| **Model flags** | **8 (9.5 per 1,000)** | **0** |
+| Files found, parsed by the tool | 900, 770 | 900, 880 |
+| Distinct values (occurrences) | 3,825 (6,101) | 1,253 (2,153) |
+| Where | 2,249 job `variables:`, 1,576 top-level | 392 job `environment:`, 861 orb parameters |
+| Skipped by the exact filters / scored by the network | 1,087 / 2,738 | 513 / 740 |
+| Old name rule flags | 244 (64 per 1,000) | 25 (20 per 1,000) |
+| **Model flags** | **33 (8.6 per 1,000)** | **4 (3.2 per 1,000)** |
 | GitHub, values never trained on | 1.75 per 1,000 | 1.75 per 1,000 |
-| Rate ratio (95% interval) | 5.4 (1.9 to 15.3) | 0 (0 to 6.9) |
-| Gate (within 3x) | **inconclusive**, leaning noisier | inconclusive: 371 values cannot tell |
+| Rate ratio (95% interval) | 4.9 (2.4 to 11.2) | 1.8 (0.4 to 6.3) |
+| Gate (within 3x) | **inconclusive**, clearly above 1x | inconclusive |
+| Without the one file with the most flags | 17 of 3,393, 2.9x (1.2 to 7.0) | 3 of 1,249, 1.4x (0.2 to 5.3) |
 
-So on GitLab the point estimate is above the gate and the interval's lower end (1.9) says the model is probably
-noisier than on GitHub, but the data cannot show it is more than 3x worse. CircleCI has too few values to say anything.
+On GitLab the model is almost certainly noisier than on GitHub (the interval stays above 1x), but the data cannot say
+whether it is more than 3x worse. One file, `debops/debops`, holds 16 of the 33 flags; 16 files hold at least one.
 
-**Hand review of the 8 GitLab flags** (each flagged line read in its file): 5 are credential-shaped values (a
-Codecov-style UUID token, two database passwords, two database URLs with `user:password`; all dummy-looking values in
-test containers) and 3 are not secrets (a repository name, a GPG key fingerprint, a licence identifier). This is not
-the criterion of the GitHub review, which asked whether a value looks like a real key; dummy test passwords count as
-credential-shaped here. No GitHub held-out flag was reviewed for false alarms, so the three GitLab false alarms have
-nothing to be compared with; what they share is that all three are identifier-like values.
+**Hand review of every flag** (each flagged value read in its source file; the first pass of this review only looked at
+the first line per key name and got the DebOps values wrong, so it was redone from the parsed values). GitLab, 33
+flags: 8 are credential-shaped (a Codecov-style UUID token, two database passwords, three database URLs with
+`user:password` or a throwaway user, a MinIO placeholder key, and one Telegram bot token that looks real) and 25 are
+not secrets (16 from the one DebOps file: 14 log-name regexes such as `\[apt_mark\]`, an inventory list and a config
+string; plus a repository name, a commit id under a non-hash key name, an algorithm name, two database names, a licence
+id, a branch name, a build triple and a list of linter names). CircleCI, 4 flags: 2 credential-shaped (a dummy Django
+key for CI and a BrowserStack-style key that looks real) and 2 not secrets (an environment variable's name and a
+template name). "Credential-shaped" counts dummy test passwords and `user:password` URLs, which is looser than the
+GitHub review's "looks like a real key", so the two reviews are not comparable.
 
-**What was not done, and why.**
+**What was done about it.**
 
-- *No retraining.* Eight flags are too few to learn from, training on these same files would leak the test, and the
-  shipped weights are pinned by goldens, the README numbers and the dashboard tests. A retrain needs a split by
-  repository decided up front, and shipping new weights is a release decision.
-- *One cheap fix, now applied:* the 40-character hex GPG fingerprint passed the exact filters because `fingerprint`
-  was not among the key names `is_digest_under_digest_key` treats as digests. It is now. Re-running
-  `ml/secrets/evaluate.py` after the change gives identical numbers on the GitHub corpus (the same 701 exact-rule and 10
-  model flags) and identical weights and thresholds, so nothing in the README or `proof.json` moved.
+- *Two exact-filter gaps fixed.* The review found SSH and GPG key fingerprints (`89:9b:ce:...`, or 40 hex characters
+  under a key named `fingerprint`) passing the filters. A value under a `fingerprint` key that is hex, with or without
+  colons, is now skipped: it names a key, it opens nothing. Re-running `ml/secrets/evaluate.py` afterwards gives
+  identical numbers on the GitHub corpus (701 exact-rule flags, 10 model flags), identical weights and identical
+  thresholds, so nothing in the README or `proof.json` moved. (A first guess, treating CircleCI `<< ... >>` as a
+  reference, was reverted: the flagged values were fingerprints, not references.)
+- *No retraining.* The gate is inconclusive, not failed, and half the GitLab flags come from one file. A retrain would
+  change the shipped weights, both golden files, the dashboard's fixture scores (0.97, 0.19, 0.09) and every number in
+  the README and on the live page, which is a release decision. The real GitHub values do carry a repository, so a
+  split by repository is possible if it is wanted; the candidate should be written beside the shipped weights, as
+  `feedback.py` does, never over them.
 
-**Limits.** No labelled positives exist for these providers, so precision here is an estimate from eight values and
-recall is not measured at all. The files are found through GitHub, so the GitLab ones are mostly mirrors and small
+**Limits.** No labelled positives exist for these providers, so precision here is an estimate from 37 reviewed flags
+and recall is not measured at all. The files are found through GitHub, so the GitLab ones are mostly mirrors and small
 projects and the CircleCI ones belong to projects that also live on GitHub; neither sample is representative of how
-those systems are used. 28 GitLab and 5 CircleCI files were not parsed by the tool and are not in the numbers. The
+those systems are used. 130 GitLab and 20 CircleCI files were not parsed by the tool and are not in the numbers. The
 raw files and the list of flagged values stay under the gitignored `ml/data/other/`.
 
 ## Not done

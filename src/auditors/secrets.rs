@@ -530,9 +530,19 @@ fn is_digest_under_digest_key(key: &str, v: &str) -> bool {
                 || w == "revision"
                 || w == "tree"
         });
+    // SSH fingerprints are written as colon-separated hex (`89:9b:ce:...`); drop the colons under a fingerprint key.
+    let fingerprint_key = key
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w.starts_with("fingerprint"));
+    let digits: String = if fingerprint_key {
+        v.chars().filter(|c| *c != ':').collect()
+    } else {
+        v.to_string()
+    };
     hashy_key
-        && matches!(v.len(), 32 | 40 | 56 | 64 | 96 | 128)
-        && v.chars().all(|c| c.is_ascii_hexdigit())
+        && matches!(digits.len(), 32 | 40 | 56 | 64 | 96 | 128)
+        && digits.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 fn is_version(v: &str) -> bool {

@@ -145,14 +145,16 @@ tables.
 
 ## Does it carry over to GitLab CI and CircleCI?
 
-The network was trained on GitHub Actions workflows only. Measured on 250 public GitLab CI and 250 CircleCI files
+The network was trained on GitHub Actions workflows only. Measured on 900 public GitLab CI and 900 CircleCI files
 (`ml/secrets/crossprovider.py`, details in [`ml/README.md`](../ml/README.md)), against the 1.75 flagged per 1,000 real
-GitHub values it never trained on: on GitLab it flagged 8 of 840 distinct values (9.5 per 1,000, 5.4 times as often,
-95% interval 1.9 to 15.3), on CircleCI none of 371 (interval 0 to 6.9 times). Against the planned "within 3x" gate both
-are **inconclusive**; GitLab leans noisier. By hand, 5 of the 8 GitLab flags are credential-shaped (dummy passwords and
-database URLs in test containers) and 3 are identifiers: a repository name, a GPG fingerprint and a licence id. That is
-a looser criterion than the GitHub review's "looks like a real key". The model was not retrained on this evidence. The
-sample is found through GitHub, is small, and has no labelled positives.
+GitHub values it never trained on: GitLab 33 of 3,825 distinct values (8.6 per 1,000, 4.9 times as often, 95% interval
+2.4 to 11.2), CircleCI 4 of 1,253 (1.8 times, 0.4 to 6.3). Against the planned "within 3x" gate both are
+**inconclusive**; GitLab is clearly noisier than GitHub but the data cannot say by how much. Half of the GitLab flags
+(16 of 33) come from one file; without it the ratio is 2.9 (1.2 to 7.0). By hand, 8 of the 33 GitLab flags are
+credential-shaped (dummy passwords and database URLs, one token that looks real); the rest are identifiers, regexes and
+names. The review found that key fingerprints (including SSH ones with colons) were not skipped; that is fixed, and
+the GitHub numbers and the weights did not change. The model was not retrained. The sample is found through GitHub and
+has no labelled positives.
 
 ## Your own labels
 
