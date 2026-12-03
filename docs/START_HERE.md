@@ -102,7 +102,7 @@ On 31,667 real values from about 3,300 public workflows the old rule raised 1,34
 | Command | What you get |
 |---|---|
 | `pipechecker` | A text report with line numbers and fixes |
-| `pipechecker gui` | A browser dashboard on your own computer: pick any folder, watch the scan, see how the network decides on each value, and read the proof. A picker in the top bar switches between four themes: Hacker, Amber terminal, Projector (light) and Night |
+| `pipechecker gui` | A browser dashboard on your own computer: pick a folder, see every pipeline's problems, its jobs as an animated graph, a terminal that runs the real command, and for every value that could be a password the old rule next to the neural network. Light and dark follow your system |
 | `pipechecker hack` | An animated terminal scan with the job graph and the 64 neurons firing. It needs a terminal at least 100 by 34 |
 
 ### I want to…

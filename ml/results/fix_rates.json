@@ -1,0 +1,161 @@
+{
+ "findings": 5860,
+ "repositories": 184,
+ "base_rate": 0.05802047781569966,
+ "per_rule": {
+  "PC004": {
+   "findings": 4,
+   "fixed": 0,
+   "repos": 1,
+   "rate": 0.0,
+   "ci95_by_repo": [
+    0.0,
+    0.0
+   ]
+  },
+  "PC006": {
+   "findings": 21,
+   "fixed": 0,
+   "repos": 4,
+   "rate": 0.0,
+   "ci95_by_repo": [
+    0.0,
+    0.0
+   ]
+  },
+  "PC008": {
+   "findings": 60,
+   "fixed": 3,
+   "repos": 10,
+   "rate": 0.05,
+   "ci95_by_repo": [
+    0.0,
+    0.18181818181818182
+   ]
+  },
+  "PC010": {
+   "findings": 94,
+   "fixed": 8,
+   "repos": 20,
+   "rate": 0.0851063829787234,
+   "ci95_by_repo": [
+    0.014077380952380952,
+    0.18279220779220776
+   ]
+  },
+  "PC011": {
+   "findings": 2576,
+   "fixed": 65,
+   "repos": 176,
+   "rate": 0.025232919254658384,
+   "ci95_by_repo": [
+    0.01049365104026893,
+    0.04571652359637715
+   ]
+  },
+  "PC014": {
+   "findings": 976,
+   "fixed": 177,
+   "repos": 94,
+   "rate": 0.18135245901639344,
+   "ci95_by_repo": [
+    0.10198218968531468,
+    0.272223327781503
+   ]
+  },
+  "PC016": {
+   "findings": 34,
+   "fixed": 0,
+   "repos": 11,
+   "rate": 0.0,
+   "ci95_by_repo": [
+    0.0,
+    0.0
+   ]
+  },
+  "PC017": {
+   "findings": 151,
+   "fixed": 16,
+   "repos": 32,
+   "rate": 0.10596026490066225,
+   "ci95_by_repo": [
+    0.026482456140350878,
+    0.218010801080108
+   ]
+  },
+  "PC018": {
+   "findings": 523,
+   "fixed": 36,
+   "repos": 61,
+   "rate": 0.06883365200764818,
+   "ci95_by_repo": [
+    0.026945127599092913,
+    0.11727628396642481
+   ]
+  },
+  "PC019": {
+   "findings": 47,
+   "fixed": 3,
+   "repos": 10,
+   "rate": 0.06382978723404255,
+   "ci95_by_repo": [
+    0.0,
+    0.21488801054018433
+   ]
+  },
+  "PC020": {
+   "findings": 73,
+   "fixed": 6,
+   "repos": 19,
+   "rate": 0.0821917808219178,
+   "ci95_by_repo": [
+    0.0,
+    0.13846153846153847
+   ]
+  },
+  "PC021": {
+   "findings": 1195,
+   "fixed": 23,
+   "repos": 170,
+   "rate": 0.019246861924686193,
+   "ci95_by_repo": [
+    0.008405923344947736,
+    0.028880898653245602
+   ]
+  },
+  "PC022": {
+   "findings": 14,
+   "fixed": 0,
+   "repos": 4,
+   "rate": 0.0,
+   "ci95_by_repo": [
+    0.0,
+    0.0
+   ]
+  },
+  "PC023": {
+   "findings": 92,
+   "fixed": 3,
+   "repos": 32,
+   "rate": 0.03260869565217391,
+   "ci95_by_repo": [
+    0.0,
+    0.07057191634656423
+   ]
+  }
+ },
+ "held_out_auc": {
+  "severity_order": 0.6951342710997442,
+  "rule_fix_rate_table": 0.6964663256606989,
+  "logistic_regression": 0.6964839087809037,
+  "logistic_plus_file_activity": 0.7127179241261722
+ },
+ "table_gain_over_severity": 0.001332054560954643,
+ "ship": false,
+ "gate": "the per-rule fix-rate table must beat the severity order by at least 0.03 AUC on held-out repositories",
+ "caveats": [
+  "Fixed is not important: bots such as Dependabot and Renovate do many pinning fixes.",
+  "A rewrite can remove findings by accident; findings in jobs that no longer exist are excluded.",
+  "Public workflows of active repositories; windows of about 90 days; unchanged files count as not fixed."
+ ]
+}

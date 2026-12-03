@@ -26,11 +26,14 @@ pub struct Server {
     listener: TcpListener,
     base: PathBuf,
     library: Option<PathBuf>,
+    feedback: Option<PathBuf>,
 }
 
 struct Cfg {
     base: std::sync::RwLock<PathBuf>,
     library: Option<PathBuf>,
+    /// Where the person's real/not-secret verdicts are kept (`None` when there is no home folder).
+    feedback: Option<PathBuf>,
 }
 
 struct Request {
@@ -69,7 +72,14 @@ impl Server {
             listener,
             base,
             library: None,
+            feedback: crate::gui_ops::feedback_path(),
         })
+    }
+
+    /// Keep feedback labels in this file instead of `~/.pipechecker/feedback.jsonl` (tests use a temporary one).
+    pub fn with_feedback(mut self, feedback: Option<PathBuf>) -> Server {
+        self.feedback = feedback;
+        self
     }
 
     /// Serve a folder made by `ml/dashboard/make_library.py` (INDEX.json plus workflows/) as a clickable library.
@@ -90,6 +100,7 @@ impl Server {
         let cfg = std::sync::Arc::new(Cfg {
             base: std::sync::RwLock::new(self.base),
             library: self.library,
+            feedback: self.feedback,
         });
         for stream in self.listener.incoming().flatten() {
             let cfg = cfg.clone();
@@ -400,6 +411,25 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 Err(e) => Response::error(422, &e),
             }
         }
+        ("POST", "/api/label") => {
+            let Some(feedback) = cfg.feedback.as_ref() else {
+                return Response::error(501, "there is no home folder to keep feedback in");
+            };
+            let Some(v) = json_body(&req.body) else {
+                return Response::error(400, "body must be JSON");
+            };
+            match crate::gui_ops::save_label(feedback, base, &v) {
+                Ok(r) => Response::json(200, &r),
+                Err(e) => Response::error(422, &e),
+            }
+        }
+        ("GET", "/api/labels") => match cfg.feedback.as_ref() {
+            Some(feedback) => Response::json(200, &crate::gui_ops::read_labels(feedback)),
+            None => Response::json(
+                200,
+                &serde_json::json!({ "labelled": 0, "secret": 0, "not_secret": 0, "items": [] }),
+            ),
+        },
         ("GET", "/api/proof") => Response::json(200, &crate::gui_proof::proof()),
         ("POST", "/api/brain") => {
             let Ok(v) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
@@ -496,7 +526,7 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
             "/" | "/api/health" | "/api/samples" | "/api/files" | "/api/file" | "/api/audit"
             | "/api/proof" | "/api/lab" | "/api/brain" | "/api/library" | "/api/project"
             | "/api/open" | "/api/run" | "/api/config" | "/api/save" | "/api/lib" | "/api/browse"
-            | "/api/pick",
+            | "/api/pick" | "/api/label" | "/api/labels",
         ) => Response::error(405, "method not allowed"),
         _ => Response::error(404, "not found"),
     }
@@ -848,6 +878,129 @@ mod tests {
         );
         let list = get(port, "/api/files", &host);
         assert!(!list.contains("leak.yml"), "{list}");
+    }
+
+    fn labelled_project(name: &str) -> PathBuf {
+        let dir = project(name);
+        fs::write(
+            dir.join(".github/workflows/ci.yml"),
+            "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    env:\n      DEPLOY_PASSWORD: correct-horse-battery-staple\n    steps:\n      - run: echo hi\n",
+        )
+        .unwrap();
+        dir
+    }
+
+    fn start_with_feedback(base: PathBuf, feedback: PathBuf) -> u16 {
+        let server = Server::bind(0, base).unwrap().with_feedback(Some(feedback));
+        let port = server.addr().port();
+        std::thread::spawn(move || server.run());
+        port
+    }
+
+    fn post_json(port: u16, path: &str, body: &str) -> String {
+        raw(
+            port,
+            &format!(
+                "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        )
+    }
+
+    fn label_body(label: &str, preview: &str, key: &str) -> String {
+        serde_json::json!({
+            "path": ".github/workflows/ci.yml", "job": "build", "key": key, "place": "env-job",
+            "occurrence": 0, "length": 28, "preview": preview, "label": label
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn labels_are_kept_as_features_and_never_as_the_value() {
+        let value = "correct-horse-battery-staple";
+        let feedback =
+            std::env::temp_dir().join(format!("pipechecker_fb_ok_{}.jsonl", std::process::id()));
+        let _ = fs::remove_file(&feedback);
+        let port = start_with_feedback(labelled_project("label_ok"), feedback.clone());
+        let host = format!("127.0.0.1:{port}");
+        let preview = crate::gui_report::mask(value);
+        let r = post_json(
+            port,
+            "/api/label",
+            &label_body("secret", &preview, "DEPLOY_PASSWORD"),
+        );
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(r.contains("\"labelled\":1"), "{r}");
+        let stored = fs::read_to_string(&feedback).unwrap();
+        assert!(
+            !stored.contains(value),
+            "the value itself must not be stored"
+        );
+        assert!(stored.contains("\"sparse\"") && stored.contains("\"feature_version\":1"));
+        // changing your mind replaces the verdict instead of adding a second one
+        let r = post_json(
+            port,
+            "/api/label",
+            &label_body("not_secret", &preview, "DEPLOY_PASSWORD"),
+        );
+        assert!(
+            r.contains("\"labelled\":1") && r.contains("\"not_secret\":1"),
+            "{r}"
+        );
+        let list = get(port, "/api/labels", &host);
+        assert!(
+            list.contains("DEPLOY_PASSWORD") && !list.contains("sparse"),
+            "{list}"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&feedback).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "the feedback file must be private");
+        }
+    }
+
+    #[test]
+    fn bad_labels_are_refused_and_nothing_is_written() {
+        let value = "correct-horse-battery-staple";
+        let feedback =
+            std::env::temp_dir().join(format!("pipechecker_fb_bad_{}.jsonl", std::process::id()));
+        let _ = fs::remove_file(&feedback);
+        let port = start_with_feedback(labelled_project("label_bad"), feedback.clone());
+        let preview = crate::gui_report::mask(value);
+        let refused = |body: String| {
+            let r = post_json(port, "/api/label", &body);
+            assert!(r.starts_with("HTTP/1.1 422"), "{body}: {r}");
+        };
+        refused(label_body("maybe", &preview, "DEPLOY_PASSWORD")); // not one of the two verdicts
+        refused(label_body(
+            "secret",
+            "wrong\u{2022}\u{2022}",
+            "DEPLOY_PASSWORD",
+        )); // the file changed since the check
+        refused(label_body("secret", &preview, "NO_SUCH_KEY")); // value no longer in the file
+        refused(
+            label_body("secret", &preview, "DEPLOY_PASSWORD")
+                .replace(".github/workflows/ci.yml", "../outside.yml"),
+        ); // outside the project
+        assert!(
+            post_json(port, "/api/label", "not json").starts_with("HTTP/1.1 400"),
+            "bad JSON is a 400"
+        );
+        // a page on another site must not be able to write into the person's home folder
+        let body = label_body("secret", &preview, "DEPLOY_PASSWORD");
+        let cross = raw(
+            port,
+            &format!(
+                "POST /api/label HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://evil.example\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        );
+        assert!(cross.starts_with("HTTP/1.1 403"), "{cross}");
+        assert!(
+            !feedback.exists(),
+            "a refused label must not create the file"
+        );
     }
 
     #[test]

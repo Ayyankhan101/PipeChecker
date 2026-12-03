@@ -19,6 +19,9 @@ ABLATION = ROOT / "ml" / "results" / "secret_model.json"
 DATASET = ROOT / "ml" / "data" / "secrets" / "dataset.jsonl"
 RUST = ROOT / "src" / "auditors" / "secret_model.rs"
 TRAIN = ROOT / "ml" / "secrets" / "train.py"
+SEEDS = ROOT / "ml" / "results" / "secret_seeds.json"
+JOBS = ROOT / "ml" / "results" / "job_durations.json"
+FIXES = ROOT / "ml" / "results" / "fix_rates.json"
 
 METHODS = [
     ("original heuristic", "Original rule"),
@@ -104,11 +107,40 @@ def main():
             for k in ("key", "value", "full")
         },
         "code": {
-            "rust": between(RUST.read_text(), "fn forward(", "const DENSE_NAMES"),
+            "rust": between(RUST.read_text(), "fn sparse_counts(", "const DENSE_NAMES"),
             "python": between(TRAIN.read_text(), "class Net(", "def predict("),
         },
         "thresholds": {"confirm": d["thresholds"]["new"][0], "sure": d["thresholds"]["new"][1]},
     }
+    if SEEDS.exists():  # ml/secrets/seeds.py: the same recipe trained again with other seeds
+        s = json.loads(SEEDS.read_text())
+        out["seeds"] = {
+            "runs": len(s["seeds"]),
+            "summary": {k: {m: round(v, 4) for m, v in s["summary"][k].items()} for k in ("f1", "precision", "recall", "unseen_format_recall", "false_alarms_per_1000_real")},
+            "ci95": {k: [round(x, 4) for x in v] for k, v in s["bootstrap"]["ci95"].items()},
+            "reproduction": s["reproduction"],
+            "ece": round(s["calibration"]["ece_mean"], 4),
+            "ece_run1": round(s["calibration"]["ece"], 4),
+            "calibration": [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in b.items()} for b in s["calibration"]["bins"]],
+            "caveats": s["caveats"],
+        }
+    tried = {}  # roadmap experiments that did not pass their ship gate, shown so the negative results are visible too
+    if JOBS.exists():
+        j = json.loads(JOBS.read_text())
+        best, ridge = j["models"][j["best"]], j["models"]["ridge"]
+        tried["job_time"] = {"jobs": j["jobs"], "repos": j["repos"], "model": j["best"], "spearman": round(best["spearman"], 2),
+                             "typical_error_factor": round(best["median_error_factor"], 1), "within_2x": round(best["within_2x"], 2),
+                             "baseline_error_factor": round(j["models"]["median per runner OS"]["median_error_factor"], 1),
+                             "interval_factor": round(ridge["interval_90_typical_factor"], 1), "interval_coverage": round(ridge["interval_90_coverage_on_held_out_repos"], 2)}
+    if FIXES.exists():
+        f = json.loads(FIXES.read_text())
+        rules = sorted(((c, m) for c, m in f["per_rule"].items() if m["findings"] >= 30), key=lambda kv: -kv[1]["rate"])
+        tried["fix_rank"] = {"findings": f["findings"], "repos": f["repositories"], "base_rate": round(f["base_rate"], 3),
+                             "rules": [{"code": c, "rate": round(m["rate"], 3), "findings": m["findings"]} for c, m in rules],
+                             "auc_severity": round(f["held_out_auc"]["severity_order"], 3), "auc_table": round(f["held_out_auc"]["rule_fix_rate_table"], 3),
+                             "auc_with_file_activity": round(f["held_out_auc"]["logistic_plus_file_activity"], 3), "caveats": f["caveats"]}
+    if tried:
+        out["tried"] = tried
     OUT.write_text(json.dumps(out, indent=1) + "\n")
     print("wrote", OUT)
 
