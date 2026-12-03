@@ -146,3 +146,54 @@ fn exact_prefilter_rules() {
     assert!(!clearly_not_secret("KEY", &pem_header));
     assert!(!clearly_not_secret("AUTH", "Bearer abc123def456ghi789"));
 }
+
+/// The model was trained on GitHub Actions workflows. These files hold the same kinds of made-up values in GitLab CI
+/// `variables:` and CircleCI `environment:`, and the learned detector must reach them and score them (see
+/// ml/secrets/crossprovider.py for the measurement on real files).
+fn pc006_on(path: &str) -> Vec<pipechecker::models::Issue> {
+    let content = std::fs::read_to_string(path).unwrap();
+    audit_content(&content, AuditOptions::default())
+        .unwrap()
+        .issues
+        .into_iter()
+        .filter(|i| i.rule_code == Some("PC006"))
+        .collect()
+}
+
+#[test]
+fn the_learned_detector_runs_on_gitlab_ci_variables() {
+    let issues = pc006_on("tests/fixtures/gitlab/secrets.yml");
+    let keys: Vec<&str> = issues.iter().map(|i| i.message.as_str()).collect();
+    assert!(
+        keys.iter().any(|m| m.contains("DEPLOY_PASSWORD")),
+        "{keys:?}"
+    );
+    assert!(keys.iter().any(|m| m.contains("DATABASE_URL")), "{keys:?}");
+    assert!(
+        !keys
+            .iter()
+            .any(|m| m.contains("NODE_VERSION") || m.contains("BUILD_NAME")),
+        "{keys:?}"
+    );
+    assert!(
+        issues.iter().all(|i| i.ml_score.is_some_and(|s| s >= 0.2)),
+        "{issues:?}"
+    );
+}
+
+#[test]
+fn the_learned_detector_runs_on_circleci_environment() {
+    let issues = pc006_on("tests/fixtures/circleci/secrets.yml");
+    let keys: Vec<&str> = issues.iter().map(|i| i.message.as_str()).collect();
+    assert!(
+        keys.iter().any(|m| m.contains("DEPLOY_PASSWORD")),
+        "{keys:?}"
+    );
+    assert!(
+        !keys
+            .iter()
+            .any(|m| m.contains("NODE_VERSION") || m.contains("BUILD_NAME")),
+        "{keys:?}"
+    );
+    assert!(issues.iter().all(|i| i.ml_score.is_some()), "{issues:?}");
+}

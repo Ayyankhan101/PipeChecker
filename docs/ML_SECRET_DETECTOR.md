@@ -143,6 +143,15 @@ tables.
   and the interval comes from resampling the test rows. The dataset has no repository field, so the resampling is by
   row, not by repository, and the interval for the real-negative false-alarm rate is narrower than it should be.
 
+## Does it carry over to GitLab CI and CircleCI?
+
+The network was trained on GitHub Actions workflows only. Measured on 250 public GitLab CI and 250 CircleCI files
+(`ml/secrets/crossprovider.py`, details in [`ml/README.md`](../ml/README.md)): on CircleCI the model flagged none of
+582 values; on GitLab it flagged 8 of 1,256 (6.4 per 1,000, against about 0.3 per 1,000 on GitHub Actions), so it
+**does not meet** the "within 3x of GitHub" gate there. By hand, 5 of the 8 look like credentials (test-container
+passwords and database URLs) and 3 are identifiers: a repository name, a GPG fingerprint and a licence id. The model
+was not retrained on this evidence. The sample is found through GitHub, is small, and has no labelled positives.
+
 ## Your own labels
 
 The dashboard's Secret check tab has **Real secret** and **Not a secret** buttons for every value. Values the brain

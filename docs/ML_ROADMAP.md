@@ -30,7 +30,7 @@ Inference stays pure Rust with no ML crates, the way PC006 does it: train in Pyt
 | # | Stage | Why try it | Gate (what it must beat) | Status |
 |---|---|---|---|---|
 | M0 | **Show the score.** Add `ml_score` to every finding the model decided, in JSON and SARIF | the score is currently buried in the message text, so CI consumers cannot filter by it | none: it is plumbing | done |
-| M1 | **PC006 on GitLab and CircleCI input.** Measure the flag rate on real GitLab/CircleCI values | the model was trained on GitHub Actions only, and nothing has measured it on GitLab `variables:` or CircleCI `environment:` values | real-value flag rate within about 3x of GitHub's (10 of 31,667, about 0.3 per 1,000), hand-checked; otherwise retrain with the new negatives | planned |
+| M1 | **PC006 on GitLab and CircleCI input.** Measure the flag rate on real GitLab/CircleCI values | the model was trained on GitHub Actions only, and nothing has measured it on GitLab `variables:` or CircleCI `environment:` values | real-value flag rate within about 3x of GitHub's (10 of 31,667, about 0.3 per 1,000), hand-checked; otherwise retrain with the new negatives | measured: **GitLab fails the gate** (8 of 1,256, 6.4 per 1,000; 5 of the 8 look like credentials, 3 are identifiers), CircleCI 0 of 582. Not retrained: too few flags to learn from, [details](../ml/README.md) |
 | M2 | **Tree plus network ensemble** for PC006 | trees already score higher than the network | beats the network alone on held-out F1, unseen-provider recall and real-value alarms; if not, document and stop | idea |
 | M3 | **Least-privilege `permissions:` suggester** for PC014 | PC014 is the most-fixed finding (18% fix rate), and today it only says "add permissions" | beats a hand-written action-to-permission lookup table on exact-set match with fewer under-grants. If the table wins, ship the table and say it is not ML | idea |
 | M4 | **Script-risk model** for `run:` content | no rule reads script text today | beats the regex rule on held-out repos; needs independent labels from before/after pairs of security-fix commits, which is a data project first | research |
@@ -38,6 +38,7 @@ Inference stays pure Rust with no ML crates, the way PC006 does it: train in Pyt
 
 Notes on the gates:
 
+- **M1 follow-up.** The failed GitLab gate calls for a retrain with a split by repository decided before training, and the three false alarms point at identifier-like values (a key fingerprint, a repository name, a licence id). One exact-filter candidate (`fingerprint` as a digest key) is described in `ml/README.md` and not applied, because applying it changes the headline numbers.
 - **M1.** The 35 false alarms per 1,000 in the README is measured on generated look-alikes. It is not the number to compare against; the real-value flag rate is. GitLab and CircleCI files found through GitHub search are mostly mirrors and small projects, so the sample is biased, and the result says so.
 - **M3.** Labels are independent because the corpus contains permission blocks humans wrote by hand. The cost of a wrong answer is asymmetric: suggesting too few permissions breaks a workflow, so under-grants count against the model more than over-grants.
 - **M4.** If the labelled pairs cannot be built, this stage stops there.
