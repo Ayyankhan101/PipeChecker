@@ -232,21 +232,21 @@ group('terminal', (t) => {
     await say(t.page, 'circular.yml', /PC005/);
     const before = (await termLines(t.page)).length;
     await t.page.click('#tb .tl .tok[title^="Explain"] >> nth=0');
-    await t.page.waitForFunction((n) => [...document.querySelectorAll('#tb .tl.cmd')].slice(n).length > 0 || document.querySelectorAll('#tb .tl.cmd').length > n, 0);
-    const lines = await termLines(t.page);
-    assert.ok(lines.slice(before).some((l) => /^cmd\|\$ pipechecker --explain PC0\d\d/.test(l)), lines.slice(before).join('\n'));
+    await t.page.waitForFunction(
+      (n) => [...document.querySelectorAll('#tb .tl')].slice(n).some((x) => x.classList.contains('cmd') && /--explain PC0\d\d/.test(x.textContent)),
+      before,
+    );
   });
 
   it('refuses commands the page must not run, and asks before writing files', async () => {
-    const out = await say(t.page, 'gui', /./);
-    assert.ok(out.length > 0);
+    const out = await say(t.page, 'gui', /interactive or starts the server/);
+    assert.ok(!out.some((l) => /dashboard: http/i.test(l)), 'the gui command must not start another server');
     let asked = '';
     t.page.once('dialog', (d) => {
       asked = d.message();
       d.dismiss();
     });
     await type(t.page, '--init --template node');
-    await t.page.waitForFunction(() => true);
     await new Promise((r) => setTimeout(r, 300)); // give a wrongly-run command time to write; the dialog is synchronous
     assert.match(asked, /writes files/);
     assert.equal(readdirSync(t.srv.work).filter((f) => f.startsWith('.pipechecker')).length, 0);
