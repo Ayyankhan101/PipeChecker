@@ -204,13 +204,13 @@ struct Forward {
     z: f32,
 }
 
-fn forward(key: &str, value: &str, where_: &str) -> Forward {
-    let m = model();
-    let chars: Vec<char> = value.chars().take(MAX_CHARS).collect();
+/// How often each hashed input piece fires for one value (before the log): character n-grams of the value, n-grams of
+/// its shape, and the words of the key and the context.
+fn sparse_counts(key: &str, chars: &[char], where_: &str) -> BTreeMap<usize, f64> {
     let mut counts: BTreeMap<usize, f64> = BTreeMap::new();
-    add_ngrams(&chars, (1, 3), "v", 0, V_BUCKETS, &mut counts);
+    add_ngrams(chars, (1, 3), "v", 0, V_BUCKETS, &mut counts);
     add_ngrams(
-        &shape_of(&chars),
+        &shape_of(chars),
         (2, 4),
         "s",
         V_BUCKETS as usize,
@@ -231,6 +231,32 @@ fn forward(key: &str, value: &str, where_: &str) -> Forward {
         "w:{}",
         if where_ == "with" { "with" } else { "env" }
     ));
+    counts
+}
+
+/// Bumped when the features change, so a stored label can never be mixed with a different featurizer.
+pub const FEATURE_VERSION: u32 = 1;
+
+/// What the network sees for one value: the sparse input entries `(index, weight)` and the dense numbers. This is
+/// exactly what `ml/secrets/features.py` produces; the dashboard stores it for feedback labels instead of the value.
+pub fn features(key: &str, value: &str, where_: &str) -> (Vec<(usize, f32)>, Vec<f32>) {
+    let chars: Vec<char> = value.chars().take(MAX_CHARS).collect();
+    let sparse = sparse_counts(key, &chars, where_)
+        .into_iter()
+        .map(|(i, c)| (i, c.ln_1p() as f32))
+        .collect();
+    (sparse, dense_features(&chars).to_vec())
+}
+
+/// Sizes of the model input and hidden layer, stored with every feedback label.
+pub fn input_sizes() -> (usize, usize, usize) {
+    (N_SPARSE, N_DENSE, model().hidden)
+}
+
+fn forward(key: &str, value: &str, where_: &str) -> Forward {
+    let m = model();
+    let chars: Vec<char> = value.chars().take(MAX_CHARS).collect();
+    let counts = sparse_counts(key, &chars, where_);
     let pieces = counts.len();
 
     let h = m.hidden;
@@ -326,6 +352,39 @@ pub fn trace(key: &str, value: &str, where_: &str) -> Trace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn features_are_exactly_what_the_network_scores() {
+        let (key, value, place) = ("DEPLOY_PASSWORD", "correct-horse-battery-staple", "env-job");
+        let (sparse, dense) = features(key, value, place);
+        assert!(!sparse.is_empty() && sparse.iter().all(|&(i, w)| i < N_SPARSE && w > 0.0));
+        assert_eq!(dense.len(), N_DENSE);
+        // run the network on the returned features alone: it must give the same score as score()
+        let m = model();
+        let mut hidden = m.b1.clone();
+        let mut add = |i: usize, w: f32| {
+            for (a, r) in hidden
+                .iter_mut()
+                .zip(&m.w1[i * m.hidden..(i + 1) * m.hidden])
+            {
+                *a += w * r;
+            }
+        };
+        for &(i, w) in &sparse {
+            add(i, w);
+        }
+        for (j, d) in dense.iter().enumerate() {
+            add(N_SPARSE + j, *d);
+        }
+        let z: f32 = hidden
+            .iter()
+            .zip(&m.w2)
+            .map(|(a, w)| a.max(0.0) * w)
+            .sum::<f32>()
+            + m.b2;
+        let from_features = 1.0 / (1.0 + (-z).exp());
+        assert!((from_features - score(key, value, place)).abs() < 1e-6);
+    }
 
     #[derive(Deserialize)]
     struct Golden {

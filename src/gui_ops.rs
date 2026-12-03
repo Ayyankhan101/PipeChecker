@@ -289,6 +289,147 @@ pub fn save_file(base: &Path, path: &str, content: &str) -> Result<Value, String
     Ok(json!({ "saved": path, "backup": kept, "bytes": content.len() }))
 }
 
+/// Where the person's verdicts on values are kept: `~/.pipechecker/feedback.jsonl`. `None` without a home folder.
+pub fn feedback_path() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    Some(
+        PathBuf::from(home)
+            .join(".pipechecker")
+            .join("feedback.jsonl"),
+    )
+}
+
+/// Keep the person's verdict ("secret" or "not_secret") on one value of one file.
+///
+/// The value is identified by file, job, key, place and which occurrence of that triple it is (steps repeat keys),
+/// and it is looked up again in the file on disk, so the page never sends the value and a changed file is refused.
+/// The record holds the model's input features, not the value, so `ml/secrets/feedback.py` can use it to measure and
+/// retrain the detector. Features are not encryption: a short, guessable password can still be confirmed by someone who
+/// holds the file and guesses, so the file is created private (mode 600) and stays on this computer.
+pub fn save_label(feedback: &Path, base: &Path, body: &Value) -> Result<Value, String> {
+    use crate::auditors::{secret_model, secrets};
+    let text = |k: &str| body.get(k).and_then(Value::as_str);
+    let (Some(path), Some(key), Some(place), Some(label), Some(preview)) = (
+        text("path"),
+        text("key"),
+        text("place"),
+        text("label"),
+        text("preview"),
+    ) else {
+        return Err("need path, key, place, label and preview".into());
+    };
+    if label != "secret" && label != "not_secret" {
+        return Err("label must be \"secret\" or \"not_secret\"".into());
+    }
+    let job = text("job");
+    let occurrence = body.get("occurrence").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let length = body.get("length").and_then(Value::as_u64);
+    let root = base.canonicalize().map_err(|e| e.to_string())?;
+    let target = root
+        .join(path)
+        .canonicalize()
+        .map_err(|_| "no such file".to_string())?;
+    let listed = yaml_files(base)
+        .into_iter()
+        .filter_map(|p| p.canonicalize().ok())
+        .any(|p| p == target && p.starts_with(&root));
+    if !listed {
+        return Err("only YAML files found in the project can be labelled".into());
+    }
+    let content = std::fs::read_to_string(&target).map_err(|e| e.to_string())?;
+    if content.len() > 1024 * 1024 {
+        return Err("file too large (limit 1 MB)".into());
+    }
+    let provider = parsers::detect_provider(&content).map_err(|e| e.to_string())?;
+    let pipeline = parsers::parse(&content, provider).map_err(|e| e.to_string())?;
+    let found = crate::gui_report::raw_values(&pipeline)
+        .into_iter()
+        .filter(|(j, k, _, p)| j.as_deref() == job && k.as_str() == key && *p == place)
+        .nth(occurrence);
+    let Some((_, _, value, _)) = found else {
+        return Err("that value is no longer in the file; check the file again".into());
+    };
+    let chars = value.chars().count();
+    if crate::gui_report::mask(&value) != preview || length.is_some_and(|l| l as usize != chars) {
+        return Err("the file changed since it was checked; check it again".into());
+    }
+    let e = secrets::explain_value(key, &value, place, true);
+    let (sparse, dense) = secret_model::features(key, &value, place);
+    let (n_sparse, n_dense, hidden) = secret_model::input_sizes();
+    let record = json!({
+        "v": 1,
+        "ts": SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+        "label": label,
+        "file": path,
+        "root": root.file_name().map(|n| n.to_string_lossy().into_owned()),
+        "job": job,
+        "key": key,
+        "place": place,
+        "occurrence": occurrence,
+        "length": chars,
+        "score": e.score,
+        "flagged": e.flagged,
+        "heuristic": e.heuristic,
+        "feature_version": secret_model::FEATURE_VERSION,
+        "n_sparse": n_sparse,
+        "n_dense": n_dense,
+        "hidden": hidden,
+        "sparse": sparse,
+        "dense": dense,
+    });
+    let dir = feedback
+        .parent()
+        .ok_or_else(|| "bad feedback path".to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(feedback)
+        .map_err(|e| format!("could not open {}: {e}", feedback.display()))?;
+    use std::io::Write;
+    writeln!(file, "{record}").map_err(|e| format!("could not write: {e}"))?;
+    let mut summary = read_labels(feedback);
+    summary["saved"] = json!(label);
+    Ok(summary)
+}
+
+/// The latest verdict for each value, without any features: `{path, lines, labelled, secret, not_secret, items}`.
+pub fn read_labels(feedback: &Path) -> Value {
+    let text = std::fs::read_to_string(feedback).unwrap_or_default();
+    let mut latest: std::collections::BTreeMap<String, Value> = Default::default();
+    let mut lines = 0usize;
+    for line in text.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        lines += 1;
+        let id = format!(
+            "{}|{}|{}|{}|{}|{}",
+            v["root"], v["file"], v["job"], v["key"], v["place"], v["occurrence"]
+        );
+        let item = json!({
+            "root": v["root"], "file": v["file"], "job": v["job"], "key": v["key"],
+            "place": v["place"], "occurrence": v["occurrence"], "label": v["label"],
+        });
+        latest.insert(id, item); // a later line replaces an earlier verdict on the same value
+    }
+    let items: Vec<Value> = latest.into_values().take(5000).collect();
+    let count = |l: &str| items.iter().filter(|i| i["label"] == l).count();
+    json!({
+        "path": feedback.to_string_lossy(),
+        "lines": lines,
+        "labelled": items.len(),
+        "secret": count("secret"),
+        "not_secret": count("not_secret"),
+        "items": items,
+    })
+}
+
 /// Write `.pipecheckerrc.yml` from the dashboard's rule toggles and ignore list.
 pub fn save_config(base: &Path, body: &Value) -> Result<Value, String> {
     let mut config: Config =
