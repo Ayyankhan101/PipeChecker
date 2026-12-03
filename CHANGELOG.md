@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A visual README: three animated job graphs, charts of the secret detector's results (false alarms, funnel on 3,300 real workflows, baselines including the trees that beat the network, training curves, calibration, fix rates), Mermaid diagrams and real dashboard screenshots. The charts are written by `docs/assets/make_charts.py` from `src/gui/proof.json` and `ml/results/*.json`, and CI fails if the committed pictures are out of date. `tests/ui/screenshots.mjs` regenerates the screenshots from synthetic workflows.
+- `docs/PACKAGE_README.md`, the short page shown on crates.io (`readme` in `Cargo.toml` now points to it).
+- `docs/ML_ROADMAP.md`: where more machine learning could help, ranked, with the baseline and ship gate for each stage.
 - Browser and API tests for the dashboard in `tests/ui` (46 checks: every endpoint, the guards, the flow graph, the secret check, verdicts, the evidence panel and the terminal), run in CI as the "Dashboard" job.
 
 ### Fixed

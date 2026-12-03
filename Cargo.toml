@@ -8,11 +8,11 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/Ayyankhan101/PipeChecker"
 homepage = "https://github.com/Ayyankhan101/PipeChecker"
 documentation = "https://docs.rs/pipechecker"
-readme = "README.md"
+readme = "docs/PACKAGE_README.md"
 keywords = ["ci", "cd", "pipeline", "audit", "yaml"]
 categories = ["command-line-utilities", "development-tools"]
 # Training code, results, docs and the npm wrapper are not needed to build or run the crate.
-exclude = ["/ml", "/docs", "/tests/ui", "/.github", "/bin", "/package.json", "/CLAUDE.md", "/.pipecheckerrc.example.yml"]
+exclude = ["/ml", "/docs", "/site", "/tests/ui", "/.github", "/bin", "/package.json", "/CLAUDE.md", "/.pipecheckerrc.example.yml"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }

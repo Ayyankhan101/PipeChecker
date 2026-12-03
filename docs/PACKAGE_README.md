@@ -1,0 +1,41 @@
+# PipeChecker
+
+**Catch CI/CD pipeline mistakes on your laptop, before you push.** PipeChecker reads GitHub Actions, GitLab CI and CircleCI files, finds broken job graphs, missing time limits, risky permissions and hardcoded secrets, and tells you how to fix them. Its secret check is backed by a small neural network trained on real workflows.
+
+This is the short page shown on crates.io. The full README, with charts, screenshots and diagrams, is on GitHub: <https://github.com/Ayyankhan101/PipeChecker#readme>. A live page where you can click through findings and score a value with the model is at <https://ayyankhan101.github.io/PipeChecker/>.
+
+## Install
+
+```bash
+cargo install pipechecker        # crates.io
+npm install -g pipechecker       # npm (downloads the prebuilt binary)
+```
+
+Prebuilt binaries for Linux, macOS and Windows are on the [Releases](https://github.com/Ayyankhan101/PipeChecker/releases) page.
+
+## Use it
+
+```bash
+pipechecker                      # every workflow in the project (same as --all)
+pipechecker ci.yml               # one file
+pipechecker --diff               # only workflow files changed on this branch
+pipechecker --fix                # apply safe fixes (--fix-dry-run to preview)
+pipechecker --explain PC006      # what a rule means and how to fix it
+pipechecker --ci                 # strict, quiet, JSON: for pipelines
+pipechecker gui                  # web dashboard on 127.0.0.1
+pipechecker hack                 # animated terminal UI
+```
+
+Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations on the pull request). Exit code: `0` clean, `1` an error was found, `2` the tool could not do what you asked.
+
+## What it checks
+
+27 rules, PC001 to PC028 (PC024 is retired): pipeline structure, the `needs:` job graph (missing and circular dependencies), hardcoded secrets (PC006, learned), unpinned actions and images, time limits, permissions, caches, artifacts and cost. GitHub Actions has the full set; GitLab CI and CircleCI get the structure, graph, secret and timeout checks. Run `pipechecker --explain PCxxx` for any rule.
+
+## The learned secret detector
+
+A 64-neuron network reads the value itself, after exact rules skip the obvious cases. On 3,300 real public workflows the original name rule flagged 1,349 of 31,667 values; the detector flags 10, and 6 of those look like real keys. On a held-out test, F1 went from 0.63 to 0.94. The positives are generated from public credential formats, not leaked secrets, so precision on real data rests on a handful of values. Gradient-boosted trees score slightly higher than the network, and the docs say so. Details: [ML_SECRET_DETECTOR.md](https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ML_SECRET_DETECTOR.md).
+
+## License
+
+MIT or Apache-2.0, at your option.
