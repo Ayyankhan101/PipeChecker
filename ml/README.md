@@ -241,6 +241,52 @@ upper bound on job time, and 52 of 226 workflows (23 %) have a timeout at least 
 PC020 (timeout over 60 min) fires on 27 workflows and misses 42 of those very loose ones. The opposite reading,
 "timeout shorter than p95" (65 workflows), is not reliable: wall-clock includes queue time and approvals.
 
+## Can the config predict how long a job takes? (`ml/jobs/`, ML roadmap item 4)
+
+`collect.py` fetches, for 300 sampled workflow files, the jobs of their last three successful runs (GitHub API; cached in
+the gitignored `ml/data/jobs/`). `experiment.py` matches API jobs to YAML jobs by id or `name:` (matrix variants as
+`"<name> (...)"`), takes the median time over runs, and predicts it from explicit features of the job's own YAML (runner
+OS, matrix size, step counts, script size, about 40 command keywords; never `timeout-minutes`). 365 jobs in 101 repositories;
+scored on held-out repositories (GroupKFold). The ship gate was fixed before looking: cut the median error by 10% against
+the per-runner-OS baseline AND put at least 60% of jobs within a factor of 2.
+
+| model | typical error | within 2x | Spearman |
+|---|---|---|---|
+| global median | 3.2x | 30% | |
+| median per runner OS | 3.0x | 36% | |
+| ridge regression | 2.3x | 44% | 0.66 |
+| gradient-boosted trees | 2.0x | 48% | 0.65 |
+
+The config **ranks** jobs by speed well and cuts the error by about a third against the runner-only guess, but half the jobs
+are still off by more than a factor of 2, and the ridge model's 90% interval is about 4x wide and covers only 82% of held-out
+jobs. That is not tight enough to suggest a `timeout-minutes`, so **nothing ships** (`ml/results/job_durations.json`). Trees
+again match or beat the linear model. This agrees with the workflow-level experiment above; per-job data and the runner did not
+change the conclusion. What would: the job's own recent run times, which is what PC025 already uses.
+
+## Which findings do people fix? (`ml/fixes/`, ML roadmap item 5)
+
+`collect.py` saves 1,200 sampled workflow files as they were about 180 and 90 days before the corpus copy (one API request
+per file for the commit list; the versions come from raw.githubusercontent.com). `analyze.py` runs the real `pipechecker` on
+each version and counts findings per (rule, job): of `a` findings in the older version and `b` in the newer, `max(0, a-b)` were
+fixed. Findings in jobs that no longer exist are dropped, and unchanged files count as not fixed. 5,860 findings in 184
+repositories; 5.8% were fixed within about 90 days.
+
+| rule | findings | fixed in ~90 days |
+|---|---|---|
+| PC014 missing permissions | 976 | 18% |
+| PC017 static cache key | 151 | 11% |
+| PC010 Docker `:latest` | 94 | 8% |
+| PC018 artifact retention | 523 | 7% |
+| PC011 no timeout | 2,576 | 2.5% |
+| PC021 no concurrency group | 1,195 | 1.9% |
+
+Does ranking findings by how often people fix them beat the severity order the tool already uses? On held-out repositories:
+severity order AUC 0.695, per-rule fix-rate table 0.696, logistic regression 0.696, logistic regression plus how often the file
+is edited 0.713. The ship gate (the table must beat severity by 0.03 AUC) was not met, so **nothing ships**
+(`ml/results/fix_rates.json`): the severities already rank findings the way people treat them. Caveats: "fixed" is not
+"important" (Dependabot and Renovate do many pinning fixes), a rewrite can remove findings by accident, and the sample is
+public workflows of active repositories.
+
 ## Learned secret detector inside the Rust product (`ml/secrets/`)
 
 PC006 uses a small neural network. Full description, data, results and limits: `docs/ML_SECRET_DETECTOR.md`.

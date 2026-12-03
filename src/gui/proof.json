@@ -631,5 +631,88 @@
    "Real negatives count 3 times and mined hard negatives 6 times in training, and the test set mixes synthetic and real rows, so the calibration chart describes this test mix, not real-world prevalence.",
    "Seed spread is model variance; the bootstrap interval is test-sampling variance. They are separate sources of uncertainty."
   ]
+ },
+ "tried": {
+  "job_time": {
+   "jobs": 365,
+   "repos": 101,
+   "model": "gradient-boosted trees",
+   "spearman": 0.65,
+   "typical_error_factor": 2.0,
+   "within_2x": 0.48,
+   "baseline_error_factor": 3.0,
+   "interval_factor": 4.1,
+   "interval_coverage": 0.82
+  },
+  "fix_rank": {
+   "findings": 5860,
+   "repos": 184,
+   "base_rate": 0.058,
+   "rules": [
+    {
+     "code": "PC014",
+     "rate": 0.181,
+     "findings": 976
+    },
+    {
+     "code": "PC017",
+     "rate": 0.106,
+     "findings": 151
+    },
+    {
+     "code": "PC010",
+     "rate": 0.085,
+     "findings": 94
+    },
+    {
+     "code": "PC020",
+     "rate": 0.082,
+     "findings": 73
+    },
+    {
+     "code": "PC018",
+     "rate": 0.069,
+     "findings": 523
+    },
+    {
+     "code": "PC019",
+     "rate": 0.064,
+     "findings": 47
+    },
+    {
+     "code": "PC008",
+     "rate": 0.05,
+     "findings": 60
+    },
+    {
+     "code": "PC023",
+     "rate": 0.033,
+     "findings": 92
+    },
+    {
+     "code": "PC011",
+     "rate": 0.025,
+     "findings": 2576
+    },
+    {
+     "code": "PC021",
+     "rate": 0.019,
+     "findings": 1195
+    },
+    {
+     "code": "PC016",
+     "rate": 0.0,
+     "findings": 34
+    }
+   ],
+   "auc_severity": 0.695,
+   "auc_table": 0.696,
+   "auc_with_file_activity": 0.713,
+   "caveats": [
+    "Fixed is not important: bots such as Dependabot and Renovate do many pinning fixes.",
+    "A rewrite can remove findings by accident; findings in jobs that no longer exist are excluded.",
+    "Public workflows of active repositories; windows of about 90 days; unchanged files count as not fixed."
+   ]
+  }
  }
 }

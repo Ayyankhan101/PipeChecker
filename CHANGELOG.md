@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `~/.pipechecker/feedback.jsonl`, and `ml/secrets/feedback.py` to measure the brain against them.
 - The Evidence panel shows five training runs of the shipped recipe (mean, range, bootstrap interval) and a
   calibration chart; `ml/secrets/seeds.py` produces them.
+- Two roadmap experiments, run with a ship gate fixed in advance, did not pass it and ship no runtime code: predicting
+  job time from the config (`ml/jobs/`; ranks well, but half the jobs are off by more than 2x) and ranking findings by how
+  often people fix them (`ml/fixes/`; no better than the severity order). Both are written up in `ml/README.md` and shown
+  in the Evidence panel.
 
 ## [0.5.0] - 2026-12-03
 
