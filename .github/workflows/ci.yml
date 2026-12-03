@@ -103,6 +103,31 @@ jobs:
           echo "circular.yml should have failed the action" >&2
           exit 1
 
+  # Starts the real `pipechecker gui` and drives the dashboard page in headless Chromium (tests/ui). Linux only: the
+  # page and its server are the same on every system, and the Rust tests already run on all three.
+  dashboard:
+    name: Dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build        # the page is compiled into the binary, so this is what the tests load
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/ui/package-lock.json
+      - name: Install the tests and Chromium
+        working-directory: tests/ui
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Dashboard tests
+        working-directory: tests/ui
+        run: npm test
+
   test:
     name: Test (${{ matrix.target }})
     runs-on: ${{ matrix.os }}

@@ -1,0 +1,12 @@
+{
+  "name": "pipechecker-dashboard-tests",
+  "private": true,
+  "type": "module",
+  "description": "Browser and API tests for `pipechecker gui`. Run `cargo build` in the repo root first (it embeds the page), then in this folder: npm ci && npx playwright install chromium && npm test",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}
