@@ -327,39 +327,51 @@ public `.gitlab-ci.yml` and `.circleci/config.yml` files (250 of each, one per r
 search, and `python3 ml/secrets/crossprovider.py` runs the real tool over them (`examples/values_report.rs`, the code
 behind the dashboard's Secret check) and writes `ml/results/secret_crossprovider.json`.
 
-The comparison number is the **real-value flag rate**, the same measure as the README's "10 of 31,667": on GitHub
-Actions the model flags about 0.3 values per 1,000 and the old name rule about 43. (The 35 false alarms per 1,000 in
-the README are measured on generated look-alikes, a different thing.) The gate: the model's rate may be up to 3x
-GitHub's, judged by whether the 95% interval of the rate rules that out.
+**The baseline is the GitHub values the model never trained on.** The validation and test splits of the real GitHub
+Actions values hold 5,707 values; the model flags 10 of them (about 1.75 per 1,000, and 6 of the 10 look like real
+keys) and the old name rule 267 (about 47 per 1,000). The train split is not a baseline: the model learned from those
+25,960 values and flags none of them, so including them (the README's "10 of 31,667") understates the rate on unseen
+input. The 35 false alarms per 1,000 in the README are measured on generated look-alikes, a different thing.
+
+**The gate** is a rate ratio, the model's flag rate on the provider divided by the GitHub held-out rate, within 3x. It
+is judged by an exact 95% interval that includes the uncertainty of both counts (a conditional binomial on the pooled
+flags): "pass" when the whole interval is at most 3, "fail" when all of it is above 3, "inconclusive" otherwise.
+Values are counted once per file, key and value, as the GitHub data is deduplicated per repository; the raw number of
+occurrences is in the result file.
 
 | | GitLab CI | CircleCI |
 |---|---|---|
 | Files found, parsed by the tool | 250, 222 | 250, 245 |
-| Values the tool looks at | 1,256 | 582 |
-| Skipped by the exact filters / scored by the network | 354 / 902 | 248 / 334 |
-| Old name rule flags | 64 (51 per 1,000) | 2 (3.4 per 1,000) |
-| **Model flags** | **8 (6.4 per 1,000, 95% interval 2.8 to 12.6)** | **0 (95% upper bound 6.3 per 1,000)** |
-| GitHub Actions for comparison | 0.3 per 1,000 | 0.3 per 1,000 |
-| Gate (within 3x) | **fails** (about 20x) | passes, but 582 values cannot rule out several times GitHub's rate |
+| Distinct values (occurrences) | 840 (1,256) | 371 (582) |
+| Where | 429 job `variables:`, 411 top-level | 119 job `environment:`, 252 orb parameters |
+| Skipped by the exact filters / scored by the network | 239 / 601 | 158 / 213 |
+| Old name rule flags | 55 (65 per 1,000) | 2 (5 per 1,000) |
+| **Model flags** | **8 (9.5 per 1,000)** | **0** |
+| GitHub, values never trained on | 1.75 per 1,000 | 1.75 per 1,000 |
+| Rate ratio (95% interval) | 5.4 (1.9 to 15.3) | 0 (0 to 6.9) |
+| Gate (within 3x) | **inconclusive**, leaning noisier | inconclusive: 371 values cannot tell |
 
-**Hand review of the 8 GitLab flags** (read each flagged line in its file, the same protocol as the 10 GitHub flags):
-5 look like credentials (a Codecov-style UUID token, two database passwords, two database URLs with `user:password`,
-all in test containers and dummy-looking) and 3 are not secrets (a repository name, a GPG key fingerprint, a licence
-identifier). So the higher rate is partly the population: GitLab `variables:` blocks often hold test-database
-passwords, which are credential-shaped. But the three false alarms alone are 2.4 per 1,000, far above GitHub's, so the
-model is noisier on GitLab input. All three are identifier-like values.
+So on GitLab the point estimate is above the gate and the interval's lower end (1.9) says the model is probably
+noisier than on GitHub, but the data cannot show it is more than 3x worse. CircleCI has too few values to say anything.
+
+**Hand review of the 8 GitLab flags** (each flagged line read in its file): 5 are credential-shaped values (a
+Codecov-style UUID token, two database passwords, two database URLs with `user:password`; all dummy-looking values in
+test containers) and 3 are not secrets (a repository name, a GPG key fingerprint, a licence identifier). This is not
+the criterion of the GitHub review, which asked whether a value looks like a real key; dummy test passwords count as
+credential-shaped here. No GitHub held-out flag was reviewed for false alarms, so the three GitLab false alarms have
+nothing to be compared with; what they share is that all three are identifier-like values.
 
 **What was not done, and why.**
 
 - *No retraining.* Eight flags are too few to learn from, training on these same files would leak the test, and the
   shipped weights are pinned by goldens, the README numbers and the dashboard tests. A retrain needs a split by
-  repository decided up front, and the decision to ship new weights is a release decision.
+  repository decided up front, and shipping new weights is a release decision.
 - *One cheap candidate, not applied:* the 40-character hex GPG fingerprint passed the exact filters because
   `fingerprint` is not among the key names `is_digest_under_digest_key` treats as digests (`sha`, `commit`, `hash`,
   `digest`, `checksum`, ...). Adding it would skip that value. It is not applied because the README and
   `proof.json` numbers were computed with the current filters; changing them means re-running the evaluation.
 
-**Limits.** No labelled positives exist for these providers, so precision here is an estimate from eight values, and
+**Limits.** No labelled positives exist for these providers, so precision here is an estimate from eight values and
 recall is not measured at all. The files are found through GitHub, so the GitLab ones are mostly mirrors and small
 projects and the CircleCI ones belong to projects that also live on GitHub; neither sample is representative of how
 those systems are used. 28 GitLab and 5 CircleCI files were not parsed by the tool and are not in the numbers. The

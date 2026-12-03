@@ -6,9 +6,17 @@
 
 What it measures: for every value the tool looks at (`variables:` in GitLab CI, `environment:` in CircleCI), the old
 name rule's verdict and the learned detector's, exactly as `pipechecker gui` computes them (examples/values_report.rs
-reuses the dashboard's code). The comparison number is the real-value flag rate: on GitHub Actions the model flagged
-10 of 31,667 real values (about 0.3 per 1,000; 6 of the 10 look like real keys) and the old rule 1,349 (about 43).
-Generated look-alike false alarms (35 per 1,000 in the README) are a different measure and are not compared here.
+reuses the dashboard's code). The comparison number is the real-value flag rate, taken from the values the model never
+trained on: the validation and test splits of the 31,667 real GitHub Actions values (5,707 values, 10 flagged by the
+model, about 1.8 per 1,000; 6 of the 10 look like real keys). The train split is left out on purpose: the model
+trained on those 25,960 values and flags none of them, so it says nothing about unseen input. Generated look-alike
+false alarms (35 per 1,000 in the README) are a different measure and are not compared here.
+
+The gate is a rate ratio: the model's flag rate on a provider divided by the GitHub held-out rate, with an exact 95%
+interval that includes the uncertainty of both counts (a conditional binomial on the pooled flags). The result is
+"pass" when the whole interval is within TOLERANCE, "fail" when all of it is above, and "inconclusive" otherwise.
+Values are counted once per (file, key, masked value, length), like the GitHub data, which is deduplicated per
+repository; the raw count of occurrences is recorded next to it.
 
 There are no labelled positives for these providers, so precision is estimated from a small hand review of the flagged
 values: write the counts to ml/results/secret_crossprovider_review.json
@@ -23,15 +31,16 @@ import pathlib
 import subprocess
 import sys
 
-from scipy.stats import chi2
+from scipy.stats import beta
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 OTHER = REPO / "ml" / "data" / "other"
 OUT = REPO / "ml" / "results" / "secret_crossprovider.json"
 REVIEW = REPO / "ml" / "results" / "secret_crossprovider_review.json"
 BIN = REPO / "target" / "release" / "examples" / "values_report"
-GITHUB = json.loads((REPO / "src" / "gui" / "proof.json").read_text())["real"]
-TOLERANCE = 3.0  # the model's flag rate may be up to this many times GitHub's before the gate fails
+POLICIES = json.loads((REPO / "ml" / "results" / "secret_policies.json").read_text())["real"]
+HELD_OUT = {k: POLICIES["val"][k] + POLICIES["test"][k] for k in ("values", "original", "new model")}
+TOLERANCE = 3.0  # the model's flag rate may be up to this many times the GitHub held-out rate
 
 
 def run(files):
@@ -42,16 +51,34 @@ def run(files):
     return rows
 
 
-def poisson_interval(k, n, per=1000.0, alpha=0.05):
-    """Exact (Garwood) interval for a rate of k events in n values, per `per` values."""
-    lo = 0.0 if k == 0 else chi2.ppf(alpha / 2, 2 * k) / 2
-    hi = chi2.ppf(1 - alpha / 2, 2 * (k + 1)) / 2
-    return lo / n * per, hi / n * per
+def ratio_interval(k1, n1, k2, n2, alpha=0.05):
+    """Rate ratio (k1/n1) / (k2/n2) with an exact interval: conditional on the pooled flags, k1 is binomial."""
+    total = k1 + k2
+    if total == 0:
+        return None
+    lo_p = 0.0 if k1 == 0 else beta.ppf(alpha / 2, k1, total - k1 + 1)
+    hi_p = 1.0 if k1 == total else beta.ppf(1 - alpha / 2, k1 + 1, total - k1)
+    to_ratio = lambda p: float("inf") if p >= 1 else p / (1 - p) * (n2 / n1)
+    return to_ratio(lo_p), to_ratio(hi_p)
+
+
+def gate(interval):
+    if interval is None:
+        return "inconclusive"
+    lo, hi = interval
+    return "fail" if lo > TOLERANCE else "pass" if hi <= TOLERANCE else "inconclusive"
 
 
 def summarize(provider, rows, flagged_out):
     parsed = [r for r in rows if "error" not in r]
-    values = [(r["file"], v) for r in parsed for v in r["values"]]
+    everything = [(r["file"], v) for r in parsed for v in r["values"]]
+    # one value per (file, key, masked value, length): the same variable repeated in several jobs counts once
+    seen, values = set(), []
+    for f, v in everything:
+        k = (f, v["key"], v["preview"], v["length"])
+        if k not in seen:
+            seen.add(k)
+            values.append((f, v))
     n = len(values)
     skipped = sum(1 for _, v in values if v["skip_reason"])
     old = [(f, v) for f, v in values if v["heuristic"] and v["place"] != "with"]
@@ -63,23 +90,24 @@ def summarize(provider, rows, flagged_out):
     places = {}
     for _, v in values:
         places[v["place"]] = places.get(v["place"], 0) + 1
-    gh_rate = GITHUB["brain"] / GITHUB["values"] * 1000
+    gh_rate = HELD_OUT["new model"] / HELD_OUT["values"] * 1000
     rate = len(flagged) / n * 1000 if n else 0.0
-    lo, hi = poisson_interval(len(flagged), n) if n else (0.0, 0.0)
+    interval = ratio_interval(len(flagged), n, HELD_OUT["new model"], HELD_OUT["values"]) if n else None
     for f, v in flagged:
         flagged_out.append(dict(provider=provider, file=pathlib.Path(f).name, job=v["job"], key=v["key"],
                                 place=v["place"], score=v["score"], preview=v["preview"], length=v["length"],
                                 old_rule=bool(v["heuristic"] and v["place"] != "with")))
     return dict(
         files=len(rows), parsed=len(parsed), parse_errors=len(rows) - len(parsed), values=n,
+        values_counted_with_repeats=len(everything),
         where=places, skipped_by_exact_filters=skipped, skip_reasons=reasons,
         scored_by_model=sum(1 for _, v in values if v["score"] is not None),
         old_rule_flags=len(old), old_rule_per_1000=round(len(old) / n * 1000, 2) if n else 0.0,
-        model_flags=len(flagged), model_per_1000=round(rate, 2), model_per_1000_ci95=[round(lo, 2), round(hi, 2)],
-        github_model_per_1000=round(gh_rate, 2),
-        ratio_to_github=round(rate / gh_rate, 1) if gh_rate else None,
-        # The interval is wide when there are few flags, so the gate asks whether the data rule out "within 3x".
-        within_tolerance=bool(lo <= TOLERANCE * gh_rate),
+        model_flags=len(flagged), model_per_1000=round(rate, 2),
+        github_held_out_per_1000=round(gh_rate, 2),
+        rate_ratio=round(rate / gh_rate, 1) if gh_rate else None,
+        rate_ratio_ci95=[round(x, 1) if x != float("inf") else None for x in interval] if interval else None,
+        gate=gate(interval),
     )
 
 
@@ -87,8 +115,12 @@ def main():
     if not BIN.exists():
         sys.exit(f"build the reader first: cargo build --release --example values_report ({BIN} is missing)")
     result = dict(
-        github_reference=dict(values=GITHUB["values"], old_rule_flags=GITHUB["original"], model_flags=GITHUB["brain"],
-                              credential_looking=GITHUB["credential_looking"]),
+        github_reference=dict(
+            split="validation + test: real values the model never trained on",
+            values=HELD_OUT["values"], old_rule_flags=HELD_OUT["original"], model_flags=HELD_OUT["new model"],
+            reviewed_look_like_real_keys=6, train_values=POLICIES["train"]["values"],
+            train_model_flags=POLICIES["train"]["new model"],
+            note="The model flags 0 of the 25,960 train values it learned from, so the train split is not a baseline."),
         tolerance=TOLERANCE, providers={},
         sample_bias="Found through GitHub code search: GitLab files are mostly mirrors and small projects, CircleCI "
                     "files belong to projects that also live on GitHub. Not a random sample of either system.",
@@ -107,10 +139,10 @@ def main():
     OUT.write_text(json.dumps(result, indent=1) + "\n")
     (OTHER / "flagged_for_review.jsonl").write_text("".join(json.dumps(f) + "\n" for f in flagged))
     for provider, s in result["providers"].items():
-        print(f"{provider}: {s['values']} values in {s['parsed']}/{s['files']} files; old rule {s['old_rule_flags']} "
-              f"({s['old_rule_per_1000']}/1000), model {s['model_flags']} ({s['model_per_1000']}/1000, 95% "
-              f"{s['model_per_1000_ci95']}) vs GitHub {s['github_model_per_1000']}/1000; within {TOLERANCE}x: "
-              f"{s['within_tolerance']}")
+        print(f"{provider}: {s['values']} values ({s['values_counted_with_repeats']} with repeats) in "
+              f"{s['parsed']}/{s['files']} files; old rule {s['old_rule_flags']} ({s['old_rule_per_1000']}/1000), "
+              f"model {s['model_flags']} ({s['model_per_1000']}/1000) vs GitHub held-out {s['github_held_out_per_1000']}"
+              f"/1000: ratio {s['rate_ratio']} (95% {s['rate_ratio_ci95']}), gate within {TOLERANCE}x: {s['gate']}")
     print(f"flagged values for hand review: {OTHER / 'flagged_for_review.jsonl'} ({len(flagged)})")
 
 

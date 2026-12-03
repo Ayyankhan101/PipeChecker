@@ -207,7 +207,7 @@ One model ships today. The rest of [`ml/`](ml/README.md) is a record of experime
   </picture>
 </p>
 
-The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. It flagged none of 582 CircleCI values but 8 of 1,256 GitLab values, about 20 times the GitHub Actions rate, so it is noisier there; the write-up says which flags were real and what was not done about it. Next in line: a least-privilege `permissions:` suggester and a tree-plus-network ensemble, each only if it beats a plain baseline.
+The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. It flagged none of 371 CircleCI values and 8 of 840 GitLab values, about 5 times the rate on GitHub values it never trained on, with an interval (1.9x to 15x) too wide to pass or fail the planned 3x gate; the write-up says what the 8 flags were and what was not done about it. Next in line: a least-privilege `permissions:` suggester and a tree-plus-network ensemble, each only if it beats a plain baseline.
 
 ## What it checks
 

@@ -146,11 +146,13 @@ tables.
 ## Does it carry over to GitLab CI and CircleCI?
 
 The network was trained on GitHub Actions workflows only. Measured on 250 public GitLab CI and 250 CircleCI files
-(`ml/secrets/crossprovider.py`, details in [`ml/README.md`](../ml/README.md)): on CircleCI the model flagged none of
-582 values; on GitLab it flagged 8 of 1,256 (6.4 per 1,000, against about 0.3 per 1,000 on GitHub Actions), so it
-**does not meet** the "within 3x of GitHub" gate there. By hand, 5 of the 8 look like credentials (test-container
-passwords and database URLs) and 3 are identifiers: a repository name, a GPG fingerprint and a licence id. The model
-was not retrained on this evidence. The sample is found through GitHub, is small, and has no labelled positives.
+(`ml/secrets/crossprovider.py`, details in [`ml/README.md`](../ml/README.md)), against the 1.75 flagged per 1,000 real
+GitHub values it never trained on: on GitLab it flagged 8 of 840 distinct values (9.5 per 1,000, 5.4 times as often,
+95% interval 1.9 to 15.3), on CircleCI none of 371 (interval 0 to 6.9 times). Against the planned "within 3x" gate both
+are **inconclusive**; GitLab leans noisier. By hand, 5 of the 8 GitLab flags are credential-shaped (dummy passwords and
+database URLs in test containers) and 3 are identifiers: a repository name, a GPG fingerprint and a licence id. That is
+a looser criterion than the GitHub review's "looks like a real key". The model was not retrained on this evidence. The
+sample is found through GitHub, is small, and has no labelled positives.
 
 ## Your own labels
 
