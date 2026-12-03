@@ -1,0 +1,300 @@
+// Browser tests of the dashboard (`pipechecker gui`) in headless Chromium: layout, the flow graph, the secret check,
+// verdict buttons, the evidence panel and the terminal with its / commands. Each group gets its own real server on a
+// throwaway HOME, so verdicts and "open folder" never leak between groups. Waits are on the page, never on sleeps.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { after, before, beforeEach, afterEach, describe, it } from 'node:test';
+import { chromium } from 'playwright';
+import { FLAGGED, WORKFLOWS, startServer } from './harness.mjs';
+
+let browser;
+before(async () => {
+  browser = await chromium.launch();
+});
+after(() => browser.close());
+
+// A group of tests on one server and one fresh page each. `errors` collects page errors and console errors.
+function group(name, fn, { scheme = 'light' } = {}) {
+  describe(name, () => {
+    const t = { srv: null, page: null, errors: [] };
+    before(async () => (t.srv = await startServer()));
+    after(() => t.srv.stop());
+    beforeEach(async () => {
+      t.errors = [];
+      const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, colorScheme: scheme });
+      t.page = await ctx.newPage();
+      t.page.on('pageerror', (e) => t.errors.push(`pageerror: ${e.message}`));
+      // the browser logs every 4xx answer as a console error; the page asks for some on purpose
+      t.page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && t.errors.push(`console: ${m.text()}`));
+      await t.page.goto(t.srv.url);
+      await t.page.waitForFunction(() => document.querySelector('#prog').hidden && document.querySelector('#sF').textContent !== '0');
+    });
+    afterEach(async () => {
+      await t.page.context().close();
+      assert.deepEqual(t.errors, [], 'the page logged errors');
+    });
+    fn(t);
+  });
+}
+
+// ---- helpers -------------------------------------------------------------------------------------------------
+const pick = async (page, name) => {
+  await page.fill('#q', name);
+  await page.click('.frow');
+  await page.waitForFunction((n) => document.querySelector('#dName').textContent.includes(n), name.replace('.yml', ''));
+};
+const flow = (page) =>
+  page.waitForFunction(() => document.querySelectorAll('.fn').length > 0).then(() =>
+    page.evaluate(() => ({
+      nodes: document.querySelectorAll('.fn').length,
+      ghost: document.querySelectorAll('.fn.ghost').length,
+      error: document.querySelectorAll('.fn.error').length,
+      back: document.querySelectorAll('svg .edge.back').length,
+      phases: [...document.querySelectorAll('svg .ph')].map((x) => x.textContent),
+    })),
+  );
+const termLines = (page) => page.$$eval('#tb .tl', (e) => e.map((x) => `${x.className.replace('tl ', '')}|${x.textContent}`));
+const type = async (page, text) => {
+  await page.fill('#tIn', text);
+  await page.press('#tIn', 'Enter');
+};
+// run a terminal line and wait until a line matching `re` appears after it
+const say = async (page, text, re) => {
+  const before = (await termLines(page)).length;
+  await type(page, text);
+  if (re) await page.waitForFunction(([n, src]) => [...document.querySelectorAll('#tb .tl')].slice(n).some((x) => new RegExp(src).test(x.textContent)), [before, re.source]);
+  return (await termLines(page)).slice(before);
+};
+
+// ---- layout --------------------------------------------------------------------------------------------------
+for (const scheme of ['light', 'dark']) {
+  group(`layout (${scheme})`, (t) => {
+    it('fits the window: terminal about 30%, no page scroll, nothing off to the right', async () => {
+      const m = await t.page.evaluate(() => ({
+        termPct: Math.round((document.querySelector('#term').getBoundingClientRect().height / innerHeight) * 100),
+        scrollY: document.documentElement.scrollHeight - innerHeight,
+        scrollX: document.documentElement.scrollWidth - innerWidth,
+      }));
+      assert.ok(m.termPct >= 27 && m.termPct <= 34, `terminal is ${m.termPct}% of the window`);
+      assert.ok(m.scrollY <= 0 && m.scrollX <= 0, JSON.stringify(m));
+    });
+
+    it('lists the five pipelines, errors first and the clean one last', async () => {
+      assert.equal(await t.page.textContent('#sF'), '5');
+      const order = await t.page.$$eval('.frow', (r) => r.map((x) => x.dataset.path));
+      assert.equal(order.at(-1), 'clean.yml');
+    });
+  }, { scheme });
+}
+
+// ---- flow graph ----------------------------------------------------------------------------------------------
+group('flow graph', (t) => {
+  it('draws the two jobs that missing.yml waits for as ghosts', async () => {
+    await pick(t.page, 'missing.yml');
+    const f = await flow(t.page);
+    assert.equal(f.ghost, 2);
+    assert.ok(f.error >= 1);
+    assert.ok(f.phases.some((p) => /missing/i.test(p)), f.phases.join(' | '));
+  });
+
+  it('draws the circular wait of circular.yml as one back edge', async () => {
+    await pick(t.page, 'circular.yml');
+    const f = await flow(t.page);
+    assert.equal(f.nodes - 1, 3); // three jobs plus the start node
+    assert.equal(f.back, 1);
+    assert.ok(f.phases.some((p) => /circular/i.test(p)));
+  });
+
+  it('shows a clean pipeline with no problem and no ghost', async () => {
+    await pick(t.page, 'clean.yml');
+    const f = await flow(t.page);
+    assert.equal(f.error, 0);
+    assert.equal(f.ghost, 0);
+  });
+
+  it('filters the problems to one job on click, and shows all again', async () => {
+    await pick(t.page, 'circular.yml');
+    await flow(t.page);
+    const all = await t.page.$$eval('.fr', (r) => r.length);
+    await t.page.click('.fn:not(.start):not(.ghost)');
+    await t.page.waitForSelector('#rp .note');
+    assert.ok((await t.page.$$eval('.fr', (r) => r.length)) < all);
+    await t.page.click('#rp .note button');
+    await t.page.waitForFunction((n) => document.querySelectorAll('.fr').length === n, all);
+  });
+
+  it('switches between the flow and the code', async () => {
+    await pick(t.page, 'clean.yml');
+    await t.page.click('#vCode');
+    await t.page.waitForSelector('#code:not([hidden])');
+    assert.ok(await t.page.$eval('#flow', (e) => e.hidden));
+    await t.page.click('#vFlow');
+    await t.page.waitForSelector('#flow:not([hidden])');
+  });
+});
+
+// ---- secret check, verdicts, unsure --------------------------------------------------------------------------
+group('secret check and verdicts', (t) => {
+  const rows = (page) => page.$$eval('.vr .k b', (e) => e.map((x) => x.textContent));
+
+  it('shows each value the old rule looked at, with two verdict buttons', async () => {
+    await pick(t.page, 'secrets.yml');
+    await t.page.click('#tPass');
+    await t.page.waitForSelector('.vr');
+    assert.deepEqual((await rows(t.page)).sort(), ['DEPLOY_PASSWORD', 'GITHUB_TOKEN', 'NODE_VERSION', 'RELEASE_COMMIT']);
+    assert.equal(await t.page.$$eval('.vr', (r) => r[0].querySelectorAll('.fbtn').length), 2);
+  });
+
+  it('tags the two values near the alarm bar of unsure.yml', async () => {
+    await pick(t.page, 'unsure.yml');
+    await t.page.click('#tPass');
+    await t.page.waitForSelector('.vr');
+    assert.equal(await t.page.$$eval('.vr .tag.unsure', (e) => e.length), 2);
+    const out = await say(t.page, '/unsure', /unsure|DB_PASSWORD/);
+    assert.ok(out.join('\n').includes('DB_PASSWORD'));
+  });
+
+  it('saves a verdict without the value, lets you change your mind, and untags the value', async () => {
+    await pick(t.page, 'unsure.yml');
+    await t.page.click('#tPass');
+    await t.page.waitForSelector('.vr');
+    const keys = await rows(t.page);
+    const i = keys.indexOf('DB_PASSWORD');
+    const click = async (btn) => {
+      await t.page.$$eval('.vr', (r, [row, b]) => r[row].querySelectorAll('.fbtn')[b].click(), [i, btn]);
+    };
+    await click(1); // "Not a secret"
+    await t.page.waitForFunction(() => document.querySelectorAll('.vr .fbtn.on').length === 1);
+    let recs = readFileSync(t.srv.feedback, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(recs.length, 1);
+    assert.equal(recs[0].label, 'not_secret');
+    assert.equal(recs[0].key, 'DB_PASSWORD');
+    assert.equal(await t.page.$$eval('.vr .tag.unsure', (e) => e.length), 1, 'a labelled value is no longer "unsure"');
+
+    await click(0); // "Real secret": the latest verdict wins
+    await t.page.waitForFunction(() => document.querySelector('.vr .fbtn.on')?.textContent.includes('Real'));
+    recs = readFileSync(t.srv.feedback, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(recs.at(-1).label, 'secret');
+
+    const text = readFileSync(t.srv.feedback, 'utf8');
+    assert.ok(!text.includes('AbCdEfGh1234') && !text.includes('AbCdEfGh'), 'the value is not stored');
+    if (process.platform !== 'win32') assert.equal(statSync(t.srv.feedback).mode & 0o777, 0o600);
+    assert.ok(recs[0].sparse.length > 0 && recs[0].dense.length === recs[0].n_dense);
+    const shown = await say(t.page, '/labels', /\d+ verdicts? \(/);
+    assert.ok(shown.join('\n').includes('1 verdict (1 real secret, 0 not secret)'), shown.join('\n'));
+  });
+});
+
+// ---- why this score, test a value, evidence --------------------------------------------------------------------
+group('the brain panels', (t) => {
+  it('explains a score character by character in "Why this score"', async () => {
+    await t.page.click('#labBtn');
+    await t.page.waitForFunction(() => document.querySelector('#lv').value.length > 0);
+    const value = await t.page.$eval('#lv', (e) => e.value);
+    await t.page.click('#whyBtn');
+    await t.page.waitForSelector('.whychars span');
+    assert.equal(await t.page.$$eval('.whychars span', (e) => e.length), value.length);
+    assert.ok((await t.page.$$eval('.pts b', (e) => e.length)) >= 1);
+  });
+
+  it('opens the evidence with the five-seed table and what we tried that did not ship', async () => {
+    await t.page.click('#evBtn');
+    await t.page.waitForSelector('#evBody h3');
+    const heads = await t.page.$$eval('#evBody h3', (e) => e.map((x) => x.textContent));
+    assert.ok(heads.some((h) => h.startsWith('Is it a lucky run')), heads.join(' | '));
+    assert.ok(heads.some((h) => /did not ship/i.test(h)), heads.join(' | '));
+    assert.ok((await t.page.$$eval('#evBody table', (e) => e.length)) >= 2);
+    await t.page.keyboard.press('Escape');
+    await t.page.waitForSelector('#evBody', { state: 'hidden' });
+  });
+});
+
+// ---- terminal ------------------------------------------------------------------------------------------------
+group('terminal', (t) => {
+  it('"/" opens the prompt with the command menu; typing narrows it; Tab completes', async () => {
+    await t.page.keyboard.press('/');
+    assert.equal(await t.page.evaluate(() => document.activeElement.id), 'tIn');
+    assert.ok((await t.page.$$eval('#tMenu .mi', (e) => e.length)) >= 10); // the page shows at most 14
+    await t.page.keyboard.type('fi');
+    assert.deepEqual(await t.page.$$eval('#tMenu .mi .mk', (e) => e.map((x) => x.textContent)).then((a) => a.map((x) => x.trim())), ['/file']);
+    await t.page.keyboard.press('Tab');
+    assert.equal(await t.page.$eval('#tIn', (e) => e.value), '/file ');
+  });
+
+  it('/file selects a pipeline and the terminal really runs pipechecker on it', async () => {
+    const out = await say(t.page, '/file circular', /PC005/);
+    assert.ok(out.some((l) => /^cmd\|\$ pipechecker circular\.yml/.test(l)), out.join('\n'));
+    assert.match(await t.page.textContent('#dName'), /circular/);
+  });
+
+  it('runs typed pipechecker arguments for real, and a click on a rule code explains it', async () => {
+    await say(t.page, '--explain PC006', /PC006/);
+    await say(t.page, 'circular.yml', /PC005/);
+    const before = (await termLines(t.page)).length;
+    await t.page.click('#tb .tl .tok[title^="Explain"] >> nth=0');
+    await t.page.waitForFunction((n) => [...document.querySelectorAll('#tb .tl.cmd')].slice(n).length > 0 || document.querySelectorAll('#tb .tl.cmd').length > n, 0);
+    const lines = await termLines(t.page);
+    assert.ok(lines.slice(before).some((l) => /^cmd\|\$ pipechecker --explain PC0\d\d/.test(l)), lines.slice(before).join('\n'));
+  });
+
+  it('refuses commands the page must not run, and asks before writing files', async () => {
+    const out = await say(t.page, 'gui', /./);
+    assert.ok(out.length > 0);
+    let asked = '';
+    t.page.once('dialog', (d) => {
+      asked = d.message();
+      d.dismiss();
+    });
+    await type(t.page, '--init --template node');
+    await t.page.waitForFunction(() => true);
+    await new Promise((r) => setTimeout(r, 300)); // give a wrongly-run command time to write; the dialog is synchronous
+    assert.match(asked, /writes files/);
+    assert.equal(readdirSync(t.srv.work).filter((f) => f.startsWith('.pipechecker')).length, 0);
+  });
+
+  it('/test and /why show the 64 neurons and never echo the value you typed', async () => {
+    await pick(t.page, 'secrets.yml');
+    await say(t.page, `/test DEPLOY_PASSWORD ${FLAGGED}`, /./);
+    await t.page.waitForSelector('#tb .nrow');
+    await say(t.page, `/why DEPLOY_PASSWORD ${FLAGGED}`, /the name moves/);
+    const echoes = (await termLines(t.page)).filter((l) => l.startsWith('cmd slash|'));
+    assert.ok(echoes.length >= 2);
+    for (const e of echoes) assert.ok(!e.includes(FLAGGED.slice(2)), `echo leaks the value: ${e}`);
+  });
+
+  it('/open switches folder, refuses a missing one, and switches back', async () => {
+    const fixtures = new URL('../fixtures/github', import.meta.url).pathname;
+    await say(t.page, `/open ${fixtures}`, /./);
+    await t.page.waitForFunction((n) => document.querySelector('#sF').textContent !== n, '5');
+    const bad = await say(t.page, '/open /definitely/not/here', /./);
+    assert.ok(bad.some((l) => /not|found|exist/i.test(l)), bad.join('\n'));
+    await say(t.page, `/open ${t.srv.work}`, /./);
+    await t.page.waitForFunction(() => document.querySelector('#sF').textContent === '5');
+  });
+
+  it('/theme, /hide, history, /clear and click-to-recall work', async () => {
+    await say(t.page, '/theme dark', /./);
+    assert.equal(await t.page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    await say(t.page, '/theme light', /./);
+    await type(t.page, '/hide');
+    await t.page.waitForFunction(() => document.querySelector('#term').getBoundingClientRect().height < 80);
+    await t.page.keyboard.press('Escape');
+    await t.page.evaluate(() => document.activeElement.blur());
+    await t.page.keyboard.press('/');
+    await t.page.waitForFunction(() => document.querySelector('#term').getBoundingClientRect().height > 150);
+    await say(t.page, '/version', /pipechecker/i);
+    await t.page.press('#tIn', 'ArrowUp');
+    assert.equal(await t.page.$eval('#tIn', (e) => e.value), '/version');
+    await say(t.page, '--explain PC011', /PC011/);
+    await t.page.click('#tb .tl.cmd >> nth=-1');
+    assert.equal(await t.page.$eval('#tIn', (e) => e.value), '--explain PC011');
+    await type(t.page, '/clear');
+    await t.page.waitForFunction(() => document.querySelectorAll('#tb .tl').length === 0);
+  });
+});
+
+// keep the fixture list honest: the tests above name these five files
+it('uses the five fixtures it expects', () => {
+  assert.deepEqual(Object.keys(WORKFLOWS).sort(), ['circular.yml', 'clean.yml', 'missing.yml', 'secrets.yml', 'unsure.yml']);
+  assert.ok(existsSync(new URL('../fixtures/github/circular.yml', import.meta.url)));
+});

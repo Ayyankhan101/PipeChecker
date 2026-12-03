@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Browser and API tests for the dashboard in `tests/ui` (46 checks: every endpoint, the guards, the flow graph, the secret check, verdicts, the evidence panel and the terminal), run in CI as the "Dashboard" job.
+
+### Fixed
+- Documentation gaps in the doc index, the layout list and `ml/README.md`.
+
 ## [0.5.1] - 2026-12-03
 
 This release rebuilds the dashboard around the essentials and adds the machine-learning work behind it: a feedback loop, an explanation of a score, and five training runs with their spread. It also records two experiments that did not pass their ship gate. No rule or command-line behaviour changes except the `--library` help text.

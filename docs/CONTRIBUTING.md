@@ -64,6 +64,21 @@ cargo test test_name
 cargo test -- --nocapture
 ```
 
+The dashboard (`pipechecker gui`) also has browser and API tests in `tests/ui`. They start the real server on a
+throwaway `HOME` with five small workflows, so they never touch your files or `~/.pipechecker`. The page is compiled
+into the binary, so build first:
+
+```bash
+cargo build
+cd tests/ui
+npm ci
+npx playwright install chromium   # once
+npm test
+```
+
+CI runs them as the "Dashboard" job. Only the macOS system window (`/pick`) is not covered, since it opens a real
+window.
+
 ## Commit Messages
 
 Use conventional commits:

@@ -8,6 +8,7 @@
 node_modules/
 *.tgz
 package-lock.json
+!tests/ui/package-lock.json
 
 # OS
 .DS_Store
