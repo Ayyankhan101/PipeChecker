@@ -1,0 +1,33 @@
+{
+ "jobs": 365,
+ "repos": 101,
+ "models": {
+  "global median": {
+   "median_error_factor": 3.1920759878840665,
+   "within_2x": 0.29863013698630136,
+   "spearman": null
+  },
+  "median per runner OS": {
+   "median_error_factor": 2.986932183550924,
+   "within_2x": 0.3561643835616438,
+   "spearman": null
+  },
+  "ridge": {
+   "median_error_factor": 2.2682610747077634,
+   "within_2x": 0.4383561643835616,
+   "spearman": 0.6604440976486984,
+   "interval_90_coverage_on_held_out_repos": 0.8191780821917808,
+   "interval_90_typical_factor": 4.051463673289806
+  },
+  "gradient-boosted trees": {
+   "median_error_factor": 2.021830856380129,
+   "within_2x": 0.4849315068493151,
+   "spearman": 0.6472022543059311
+  }
+ },
+ "best": "gradient-boosted trees",
+ "error_reduction_vs_os_baseline": 0.3566319381798567,
+ "ship": false,
+ "gate": "median error cut by at least 10% against the per-OS baseline and at least 60% of jobs within a factor of 2",
+ "verdict": "gate NOT passed: the config does not predict job time well enough to ship; written up as a negative result, nothing ships"
+}
