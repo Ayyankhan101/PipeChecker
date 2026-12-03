@@ -1,0 +1,86 @@
+[
+  {
+    "key": "DEPLOY_PASSWORD",
+    "score": 0.920437216758728,
+    "value": "pässwörd-Zx9Qm2LkP7",
+    "where": "env-job"
+  },
+  {
+    "key": "apiKey",
+    "score": 0.24110405147075653,
+    "value": "日本語のパスワード12345",
+    "where": "env-step"
+  },
+  {
+    "key": "TOKEN",
+    "score": 0.8626351952552795,
+    "value": "🔑Zx9Qm2LkP7vR4tYw8NcB3hJf🔑",
+    "where": "env-step"
+  },
+  {
+    "key": "db_password",
+    "score": 0.011463088914752007,
+    "value": "naïve café ☕ 2024",
+    "where": "env-job"
+  },
+  {
+    "key": "sessionToken",
+    "score": 0.9195371270179749,
+    "value": "Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3",
+    "where": "env-step"
+  },
+  {
+    "key": "sessionToken",
+    "score": 0.9661168456077576,
+    "value": "Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7tail-that-must-not-matter",
+    "where": "env-step"
+  },
+  {
+    "key": "S3_ACCESS_KEY",
+    "score": 0.52113938331604,
+    "value": "Zx9Qm2LkP7vR4tYw8NcB3hJf",
+    "where": "env-job"
+  },
+  {
+    "key": "DockerHubPassword",
+    "score": 0.5033966898918152,
+    "value": "Zx9Qm2LkP7vR4tYw8NcB3hJf",
+    "where": "with"
+  },
+  {
+    "key": "password",
+    "score": 3.7365074945228116e-7,
+    "value": "tab\tseparated value",
+    "where": "env-step"
+  },
+  {
+    "key": "DATABASE_URL",
+    "score": 0.9870778322219849,
+    "value": "postgres://admin:S3cretPass99@db.internal:5432/app",
+    "where": "env-job"
+  },
+  {
+    "key": "URL",
+    "score": 6.854264938738197e-6,
+    "value": "https://example.com/path",
+    "where": "env-job"
+  },
+  {
+    "key": "",
+    "score": 0.2743658125400543,
+    "value": "Zx9Qm2LkP7vR4tYw8NcB3hJf",
+    "where": "env-job"
+  },
+  {
+    "key": "a-b.c d",
+    "score": 0.008214415982365608,
+    "value": "x",
+    "where": "env-step"
+  },
+  {
+    "key": "HTTPServerKey",
+    "score": 8.984860500049763e-8,
+    "value": "abcdefabcdefabcdefabcdefabcdefabcdef",
+    "where": "env-step"
+  }
+]

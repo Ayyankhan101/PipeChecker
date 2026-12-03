@@ -79,6 +79,24 @@ npm test
 CI runs them as the "Dashboard" job. Only the macOS system window (`/pick`) is not covered, since it opens a real
 window.
 
+The same folder tests the live page in `site/` (`site.test.mjs`, which builds it from the real binary and drives it in
+Chromium) and checks that its JavaScript copy of the secret scorer gives the Rust scores (`site-model.test.mjs`,
+against `tests/data/secret_golden.json` and `tests/data/site_golden.json`). If you retrain the model or change the
+featurizer in `src/auditors/secret_model.rs`, change `site/model.js` with it and regenerate the second file:
+
+```bash
+cargo run --example dump_site_golden > tests/data/site_golden.json
+```
+
+`cargo test` fails (`tests/site_golden_test.rs`) when that file no longer matches the Rust scorer.
+
+## README pictures
+
+The charts in the README are written by `python3 docs/assets/make_charts.py` from `src/gui/proof.json` and
+`ml/results/*.json` (standard library only). Run it after `python3 ml/dashboard/make_proof.py`; CI fails if the
+committed SVGs differ from what it writes. The dashboard screenshots come from `node tests/ui/screenshots.mjs`
+(after `cargo build`), which uses the same synthetic workflows as the tests.
+
 ## Commit Messages
 
 Use conventional commits:

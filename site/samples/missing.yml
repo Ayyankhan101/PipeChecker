@@ -1,0 +1,17 @@
+name: A job that does not exist
+on: push
+permissions:
+  contents: read
+jobs:
+  lint:
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: make lint
+  test:
+    needs: [lint, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: make test
