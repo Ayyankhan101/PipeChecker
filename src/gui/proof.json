@@ -491,11 +491,145 @@
   }
  },
  "code": {
-  "rust": "fn forward(key: &str, value: &str, where_: &str) -> Forward {\n    let m = model();\n    let chars: Vec<char> = value.chars().take(MAX_CHARS).collect();\n    let mut counts: BTreeMap<usize, f64> = BTreeMap::new();\n    add_ngrams(&chars, (1, 3), \"v\", 0, V_BUCKETS, &mut counts);\n    add_ngrams(\n        &shape_of(&chars),\n        (2, 4),\n        \"s\",\n        V_BUCKETS as usize,\n        S_BUCKETS,\n        &mut counts,\n    );\n    let base = (V_BUCKETS + S_BUCKETS) as usize;\n    let mut key_hit = |token: String| {\n        *counts\n            .entry(base + (fnv1a(&token) % K_BUCKETS) as usize)\n            .or_insert(0.0) += 1.0;\n    };\n    for w in key_tokens(key) {\n        key_hit(format!(\"k:{w}\"));\n    }\n    key_hit(format!(\"kf:{}\", key.to_ascii_lowercase()));\n    key_hit(format!(\n        \"w:{}\",\n        if where_ == \"with\" { \"with\" } else { \"env\" }\n    ));\n    let pieces = counts.len();\n\n    let h = m.hidden;\n    let mut hidden = m.b1.clone();\n    let mut add_row = |i: usize, w: f32| {\n        let row = &m.w1[i * h..(i + 1) * h];\n        for (acc, r) in hidden.iter_mut().zip(row) {\n            *acc += w * r;\n        }\n    };\n    for (&i, &c) in &counts {\n        add_row(i, c.ln_1p() as f32);\n    }\n    let dense = dense_features(&chars);\n    for (j, d) in dense.iter().enumerate() {\n        add_row(N_SPARSE + j, *d);\n    }\n    let z: f32 = hidden\n        .iter()\n        .zip(&m.w2)\n        .map(|(a, w)| a.max(0.0) * w)\n        .sum::<f32>()\n        + m.b2;\n    Forward {\n        chars,\n        pieces,\n        dense,\n        hidden,\n        z,\n    }\n}\n\n/// Probability-like score in 0..1 that `value` (under `key`, in an `env`-style or `with` block) is a credential.\n/// `where_` is `\"with\"` for action inputs and anything else for `env:`.\npub fn score(key: &str, value: &str, where_: &str) -> f32 {\n    1.0 / (1.0 + (-forward(key, value, where_).z).exp())\n}\n",
+  "rust": "fn sparse_counts(key: &str, chars: &[char], where_: &str) -> BTreeMap<usize, f64> {\n    let mut counts: BTreeMap<usize, f64> = BTreeMap::new();\n    add_ngrams(chars, (1, 3), \"v\", 0, V_BUCKETS, &mut counts);\n    add_ngrams(\n        &shape_of(chars),\n        (2, 4),\n        \"s\",\n        V_BUCKETS as usize,\n        S_BUCKETS,\n        &mut counts,\n    );\n    let base = (V_BUCKETS + S_BUCKETS) as usize;\n    let mut key_hit = |token: String| {\n        *counts\n            .entry(base + (fnv1a(&token) % K_BUCKETS) as usize)\n            .or_insert(0.0) += 1.0;\n    };\n    for w in key_tokens(key) {\n        key_hit(format!(\"k:{w}\"));\n    }\n    key_hit(format!(\"kf:{}\", key.to_ascii_lowercase()));\n    key_hit(format!(\n        \"w:{}\",\n        if where_ == \"with\" { \"with\" } else { \"env\" }\n    ));\n    counts\n}\n\n/// Bumped when the features change, so a stored label can never be mixed with a different featurizer.\npub const FEATURE_VERSION: u32 = 1;\n\n/// What the network sees for one value: the sparse input entries `(index, weight)` and the dense numbers. This is\n/// exactly what `ml/secrets/features.py` produces; the dashboard stores it for feedback labels instead of the value.\npub fn features(key: &str, value: &str, where_: &str) -> (Vec<(usize, f32)>, Vec<f32>) {\n    let chars: Vec<char> = value.chars().take(MAX_CHARS).collect();\n    let sparse = sparse_counts(key, &chars, where_)\n        .into_iter()\n        .map(|(i, c)| (i, c.ln_1p() as f32))\n        .collect();\n    (sparse, dense_features(&chars).to_vec())\n}\n\n/// Sizes of the model input and hidden layer, stored with every feedback label.\npub fn input_sizes() -> (usize, usize, usize) {\n    (N_SPARSE, N_DENSE, model().hidden)\n}\n\nfn forward(key: &str, value: &str, where_: &str) -> Forward {\n    let m = model();\n    let chars: Vec<char> = value.chars().take(MAX_CHARS).collect();\n    let counts = sparse_counts(key, &chars, where_);\n    let pieces = counts.len();\n\n    let h = m.hidden;\n    let mut hidden = m.b1.clone();\n    let mut add_row = |i: usize, w: f32| {\n        let row = &m.w1[i * h..(i + 1) * h];\n        for (acc, r) in hidden.iter_mut().zip(row) {\n            *acc += w * r;\n        }\n    };\n    for (&i, &c) in &counts {\n        add_row(i, c.ln_1p() as f32);\n    }\n    let dense = dense_features(&chars);\n    for (j, d) in dense.iter().enumerate() {\n        add_row(N_SPARSE + j, *d);\n    }\n    let z: f32 = hidden\n        .iter()\n        .zip(&m.w2)\n        .map(|(a, w)| a.max(0.0) * w)\n        .sum::<f32>()\n        + m.b2;\n    Forward {\n        chars,\n        pieces,\n        dense,\n        hidden,\n        z,\n    }\n}\n\n/// Probability-like score in 0..1 that `value` (under `key`, in an `env`-style or `with` block) is a credential.\n/// `where_` is `\"with\"` for action inputs and anything else for `env:`.\npub fn score(key: &str, value: &str, where_: &str) -> f32 {\n    1.0 / (1.0 + (-forward(key, value, where_).z).exp())\n}\n",
   "python": "class Net(torch.nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.l1 = torch.nn.Linear(F.N_INPUT, HIDDEN)\n        self.l2 = torch.nn.Linear(HIDDEN, 1)\n        self.drop = torch.nn.Dropout(0.1)\n\n    def forward(self, x):\n        return self.l2(self.drop(torch.relu(self.l1(x)))).squeeze(1)\n\n\ndef fit(Xtr, ytr, Xva, yva, seed=0, epochs=40, wtr=None, log=None):\n    torch.manual_seed(seed)\n    net = Net()\n    opt = torch.optim.AdamW(net.parameters(), lr=3e-3, weight_decay=1e-4)\n    lossf = torch.nn.BCEWithLogitsLoss(reduction=\"none\")\n    wtr = np.ones(len(ytr), dtype=np.float32) if wtr is None else wtr\n    best, state = -1, None\n    n = Xtr.shape[0]\n    for ep in range(epochs):\n        net.train()\n        total, seen = 0.0, 0\n        perm = np.random.default_rng(seed + ep).permutation(n)\n        for i in range(0, n, 512):\n            idx = perm[i:i + 512]\n            x = torch.tensor(Xtr[idx].toarray()); y = torch.tensor(ytr[idx], dtype=torch.float32)\n            opt.zero_grad(); loss = (lossf(net(x), y) * torch.tensor(wtr[idx])).mean(); loss.backward(); opt.step()\n            total += float(loss) * len(idx); seen += len(idx)\n        net.eval()\n        with torch.no_grad():\n            pv = torch.sigmoid(net(torch.tensor(Xva.toarray()))).numpy()\n        ap = average_precision_score(yva, pv)\n        if log is not None:\n            log.append(dict(epoch=ep + 1, train_loss=total / seen, val_ap=float(ap)))\n        if ap > best:\n            best, state = ap, {k: p.clone() for k, p in net.state_dict().items()}\n    net.load_state_dict(state); net.eval()\n    return net\n"
  },
  "thresholds": {
   "confirm": 0.2,
   "sure": 0.5
+ },
+ "seeds": {
+  "runs": 5,
+  "summary": {
+   "f1": {
+    "mean": 0.954,
+    "sd": 0.002,
+    "min": 0.9517,
+    "max": 0.9571
+   },
+   "precision": {
+    "mean": 0.9731,
+    "sd": 0.0074,
+    "min": 0.9601,
+    "max": 0.9784
+   },
+   "recall": {
+    "mean": 0.9357,
+    "sd": 0.0058,
+    "min": 0.9301,
+    "max": 0.9435
+   },
+   "unseen_format_recall": {
+    "mean": 0.884,
+    "sd": 0.0204,
+    "min": 0.8533,
+    "max": 0.9074
+   },
+   "false_alarms_per_1000_real": {
+    "mean": 2.087,
+    "sd": 0.4919,
+    "min": 1.3913,
+    "max": 2.4348
+   }
+  },
+  "ci95": {
+   "f1": [
+    0.9475,
+    0.9601
+   ],
+   "false_alarms_per_1000_real": [
+    0.7652,
+    3.7565
+   ],
+   "unseen_format_recall": [
+    0.8754,
+    0.8925
+   ]
+  },
+  "reproduction": {
+   "shipped_f1": 0.9529872673849168,
+   "seed0_f1": 0.9529872673849168,
+   "difference": 0.0,
+   "shipped_rank_among_runs": 4
+  },
+  "ece": 0.0161,
+  "ece_run1": 0.0107,
+  "calibration": [
+   {
+    "lo": 0.0,
+    "hi": 0.1,
+    "n": 6343,
+    "mean_score": 0.003,
+    "fraction_secret": 0.011
+   },
+   {
+    "lo": 0.1,
+    "hi": 0.2,
+    "n": 119,
+    "mean_score": 0.141,
+    "fraction_secret": 0.244
+   },
+   {
+    "lo": 0.2,
+    "hi": 0.3,
+    "n": 61,
+    "mean_score": 0.24,
+    "fraction_secret": 0.246
+   },
+   {
+    "lo": 0.3,
+    "hi": 0.4,
+    "n": 44,
+    "mean_score": 0.342,
+    "fraction_secret": 0.364
+   },
+   {
+    "lo": 0.4,
+    "hi": 0.5,
+    "n": 33,
+    "mean_score": 0.45,
+    "fraction_secret": 0.364
+   },
+   {
+    "lo": 0.5,
+    "hi": 0.6,
+    "n": 31,
+    "mean_score": 0.548,
+    "fraction_secret": 0.419
+   },
+   {
+    "lo": 0.6,
+    "hi": 0.7,
+    "n": 26,
+    "mean_score": 0.65,
+    "fraction_secret": 0.615
+   },
+   {
+    "lo": 0.7,
+    "hi": 0.8,
+    "n": 41,
+    "mean_score": 0.749,
+    "fraction_secret": 0.78
+   },
+   {
+    "lo": 0.8,
+    "hi": 0.9,
+    "n": 62,
+    "mean_score": 0.855,
+    "fraction_secret": 0.903
+   },
+   {
+    "lo": 0.9,
+    "hi": 1.0,
+    "n": 1838,
+    "mean_score": 0.986,
+    "fraction_secret": 0.997
+   }
+  ],
+  "caveats": [
+   "The dataset has no repository field, so the bootstrap resamples rows, not repositories. Intervals for the real-negative false-alarm rate are therefore narrower than they should be.",
+   "Real negatives count 3 times and mined hard negatives 6 times in training, and the test set mixes synthetic and real rows, so the calibration chart describes this test mix, not real-world prevalence.",
+   "Seed spread is model variance; the bootstrap interval is test-sampling variance. They are separate sources of uncertainty."
+  ]
  }
 }

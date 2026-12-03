@@ -19,6 +19,7 @@ ABLATION = ROOT / "ml" / "results" / "secret_model.json"
 DATASET = ROOT / "ml" / "data" / "secrets" / "dataset.jsonl"
 RUST = ROOT / "src" / "auditors" / "secret_model.rs"
 TRAIN = ROOT / "ml" / "secrets" / "train.py"
+SEEDS = ROOT / "ml" / "results" / "secret_seeds.json"
 
 METHODS = [
     ("original heuristic", "Original rule"),
@@ -104,11 +105,23 @@ def main():
             for k in ("key", "value", "full")
         },
         "code": {
-            "rust": between(RUST.read_text(), "fn forward(", "const DENSE_NAMES"),
+            "rust": between(RUST.read_text(), "fn sparse_counts(", "const DENSE_NAMES"),
             "python": between(TRAIN.read_text(), "class Net(", "def predict("),
         },
         "thresholds": {"confirm": d["thresholds"]["new"][0], "sure": d["thresholds"]["new"][1]},
     }
+    if SEEDS.exists():  # ml/secrets/seeds.py: the same recipe trained again with other seeds
+        s = json.loads(SEEDS.read_text())
+        out["seeds"] = {
+            "runs": len(s["seeds"]),
+            "summary": {k: {m: round(v, 4) for m, v in s["summary"][k].items()} for k in ("f1", "precision", "recall", "unseen_format_recall", "false_alarms_per_1000_real")},
+            "ci95": {k: [round(x, 4) for x in v] for k, v in s["bootstrap"]["ci95"].items()},
+            "reproduction": s["reproduction"],
+            "ece": round(s["calibration"]["ece_mean"], 4),
+            "ece_run1": round(s["calibration"]["ece"], 4),
+            "calibration": [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in b.items()} for b in s["calibration"]["bins"]],
+            "caveats": s["caveats"],
+        }
     OUT.write_text(json.dumps(out, indent=1) + "\n")
     print("wrote", OUT)
 
