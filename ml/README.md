@@ -9,6 +9,16 @@ looks at one job at a time. On a rule that does depend on other jobs (`download-
 with no `upload-artifact` upstream) a GNN roughly doubles the F1 of a no-edge MLP. Along the
 way the network reproduced a PipeChecker false positive (reusable-workflow jobs).
 
+**What is where.** This folder holds all the machine-learning work, newest first:
+- `jobs/`: can the config predict how long a job takes? A negative result, nothing ships (section below).
+- `fixes/`: which findings do people fix? A negative result, nothing ships (section below).
+- `secrets/`: the learned secret detector that does ship (PC006): training, baselines, five-seed spread, calibration, and
+  the feedback tool. Full write-up in `docs/ML_SECRET_DETECTOR.md`.
+- `dashboard/`: `make_proof.py` turns the result files into the numbers shown in the dashboard's Evidence panel;
+  `make_library.py` indexes the scraped workflows.
+- the files in this folder's root and the pipeline below: the original graph-network study and the run-time and PC025
+  experiments.
+
 ## Pipeline
 
 ```

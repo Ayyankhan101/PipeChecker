@@ -116,6 +116,7 @@ On 31,667 real values from about 3,300 public workflows the old rule raised 1,34
 | See findings on a pull request | `pipechecker --format github` |
 | Re-check on every save | `pipechecker --watch` |
 | Start a new pipeline from a template | `pipechecker --init --template node` |
+| Explore a folder in a browser, with a real terminal | `pipechecker gui` |
 
 ## When it complains about things you accept
 

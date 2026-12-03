@@ -9,7 +9,7 @@
 //!
 //! Input: hashed character 1-3-grams of the value, hashed 2-4-grams of its "shape" (A upper, a lower, 0 digit),
 //! hashed words of the key and the context, and 14 numbers (length, entropy, character-class shares, ...).
-//! Network: input -> 24 ReLU units -> 1 sigmoid output.
+//! Network: input -> 64 ReLU units -> 1 sigmoid output.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;

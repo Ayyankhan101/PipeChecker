@@ -10,6 +10,9 @@
 ## The learned secret detector
 - [ML secret detector](ML_SECRET_DETECTOR.md): how the neural network works, how it was trained, measured results and limits.
 
+## Experiments and data
+- [ML experiments](../ml/README.md): the graph-network study, run-time prediction, and the two roadmap experiments that did not ship (job time from the config, which findings people fix), with their numbers and ship gates.
+
 ## Contributing and releasing
 - [Contributing](CONTRIBUTING.md)
 - [Releasing](RELEASING.md): how a version reaches crates.io, npm and GitHub.
