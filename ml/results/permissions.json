@@ -1,0 +1,198 @@
+{
+ "samples": 4212,
+ "repos": 191,
+ "methods": {
+  "always_read": {
+   "n": 4212,
+   "exact": 0.3943,
+   "under_grant": 0.5461,
+   "over_grant_only": 0.0596,
+   "extra_levels_per_job": 0.18,
+   "write_recall": 0.0
+  },
+  "hand_table": {
+   "n": 4212,
+   "exact": 0.4494,
+   "under_grant": 0.4777,
+   "over_grant_only": 0.0729,
+   "extra_levels_per_job": 0.186,
+   "write_recall": 0.3257
+  },
+  "revised_table": {
+   "n": 4212,
+   "exact": 0.4606,
+   "under_grant": 0.4831,
+   "over_grant_only": 0.0563,
+   "extra_levels_per_job": 0.122,
+   "write_recall": 0.3234
+  },
+  "learned_p0.5": {
+   "n": 4212,
+   "exact": 0.4834,
+   "under_grant": 0.3927,
+   "over_grant_only": 0.1239,
+   "extra_levels_per_job": 0.279,
+   "write_recall": 0.4331
+  },
+  "learned_p0.35": {
+   "n": 4212,
+   "exact": 0.4594,
+   "under_grant": 0.3348,
+   "over_grant_only": 0.2058,
+   "extra_levels_per_job": 0.49,
+   "write_recall": 0.5138
+  },
+  "learned_p0.2": {
+   "n": 4212,
+   "exact": 0.3849,
+   "under_grant": 0.2676,
+   "over_grant_only": 0.3476,
+   "extra_levels_per_job": 0.922,
+   "write_recall": 0.6149
+  }
+ },
+ "largest_repo_share": 0.07,
+ "item_precision_hand_table": {
+  "contents:read": {
+   "suggested": 3039,
+   "granted_by_people": 0.896
+  },
+  "contents:write": {
+   "suggested": 338,
+   "granted_by_people": 0.686
+  },
+  "pull-requests:write": {
+   "suggested": 299,
+   "granted_by_people": 0.662
+  },
+  "packages:write": {
+   "suggested": 124,
+   "granted_by_people": 0.548
+  },
+  "id-token:write": {
+   "suggested": 122,
+   "granted_by_people": 0.943
+  },
+  "issues:write": {
+   "suggested": 113,
+   "granted_by_people": 0.832
+  },
+  "security-events:write": {
+   "suggested": 92,
+   "granted_by_people": 1.0
+  },
+  "pull-requests:read": {
+   "suggested": 40,
+   "granted_by_people": 0.45
+  },
+  "actions:read": {
+   "suggested": 35,
+   "granted_by_people": 0.8
+  },
+  "pages:write": {
+   "suggested": 16,
+   "granted_by_people": 1.0
+  },
+  "attestations:write": {
+   "suggested": 13,
+   "granted_by_people": 1.0
+  },
+  "pages:read": {
+   "suggested": 2,
+   "granted_by_people": 1.0
+  }
+ },
+ "item_precision_revised_table": {
+  "contents:read": {
+   "suggested": 2754,
+   "granted_by_people": 0.949
+  },
+  "contents:write": {
+   "suggested": 338,
+   "granted_by_people": 0.686
+  },
+  "pull-requests:write": {
+   "suggested": 299,
+   "granted_by_people": 0.662
+  },
+  "id-token:write": {
+   "suggested": 116,
+   "granted_by_people": 0.991
+  },
+  "issues:write": {
+   "suggested": 113,
+   "granted_by_people": 0.832
+  },
+  "security-events:write": {
+   "suggested": 92,
+   "granted_by_people": 1.0
+  },
+  "packages:write": {
+   "suggested": 77,
+   "granted_by_people": 0.805
+  },
+  "pull-requests:read": {
+   "suggested": 40,
+   "granted_by_people": 0.45
+  },
+  "actions:read": {
+   "suggested": 35,
+   "granted_by_people": 0.8
+  },
+  "pages:write": {
+   "suggested": 16,
+   "granted_by_people": 1.0
+  },
+  "attestations:write": {
+   "suggested": 13,
+   "granted_by_people": 1.0
+  },
+  "pages:read": {
+   "suggested": 2,
+   "granted_by_people": 1.0
+  }
+ },
+ "exact_gain_learned_p0.5_over_hand_table_ci95_by_repo": [
+  0.0113,
+  0.0562
+ ],
+ "most_common_labels": [
+  [
+   {
+    "contents": 1
+   },
+   1661
+  ],
+  [
+   {},
+   251
+  ],
+  [
+   {
+    "contents": 1,
+    "id-token": 2
+   },
+   224
+  ],
+  [
+   {
+    "actions": 1,
+    "contents": 1
+   },
+   188
+  ],
+  [
+   {
+    "contents": 2
+   },
+   175
+  ],
+  [
+   {
+    "contents": 2,
+    "pull-requests": 2
+   },
+   102
+  ]
+ ]
+}
