@@ -31,7 +31,7 @@ fn workflow() -> String {
     WORKFLOW_TEMPLATE.replace("__STRIPE__", &fake_key)
 }
 
-fn pc006_messages(ml: bool) -> Vec<String> {
+fn all_issues(ml: bool) -> Vec<pipechecker::models::Issue> {
     let options = AuditOptions {
         check_docker_images: false,
         rules: Some(Rules {
@@ -40,13 +40,45 @@ fn pc006_messages(ml: bool) -> Vec<String> {
         }),
         ..AuditOptions::default()
     };
-    audit_content(&workflow(), options)
-        .unwrap()
-        .issues
+    audit_content(&workflow(), options).unwrap().issues
+}
+
+fn pc006_messages(ml: bool) -> Vec<String> {
+    all_issues(ml)
         .into_iter()
         .filter(|i| i.rule_code == Some("PC006"))
         .map(|i| i.message)
         .collect()
+}
+
+#[test]
+fn the_score_is_a_field_when_the_model_decided_and_absent_otherwise() {
+    let with_model = all_issues(true);
+    let pc006: Vec<_> = with_model
+        .iter()
+        .filter(|i| i.rule_code == Some("PC006"))
+        .collect();
+    assert!(!pc006.is_empty());
+    for i in &pc006 {
+        let score = i
+            .ml_score
+            .expect("a model-decided PC006 finding carries its score");
+        assert!((0.0..=1.0).contains(&score), "{score}");
+        // the field and the text in the message are the same number
+        assert!(
+            i.message
+                .contains(&format!("(learned detector score {score:.2})")),
+            "{}",
+            i.message
+        );
+    }
+    // exact, rule-based findings have no score, with the model on or off
+    assert!(with_model
+        .iter()
+        .filter(|i| i.rule_code != Some("PC006"))
+        .all(|i| i.ml_score.is_none()));
+    // with the detector off the old heuristic decides, and there is no score to show
+    assert!(all_issues(false).iter().all(|i| i.ml_score.is_none()));
 }
 
 #[test]

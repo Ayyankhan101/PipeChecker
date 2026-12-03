@@ -29,7 +29,7 @@ Inference stays pure Rust with no ML crates, the way PC006 does it: train in Pyt
 
 | # | Stage | Why try it | Gate (what it must beat) | Status |
 |---|---|---|---|---|
-| M0 | **Show the score.** Add `ml_score` to every finding the model decided, in JSON and SARIF | the score is currently buried in the message text, so CI consumers cannot filter by it | none: it is plumbing | planned |
+| M0 | **Show the score.** Add `ml_score` to every finding the model decided, in JSON and SARIF | the score is currently buried in the message text, so CI consumers cannot filter by it | none: it is plumbing | done |
 | M1 | **PC006 on GitLab and CircleCI input.** Measure the flag rate on real GitLab/CircleCI values | the model was trained on GitHub Actions only, and nothing has measured it on GitLab `variables:` or CircleCI `environment:` values | real-value flag rate within about 3x of GitHub's (10 of 31,667, about 0.3 per 1,000), hand-checked; otherwise retrain with the new negatives | planned |
 | M2 | **Tree plus network ensemble** for PC006 | trees already score higher than the network | beats the network alone on held-out F1, unseen-provider recall and real-value alarms; if not, document and stop | idea |
 | M3 | **Least-privilege `permissions:` suggester** for PC014 | PC014 is the most-fixed finding (18% fix rate), and today it only says "add permissions" | beats a hand-written action-to-permission lookup table on exact-set match with fewer under-grants. If the table wins, ship the table and say it is not ML | idea |

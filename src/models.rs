@@ -51,6 +51,10 @@ pub struct Issue {
     /// Short machine-readable rule code, e.g. "PC001"
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rule_code: Option<&'static str>,
+    /// The learned detector's score (0 to 1) when a model decided this finding, as in PC006. Absent for the exact,
+    /// rule-based checks: they are deterministic, so they carry no probability.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ml_score: Option<f32>,
 }
 
 /// Rule code constants — each auditor assigns one of these to its issues.
@@ -111,6 +115,7 @@ impl Issue {
             }),
             suggestion,
             rule_code: None,
+            ml_score: None,
         }
     }
 
@@ -134,7 +139,14 @@ impl Issue {
             }),
             suggestion,
             rule_code: Some(code),
+            ml_score: None,
         }
+    }
+
+    /// Attach the learned detector's score to this issue.
+    pub fn with_ml_score(mut self, score: Option<f32>) -> Self {
+        self.ml_score = score;
+        self
     }
 
     /// Create an issue without location
@@ -145,6 +157,7 @@ impl Issue {
             location: None,
             suggestion,
             rule_code: None,
+            ml_score: None,
         }
     }
 
@@ -161,6 +174,7 @@ impl Issue {
             location: None,
             suggestion,
             rule_code: Some(code),
+            ml_score: None,
         }
     }
 }
@@ -402,6 +416,7 @@ mod tests {
             }),
             suggestion: None,
             rule_code: None,
+            ml_score: None,
         };
 
         assert_eq!(issue.location.as_ref().unwrap().line, 42);

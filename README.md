@@ -37,7 +37,7 @@ pipechecker --explain PC006      # what a rule means and how to fix it
 pipechecker --ci                 # strict, quiet, JSON: for pipelines
 ```
 
-Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations on the pull request). A machine format puts one document on stdout, so you can pipe it.
+Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations on the pull request). A machine format puts one document on stdout, so you can pipe it. A finding the learned detector decided carries its score: `ml_score` (0 to 1) in JSON, `rank` (0 to 100) and `properties.mlScore` in SARIF. Rule-based findings have none, because they are exact.
 
 Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; info never fails a run), `2` the tool could not do what you asked (broken config, no base branch for `--diff`, unreadable baseline).
 

@@ -264,6 +264,13 @@ pub fn format_sarif(reports: &[FileReport]) -> String {
                 }]);
             }
 
+            // The learned detector's score: `rank` is SARIF's own 0 to 100 priority, `mlScore` keeps the raw value.
+            if let Some(score) = issue.ml_score {
+                let score = (f64::from(score) * 10_000.0).round() / 10_000.0;
+                result_obj["rank"] = serde_json::json!(score * 100.0);
+                result_obj["properties"] = serde_json::json!({ "mlScore": score });
+            }
+
             results.push(result_obj);
         }
     }
@@ -406,6 +413,41 @@ mod tests {
             3
         );
         assert_eq!(r["fixes"][0]["description"]["text"], "fix it");
+    }
+
+    #[test]
+    fn the_learned_score_reaches_json_and_sarif_and_only_there_when_a_model_decided() {
+        let scored = Issue::for_job_with_code(
+            Severity::Warning,
+            "env 'X' may contain a hardcoded secret (learned detector score 0.91)",
+            "build",
+            4,
+            1,
+            None,
+            "PC006",
+        )
+        .with_ml_score(Some(0.9146));
+        let exact = Issue::with_code(Severity::Info, "no concurrency", None, "PC021");
+        let reports = [report("ci.yml", vec![scored, exact])];
+
+        let json: serde_json::Value = serde_json::from_str(&format_json(&reports, false)).unwrap();
+        assert_eq!(
+            json["issues"][0]["ml_score"]
+                .as_f64()
+                .map(|v| (v * 1e4).round()),
+            Some(9146.0)
+        );
+        assert!(json["issues"][1].get("ml_score").is_none(), "{json}");
+
+        let v = sarif(&reports);
+        let results = &v["runs"][0]["results"];
+        let rank = results[0]["rank"].as_f64().unwrap();
+        assert!(
+            (0.0..=100.0).contains(&rank) && (rank - 91.46).abs() < 1e-9,
+            "{rank}"
+        );
+        assert_eq!(results[0]["properties"]["mlScore"], 0.9146);
+        assert!(results[1].get("rank").is_none() && results[1].get("properties").is_none());
     }
 
     #[test]
