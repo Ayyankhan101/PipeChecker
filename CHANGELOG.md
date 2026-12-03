@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The dashboard is rewritten around the essentials: a folder, its pipelines with live results, the YAML with the
+  problems highlighted, and for every value that could be a password the old rule's verdict next to the brain's. The
+  four themes (light and dark follow the system, with one toggle), the story tabs, the training curves, the Workbench
+  (editor, fixes, rules and config, watch, git hook, templates) and the 3,302-file library window are gone; ask for any
+  of them back. `--library` currently does nothing.
+
+### Added
+
+- A terminal strip along the bottom of the dashboard. Every `$` line really runs `pipechecker` in your folder (file
+  clicks, the Check button, anything you type); `/` commands drive the dashboard (`/open`, `/file`, `/problems`,
+  `/secrets`, `/job`, `/test`, `/why`, `/explain`, `/labels`, `/unsure`, ...), with autocomplete. Rule codes, line numbers
+  and job names in the output are clickable. Commands that write files ask first.
+- A Flow view of each pipeline: its jobs as an animated graph in phases, with missing jobs, circular waits and the
+  problems on the jobs they belong to; click a job to filter its problems.
+- "Why this score?" in Test a value: what changes if each piece of a typed value is removed.
+- Real secret / Not a secret buttons on every value, stored as model features (never the value) in
+  `~/.pipechecker/feedback.jsonl`, and `ml/secrets/feedback.py` to measure the brain against them.
+- The Evidence panel shows five training runs of the shipped recipe (mean, range, bootstrap interval) and a
+  calibration chart; `ml/secrets/seeds.py` produces them.
+
 ## [0.5.0] - 2026-12-03
 
 This release adds dashboard themes and removes a few things nothing used. Two of the removals are command-line surface (`completions`, `--tui`), so it is a minor version.

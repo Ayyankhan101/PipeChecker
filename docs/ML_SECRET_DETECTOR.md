@@ -109,9 +109,72 @@ What this does and does not show:
   to be better than every alternative. It is the concept this project studies, its forward pass is a short dependency-free
   Rust function checked against Python with golden vectors, and its weights ship as one small JSON file.
 - One run, one seed, trees with near-default settings and no confidence intervals, so a gap of a point or two is not
-  evidence of a winner.
+  evidence of a winner. (The network itself has since been trained five times; see the next section. The other models
+  are still single runs.)
 - Key only (the old rule's information): F1 0.55 with 382 false alarms per 1,000 look-alikes. Value only: F1 0.95. The
   value carries most of the signal.
+
+## How stable is it? The same recipe, five times
+
+`python3 ml/secrets/seeds.py` trains the shipped recipe (including the hard-negative pass) five times with different
+seeds, on the same data, with the threshold again chosen on validation, and scores it with the same definitions as the
+baselines (results in `ml/results/secret_seeds.json`, shown in the dashboard's Evidence panel). The first run uses the
+seeds `train.py` uses and reproduces the shipped model's row exactly (F1 0.953, difference +0.000). Like the baselines,
+these are the **model alone at its own threshold**, not the shipped policy, so they are not comparable with the policy
+tables.
+
+| | mean over 5 runs, plus or minus the standard deviation | range | 95% interval from resampling the test rows |
+|---|---|---|---|
+| F1 | 0.954 ± 0.002 | 0.952 to 0.957 | 0.948 to 0.960 |
+| precision | 0.973 ± 0.007 | 0.960 to 0.978 | |
+| recall | 0.936 ± 0.006 | 0.930 to 0.944 | |
+| unseen-format recall | 0.884 ± 0.020 | 0.853 to 0.907 | 0.875 to 0.892 |
+| false alarms per 1,000 real values | 2.1 ± 0.5 | 1.4 to 2.4 | 0.8 to 3.8 |
+
+- F1 barely moves between runs, and the shipped model ranks 4th of 5, so it is not a lucky draw (it is slightly below
+  the average).
+- Recall on formats never seen in training is the least stable number: 0.853 to 0.907 across runs. Quote "about 0.88,
+  give or take 0.02", not a single figure.
+- Calibration (does a score of 0.7 mean about 7 in 10?): the average calibration error is 0.016 on this test mix.
+  Scores around 0.4 to 0.6 were a little over-confident (fewer of those values were really credentials than the score
+  said). Real negatives count three times and mined hard negatives six times in training, and the test set mixes
+  generated and real rows, so the chart describes this test mix, not real-world prevalence.
+- Two different uncertainties are shown and should not be merged: the range across runs is the model's own variation,
+  and the interval comes from resampling the test rows. The dataset has no repository field, so the resampling is by
+  row, not by repository, and the interval for the real-negative false-alarm rate is narrower than it should be.
+
+## Your own labels
+
+The dashboard's Secret check tab has **Real secret** and **Not a secret** buttons for every value. Values the brain
+scores within 0.15 of the alarm bar that applies to them (0.2 when the key name sounds secret, 0.5 otherwise) carry an
+"unsure: your call" tag; `/unsure` in the terminal lists them nearest first and `/labels` shows what has been saved.
+
+Each verdict is one JSON line in `~/.pipechecker/feedback.jsonl` (mode 600). The line holds the model's input features
+(the hashed sparse entries and the 14 numbers), the key name, place, job, file path, the brain's score and flags, and
+the featurizer version and sizes, so a later change to the features cannot be mixed in silently. It does **not** hold
+the value: the page never sends it, the server re-reads the file and finds the value by file, job, key, place and
+which occurrence it is, and refuses the label if the masked preview or length no longer matches. Features are not
+encryption: someone who holds the file could confirm a short, guessable password by guessing it, so keep the file
+private and delete it to remove your verdicts.
+
+`python3 ml/secrets/feedback.py` reports how well the shipped brain, and the old rule, agree with your verdicts. For a
+fair measurement label values the brain has not seen: files marked "unseen by the brain" in the dashboard, or your own
+repositories. The public workflows in `~/PipeChecker-Samples` come from the same 3,302 files whose real values are in
+the training data, so agreement measured on most of them is inflated. With at least 50 verdicts and 10 of each kind it
+also trains a candidate. Verdicts whose features equal a validation or test row are dropped first (and counted in the
+report), because otherwise they would leak those rows into training and flatter the standard test. Half of the
+remaining verdicts go into training (counting five times each), the other half stay out, and the candidate is compared
+with the same recipe trained without feedback, on those held-out verdicts and on the standard test set. It never
+overwrites the shipped weights and does not save the candidate. With a few dozen verdicts this is a measurement, not an
+upgrade.
+
+## Why this score
+
+In the dashboard's Test a value panel (and with `/why NAME value` in the terminal) each character of a typed value is
+shaded by what changes if it is removed, and the name and the value are scored with a neutral stand-in to show how much
+each contributes. This describes what the model does with that input, not proof of why a human would call the value a
+secret, it only covers the first 48 characters, and it is only offered for values you type. Values from your files stay
+masked everywhere.
 
 ## Limits
 
