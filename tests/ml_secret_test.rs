@@ -127,6 +127,12 @@ fn exact_prefilter_rules() {
         ("KEY", "./keys/ci.pem"),
         ("GIT_COMMIT", "3f2a9c1d4e5b6a7f8091a2b3c4d5e6f708192a3b"),
         ("RELEASE_SHA256", &"ab".repeat(32)),
+        // a key fingerprint names a key; it does not open anything (found on a real GitLab file)
+        ("fingerprint", "37D2C98789D8311948394E3E41E7044E1DBA2E89"),
+        (
+            "GPG_FINGERPRINT",
+            "37d2c98789d8311948394e3e41e7044e1dba2e89",
+        ),
         ("CFLAGS", "-Dfoo=bar -O2"),
         ("MAVEN_OPTS", "-Xmx2g -XX:+UseG1GC"),
         ("filters", "src:\n  - 'apps/**'"),

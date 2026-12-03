@@ -406,10 +406,10 @@ nothing to be compared with; what they share is that all three are identifier-li
 - *No retraining.* Eight flags are too few to learn from, training on these same files would leak the test, and the
   shipped weights are pinned by goldens, the README numbers and the dashboard tests. A retrain needs a split by
   repository decided up front, and shipping new weights is a release decision.
-- *One cheap candidate, not applied:* the 40-character hex GPG fingerprint passed the exact filters because
-  `fingerprint` is not among the key names `is_digest_under_digest_key` treats as digests (`sha`, `commit`, `hash`,
-  `digest`, `checksum`, ...). Adding it would skip that value. It is not applied because the README and
-  `proof.json` numbers were computed with the current filters; changing them means re-running the evaluation.
+- *One cheap fix, now applied:* the 40-character hex GPG fingerprint passed the exact filters because `fingerprint`
+  was not among the key names `is_digest_under_digest_key` treats as digests. It is now. Re-running
+  `ml/secrets/evaluate.py` after the change gives identical numbers on the GitHub corpus (the same 701 exact-rule and 10
+  model flags) and identical weights and thresholds, so nothing in the README or `proof.json` moved.
 
 **Limits.** No labelled positives exist for these providers, so precision here is an estimate from eight values and
 recall is not measured at all. The files are found through GitHub, so the GitLab ones are mostly mirrors and small

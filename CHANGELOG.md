@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `models::Issue` has a new public field, `ml_score: Option<f32>`. Code that builds an `Issue` with a struct literal outside this crate needs `ml_score: None` (or use the constructors, which are unchanged). Under Cargo's version rules this is a breaking change for the library API, so the next release number should account for it.
 
 ### Fixed
-- Documentation gaps in the doc index, the layout list and `ml/README.md`.
+- PC006 no longer flags a key fingerprint (a 40-character hex value under a key named like `fingerprint` or `GPG_FINGERPRINT`): it names a key, it does not open anything. Found by the GitLab check; re-running `ml/secrets/evaluate.py` gives the same numbers as before on the GitHub corpus, and the shipped weights and thresholds are unchanged.
+- Documentation gaps- Documentation gaps in the doc index, the layout list and `ml/README.md`.
 
 ## [0.5.1] - 2026-12-03
 

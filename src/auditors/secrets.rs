@@ -513,7 +513,7 @@ pub fn exact_skip_reason(key: &str, value: &str) -> Option<&'static str> {
 }
 
 /// A git object id or checksum (all hex, 32/40/56/64/96/128 chars) under a key that names a hash, such as
-/// `COMMIT`, `GITLEAKS_SHA256` or `rev`. Such values identify content; they do not grant access.
+/// `COMMIT`, `GITLEAKS_SHA256`, `GPG_FINGERPRINT` or `rev`. Such values identify content; they do not grant access.
 fn is_digest_under_digest_key(key: &str, v: &str) -> bool {
     let hashy_key = key
         .to_ascii_lowercase()
@@ -524,6 +524,7 @@ fn is_digest_under_digest_key(key: &str, v: &str) -> bool {
                 || w.starts_with("hash")
                 || w.starts_with("digest")
                 || w.starts_with("checksum")
+                || w.starts_with("fingerprint")
                 || w == "ref"
                 || w == "rev"
                 || w == "revision"
