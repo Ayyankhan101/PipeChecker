@@ -185,8 +185,8 @@ def baselines(th):
             for k, lab in order]
     return hbars(th, "Is a neural network the right tool?",
                  "F1 of four models trained on the same data. Trees match or beat the network.",
-                 rows, 1.0, "Same split and thresholds for all four. Blue is the shipped model. "
-                 "Source: ml/results/secret_baselines.json.",
+                 rows, 1.0, "Same data and split; each model uses its own validation-chosen threshold. "
+                 "Blue is the shipped model.\nSource: ml/results/secret_baselines.json.",
                  "Bar chart of F1: " + "; ".join(f"{a[0]} {a[3]}" for a in rows) + ". Gradient-boosted trees score highest.")
 
 
@@ -257,7 +257,7 @@ def training(th):
 
 def calibration(th):
     cal = PROOF["seeds"]["calibration"]
-    ece = PROOF["seeds"]["ece"]
+    ece, ece1 = PROOF["seeds"]["ece"], PROOF["seeds"]["ece_run1"]
     h, size = 476, 280
     x0, y0 = 64, 100
     lo_n, hi_n = cal[0]["n"], cal[-1]["n"]
@@ -266,7 +266,7 @@ def calibration(th):
                   "Reliability diagram: mean predicted score against the fraction of values that really are secrets, "
                   "in ten score bins. Points near the diagonal mean the score can be read as a probability.", th),
          header("Does a score of 0.8 mean about 80%?",
-                f"Predicted score against what really was a secret, ten bins, expected calibration error {ece:.3f}.")]
+                f"Ten bins from run 1: calibration error {ece1:.3f} ({ece:.3f} averaged over 5 runs).")]
     for t in (0, 0.25, 0.5, 0.75, 1.0):
         gx, gy = scale(t, 0, 1, x0, x0 + size), scale(t, 0, 1, y0 + size, y0)
         o.append(f'<path class="grid" d="M{n(x0)},{n(gy)} H{n(x0 + size)}"/>')

@@ -418,7 +418,7 @@ function drawCal() {
     }),
   );
   const mid = cal.slice(1, -1).map((c) => c.n);
-  $('#calNote').textContent = `Expected calibration error ${state.proof.seeds.ece.toFixed(3)} (run 1 of 5). ${cal[0].n.toLocaleString('en')} held-out values land in the lowest bin and ${cal.at(-1).n.toLocaleString('en')} in the highest; each bin between holds only ${Math.min(...mid)} to ${Math.max(...mid)}, so those points are noisy.`;
+  $('#calNote').textContent = `Expected calibration error ${state.proof.seeds.ece_run1.toFixed(3)} for this run, ${state.proof.seeds.ece.toFixed(3)} averaged over 5 runs. ${cal[0].n.toLocaleString('en')} held-out values land in the lowest bin and ${cal.at(-1).n.toLocaleString('en')} in the highest; each bin between holds only ${Math.min(...mid)} to ${Math.max(...mid)}, so those points are noisy.`;
 }
 
 function chips(el, labels, onpick, start = 0) {

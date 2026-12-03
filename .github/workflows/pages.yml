@@ -2,7 +2,8 @@ name: Pages
 
 # The live page (site/), published on every push to main that touches it. It is built from the repo's own files:
 # the findings come from the real release binary run over site/samples, and the weights and evidence numbers are
-# copied from src/, so nothing is committed twice and the page cannot drift from the tool.
+# copied from src/, so nothing is committed twice. Any change under src/ (new messages, a new version) rebuilds it, so
+# the page cannot drift from the tool.
 #
 # One-time setup by the repository owner: Settings > Pages > Build and deployment > Source = GitHub Actions.
 # Until then the deploy step fails and nothing is published; the rest of the project is not affected.
@@ -11,6 +12,9 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - 'src/gui/proof.json'
       - 'src/ml/secret_model.json'
       - 'tests/ui/harness.mjs'

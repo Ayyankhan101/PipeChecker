@@ -15,7 +15,7 @@ Why so strict: the experiments already in `ml/` mostly failed their own tests.
 | Anomaly scoring of workflows | not shipped | it measured size and rare words, not misconfiguration |
 | Job duration from the config | not shipped | ranks jobs well (Spearman 0.65) but half are off by more than 2x |
 | Rank findings by how often they get fixed | not shipped | AUC 0.696 against 0.695 for plain severity order |
-| Bigger network | not tried again | gradient-boosted trees already score slightly higher (F1 0.97 against 0.95) |
+| Bigger network | not planned | gradient-boosted trees already score slightly higher than the shipped network (F1 0.97 against 0.95), so more capacity is not what is missing |
 
 Also ruled out: a language model inside the linter. PipeChecker runs offline, in milliseconds, with no network, and its findings must be reproducible.
 
