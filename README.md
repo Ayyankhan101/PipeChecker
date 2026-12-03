@@ -204,7 +204,7 @@ Findings appear as annotations on the pull request (`format: github`, the defaul
 src/parsers/      GitHub, GitLab and CircleCI parsers      src/auditors/     one module per rule family
 src/auditors/secrets.rs, secret_model.rs   exact filters + the neural network (weights: src/ml/secret_model.json)
 src/gui*.rs, src/gui/   web dashboard           src/hack.rs   animated terminal UI
-ml/               training code, results and dashboard builders (see ml/README.md)
+ml/               training code, experiments, results and the numbers behind the dashboard's Evidence panel (see ml/README.md)
 ```
 
 More: [docs/](docs/index.md) · [CHANGELOG](CHANGELOG.md) · [Contributing](docs/CONTRIBUTING.md)
