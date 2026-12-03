@@ -202,32 +202,38 @@
   {
    "pattern": "\\bgh\\s+pr\\b",
    "scope": "pull-requests",
-   "level": "write"
+   "level": "write",
+   "label": "gh pr"
   },
   {
    "pattern": "\\bgh\\s+issue\\b",
    "scope": "issues",
-   "level": "write"
+   "level": "write",
+   "label": "gh issue"
   },
   {
    "pattern": "\\bgh\\s+release\\b",
    "scope": "contents",
-   "level": "write"
+   "level": "write",
+   "label": "gh release"
   },
   {
    "pattern": "\\bgit\\s+push\\b",
    "scope": "contents",
-   "level": "write"
+   "level": "write",
+   "label": "git push"
   },
   {
    "pattern": "\\bgit\\s+tag\\b",
    "scope": "contents",
-   "level": "read"
+   "level": "read",
+   "label": "git tag"
   },
   {
    "pattern": "\\bgh\\s+run\\b",
    "scope": "actions",
-   "level": "read"
+   "level": "read",
+   "label": "gh run"
   }
  ]
 }

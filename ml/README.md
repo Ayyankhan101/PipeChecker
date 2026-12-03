@@ -319,6 +319,46 @@ whitespace gave the best real-value result. Higher synthetic scores do not guara
 values are reported by repository split. (3) Positives are generated from public formats (gitleaks, MIT licence), not
 leaked secrets.
 
+## Can a model suggest a job's `permissions:`? (`permissions/analyze.py`, ML roadmap stage M3)
+
+PC014 used to say "add permissions" and stop. The question: from what a job does (its actions, their inputs, shell
+commands that call the GitHub API or push, whether it passes the token, the workflow's events), can a model say which
+permissions it needs? The labels are not PipeChecker's own output: they are the `permissions:` blocks people wrote in
+the corpus, 4,212 samples from 191 repositories (2,548 jobs with their own block, 1,664 workflows with a top-level
+block). Everything is scored on **held-out repositories** (5-fold, grouped by repo). The largest repo is 7% of the
+samples. The ship gate was written in the script's docstring before any result: the learned model had to beat a hand
+table by 0.05 in exact-match rate and not under-grant more.
+
+| Method (held-out repos) | Exact match | Gives too little (workflow would break) | Gives too much | Write scopes found |
+|---|---|---|---|---|
+| Always `contents: read` | 0.394 | 0.546 | 0.060 | 0.000 |
+| Hand table, as first written | 0.449 | 0.478 | 0.073 | 0.326 |
+| **Hand table, revised (ships)** | **0.461** | 0.483 | 0.056 | 0.323 |
+| Learned, per-scope logistic regression (best of 3 thresholds) | 0.483 | 0.393 | 0.124 | 0.433 |
+
+**The gate failed.** The learned model beats the first hand table by 0.034 in exact match, not 0.05 (95% interval of
+the gain, resampling whole repos: 0.011 to 0.056). It gives too little less often, but it gives too much more often
+(0.124 against 0.073): that is the threshold trade-off, not a second win. Three thresholds were tried on the same
+folds, so even this number is a little optimistic. So the model does not ship. **A lookup table ships, and it is not ML.**
+
+**Review after the first run.** The worst mistake for a least-privilege helper is suggesting a write scope a job does
+not need, which the table above counts only softly. So the precision of each suggested item was measured (how often a
+person granted at least that). For write scopes: `security-events` 100%, `id-token` 99% (after the change below),
+`issues` 83%, `packages` 80%, `contents` 69%, `pull-requests` 66%. The weak ones come from shell triggers such as
+`git push` and `gh pr`, which do not always write. Two entries in the first table were conditional in the actions'
+own documentation, so the shipped table makes them conditional: `id-token: write` only when the inputs show an OIDC
+login, `packages: write` only for the GitHub registry, and a guess for `actions/github-script` was dropped. This
+revised table was changed after seeing the evaluation, which is why it is labelled "revised"; the first table's numbers
+are kept above, and the script reproduces both (`src/ml/permissions_table.json` is the shipped one).
+
+**What PC014 now says.** "From what its steps use, this job needs at least: contents: write (softprops/action-gh-release)
+..." with the action or command behind each scope, and the generic advice when nothing in the table matches. It is a
+lower bound: the table finds the exact block only 46% of the time on human labels, and the suggestion says so.
+
+**Limits.** The labels are what people chose, not what is minimal, and many over-grant. Every sample is a job where a
+person wrote a `permissions:` block, usually in a more security-minded repo; PC014 fires on jobs that have none, so the
+numbers do not transfer unchanged. Public workflows of active repositories only. Reusable-workflow calls are left out.
+
 ## Does the secret model carry over to GitLab CI and CircleCI? (`scrape_other.py`, `secrets/crossprovider.py`)
 
 The shipped model was trained on GitHub Actions workflows only. PC006 also runs on GitLab CI (`variables:`) and

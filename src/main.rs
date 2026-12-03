@@ -362,7 +362,10 @@ fn explain_rule(code: &str) {
              the repository-level GITHUB_TOKEN permissions, which may be 'write-all' \
              by default. This violates the principle of least privilege and can allow \
              a compromised action to write to your repository. Add a 'permissions:' \
-             block to each job (or at the top level) to restrict access. \
+             block to each job (or at the top level) to restrict access. The suggestion \
+             names the scopes the job's actions and commands need at least (from a lookup \
+             table of what well-known actions require); it is a starting point, not a \
+             promise that the job will pass. \
              See: https://docs.github.com/en/actions/security-guides/automatic-token-authentication",
         ),
         (

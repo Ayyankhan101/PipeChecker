@@ -207,7 +207,7 @@ One model ships today. The rest of [`ml/`](ml/README.md) is a record of experime
   </picture>
 </p>
 
-The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. It flagged none of 371 CircleCI values and 8 of 840 GitLab values, about 5 times the rate on GitHub values it never trained on, with an interval (1.9x to 15x) too wide to pass or fail the planned 3x gate; the write-up says what the 8 flags were and what was not done about it. Next in line: a least-privilege `permissions:` suggester and a tree-plus-network ensemble, each only if it beats a plain baseline.
+The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. It flagged none of 371 CircleCI values and 8 of 840 GitLab values, about 5 times the rate on GitHub values it never trained on, with an interval (1.9x to 15x) too wide to pass or fail the planned 3x gate; the write-up says what the 8 flags were and what was not done about it. The `permissions:` suggester was tried next: a learned model did not clear its gate against a plain table (0.483 against 0.449 exact match, 0.05 needed), so PC014 now names the permissions a job needs at least from a lookup table, and says it is not ML. Still ideas: a tree-plus-network ensemble for the secret check, each only if it beats a plain baseline.
 
 ## What it checks
 
