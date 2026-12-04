@@ -58,7 +58,7 @@ pub fn risky_expressions(text: &str) -> Vec<String> {
     found
 }
 
-/// Expressions in [`LIMITED_CONTEXTS`] (and not in the main list), each once, as written.
+/// Expressions in the limited-contexts list (and not in the main list), each once, as written.
 pub fn limited_expressions(text: &str) -> Vec<String> {
     let expr = EXPRESSION.get_or_init(|| Regex::new(r"\$\{\{(.*?)\}\}").unwrap());
     let risky = RISKY.get_or_init(|| Regex::new(RISKY_CONTEXTS).unwrap());
