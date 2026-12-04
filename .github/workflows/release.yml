@@ -98,6 +98,11 @@ jobs:
           merge-multiple: true
           path: npm
 
+      # npm does not render Mermaid and may not resolve the README's light/dark images, so the package page gets
+      # the short README (absolute links, no diagrams). Only the runner's copy changes; the repo's README does not.
+      - name: Use the short README for npm
+        run: cp docs/PACKAGE_README.md README.md
+
       - name: Publish to npm
         run: |
           chmod +x npm/pipechecker-*
