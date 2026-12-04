@@ -39,6 +39,11 @@ jobs:
         run: cargo doc --no-deps --document-private-items
         env:
           RUSTDOCFLAGS: -D warnings
+      # The README charts are written from src/gui/proof.json; a result that changed without new pictures fails here.
+      - name: README charts are current
+        run: |
+          python3 docs/assets/make_charts.py
+          test -z "$(git status --porcelain docs/assets)" || { git status --short docs/assets; git diff --stat docs/assets; exit 1; }
 
   security:
     name: Security

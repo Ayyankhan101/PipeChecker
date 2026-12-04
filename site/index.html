@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PipeChecker live</title>
+<meta name="description" content="Click through the real findings of PipeChecker on sample pipelines, and score a value with the shipped secret-detection network, running in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="https://github.com/Ayyankhan101/PipeChecker">PipeChecker <span id="ver"></span></a>
+    <nav>
+      <a href="#flow">Pipeline</a><a href="#values">Secrets</a><a href="#lab">Try a value</a><a href="#evidence">Evidence</a>
+      <button id="theme" class="btn" type="button" aria-label="Switch between light and dark">◐</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>PipeChecker, live</h1>
+    <p>This page runs on the tool's own output. The findings are what <code>pipechecker</code> printed for four small made-up pipelines when this page was built, and the secret scorer is the shipped 64-neuron network running in your browser. What you type never leaves this page.</p>
+    <noscript><p class="note">This page needs JavaScript. The <a href="https://github.com/Ayyankhan101/PipeChecker#readme">README</a> has the same pictures as images.</p></noscript>
+  </section>
+
+  <section id="flow">
+    <h2><span>1</span> Read a pipeline</h2>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Sample pipelines"></div>
+    <p id="blurb" class="lead"></p>
+    <div class="grid2">
+      <div class="card">
+        <div class="head"><b>Job graph</b><span class="muted">arrows run from a job to the jobs that wait for it · click a job</span></div>
+        <svg id="graph" role="img" aria-label="Job graph"></svg>
+        <div class="legend" id="graphLegend"></div>
+      </div>
+      <div class="card">
+        <div class="head"><b id="probTitle">Problems</b><button id="clearJob" class="btn small" type="button" hidden>show all</button></div>
+        <ul id="problems" class="problems"></ul>
+      </div>
+    </div>
+    <div class="card">
+      <div class="head"><b>Source</b><span class="muted" id="srcNote">click a problem to find its line</span></div>
+      <pre id="source" class="source" tabindex="0"></pre>
+    </div>
+  </section>
+
+  <section id="values">
+    <h2><span>2</span> Which values could be passwords</h2>
+    <p class="lead">For every <code>env:</code> and <code>with:</code> value in the pipeline above, the old name-based rule and the network each give a verdict. Exact filters skip the obvious cases (references, numbers, versions, hashes) before the network sees them.</p>
+    <div class="card scroll"><table id="valueTable" class="values"></table></div>
+  </section>
+
+  <section id="lab">
+    <h2><span>3</span> Score a value yourself</h2>
+    <p class="lead">Type a name and a value. The network reads the characters of the value, its shape and the words in the name. <b>Nothing is sent anywhere.</b> Use made-up values, not real credentials.</p>
+    <div class="card">
+      <div class="presets" id="presets"></div>
+      <div class="labform">
+        <label>Name <input id="lk" type="text" value="DEPLOY_PASSWORD" autocomplete="off" spellcheck="false"></label>
+        <label>Value <input id="lv" type="text" value="Zx9Qm2LkP7vR4tYw8NcB3hJf" autocomplete="off" spellcheck="false"></label>
+        <label>Where <select id="lw"><option value="env-step">env: (a step or job)</option><option value="with">with: (an action input)</option></select></label>
+      </div>
+      <div class="result">
+        <div class="big"><span id="scoreNum">0.00</span><small>score</small></div>
+        <div class="meter" id="meter"><i id="meterFill"></i><b class="tick" style="left:20%"></b><b class="tick" style="left:50%"></b></div>
+        <p id="verdict" class="verdict"></p>
+      </div>
+      <p class="muted small">The real tool runs exact filters first (empty, reference, number, version, path, plain text, hash). This box is the network alone, so a value those filters would skip can still score high here.</p>
+      <div class="head"><b>The 64 neurons</b><span class="muted">each bar is one neuron's vote: <i class="dot orange"></i> towards secret, <i class="dot blue"></i> towards harmless</span></div>
+      <svg id="neurons" role="img" aria-label="Votes of the 64 neurons"></svg>
+      <p id="sum" class="muted small"></p>
+      <div class="grid2 tight">
+        <div><div class="head"><b>What it saw</b></div><dl id="seen" class="seen"></dl></div>
+        <div><div class="head"><b>Why this score?</b><button id="whyBtn" class="btn small" type="button">Remove each piece and rescore</button></div><div id="whyBox" class="why muted small">Press the button: the value is rescored with each character removed, and the characters that moved the score are coloured.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="evidence">
+    <h2><span>4</span> The evidence</h2>
+    <p class="lead">These are the numbers behind the detector. Hover any bar or point. The test values are generated from public key formats, not leaked secrets, so precision on real data rests on a handful of values; the <a href="https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ML_SECRET_DETECTOR.md">write-up</a> says so, and so does the fact that gradient-boosted trees score a little higher than this network.</p>
+    <div class="card">
+      <div class="head"><b>Four detectors, same held-out test</b><div class="chips" id="metricChips" role="tablist" aria-label="Metric"></div></div>
+      <svg id="chartPolicies" role="img" aria-label="Held-out comparison"></svg>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="head"><b>Training</b><div class="chips" id="trainChips" role="tablist" aria-label="Training metric"></div></div>
+        <svg id="chartTrain" role="img" aria-label="Training curves"></svg>
+        <div class="legend"><span><i class="dot orange"></i>Stage 1</span><span><i class="dot blue"></i>Stage 2 (shipped)</span></div>
+      </div>
+      <div class="card">
+        <div class="head"><b>Is a score a probability?</b></div>
+        <svg id="chartCal" role="img" aria-label="Calibration"></svg>
+        <p class="muted small" id="calNote"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Built from <code id="builtWith"></code>. Code, training scripts and the full write-up: <a href="https://github.com/Ayyankhan101/PipeChecker">github.com/Ayyankhan101/PipeChecker</a>. Install: <code>cargo install pipechecker</code> or <code>npm install -g pipechecker</code>, then <code>pipechecker gui</code> for the full dashboard.</p>
+</footer>
+<div id="tip" class="tip" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

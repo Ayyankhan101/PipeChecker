@@ -10,6 +10,9 @@
 ## The learned secret detector
 - [ML secret detector](ML_SECRET_DETECTOR.md): how the neural network works, how it was trained, measured results and limits.
 
+## Where ML goes next
+- [ML roadmap](ML_ROADMAP.md): ranked stages for more learned checks, each with the plain baseline it has to beat and what happens if it does not.
+
 ## Experiments and data
 - [ML experiments](../ml/README.md): the graph-network study, run-time prediction, and the two roadmap experiments that did not ship (job time from the config, which findings people fix), with their numbers and ship gates.
 

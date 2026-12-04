@@ -1,8 +1,15 @@
 # PipeChecker
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
+    <img alt="Three job graphs: build, test, deploy is fine; build and deploy waiting on each other is PC005, a circular dependency; lint needing a missing job is PC004" src="docs/assets/hero-light.svg" width="720">
+  </picture>
+</p>
+
 **Catch CI/CD pipeline mistakes on your laptop, before you push.** PipeChecker reads GitHub Actions, GitLab CI and CircleCI files, finds broken job graphs, missing time limits, risky permissions and hardcoded secrets, and tells you how to fix them. Its secret check is backed by a small neural network trained on real workflows.
 
-[![CI](https://github.com/Ayyankhan101/PipeChecker/actions/workflows/ci.yml/badge.svg)](https://github.com/Ayyankhan101/PipeChecker/actions/workflows/ci.yml)
+[![CI](https://github.com/Ayyankhan101/PipeChecker/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Ayyankhan101/PipeChecker/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/pipechecker.svg)](https://crates.io/crates/pipechecker)
 [![npm](https://img.shields.io/npm/v/pipechecker.svg)](https://www.npmjs.com/package/pipechecker)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue)](LICENSE-MIT)
@@ -34,6 +41,26 @@ Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations 
 
 Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; info never fails a run), `2` the tool could not do what you asked (broken config, no base branch for `--diff`, unreadable baseline).
 
+## See it
+
+The dashboard (`pipechecker gui`) draws every pipeline's jobs as a graph, lists the problems with a fix for each, and shows, for every value that could be a password, the old rule's verdict next to the neural network's.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-flow-dark.png">
+    <img alt="Dashboard Flow view: a pipeline drawn as a job graph with problem badges on the jobs" src="docs/assets/dashboard-flow-light.png" width="720">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-secrets-dark.png">
+    <img alt="Dashboard Secret check: each value with the old rule verdict, the learned detector score and a reason" src="docs/assets/dashboard-secrets-light.png" width="720">
+  </picture>
+</p>
+
+**Try it in the browser:** the [live page](https://ayyankhan101.github.io/PipeChecker/) lets you click through real findings on sample pipelines, type a value and watch the 64-neuron detector score it, and hover the evidence charts. It runs the shipped weights through a JavaScript port of the feature code, and a test checks the port against the Rust scores. (The screenshots above are generated from synthetic workflows, not third-party files.)
+
 ## Three ways to look at it
 
 | | Command | What you get |
@@ -43,6 +70,9 @@ Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; inf
 | **Web dashboard** | `pipechecker gui` | Pick a folder: every pipeline with its problems, the jobs as an animated graph, a terminal that runs the real command, and for every value that could be a password the old rule next to the neural network |
 
 `pipechecker hack` needs a terminal of at least 100x34. Keys: `space` pause, `←/→` next file, `r` replay, `s` skip, `+/-` speed, `[ ]` choose which value the neural core shows, `q` quit. With no file it scans the workflows in the current folder, then six built-in demos.
+
+<details>
+<summary>What <code>pipechecker hack</code> looks like (a captured frame)</summary>
 
 ```
 ┌╡ SOURCE · demo:risky ╞───────────────────┐┌╡ JOB GRAPH ╞─────────────────────────────────────────────┐
@@ -77,42 +107,57 @@ Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; inf
  q quit · space pause · ←/→ file · r replay · s skip · +/- speed · [ ] value · ↑↓ scroll    LIVE 4/8 x1
 ```
 
+</details>
+
 `pipechecker gui` listens on `127.0.0.1` only (default port 7878; if it is busy it uses the next free one). **Change…** next to the folder name opens a system window (macOS) or takes a pasted path, and the dashboard finds every YAML file under the folder and checks them all. The left list is sorted worst first, the middle panel shows the pipeline's jobs as an animated **Flow** graph (or the **Code**), and the right panel lists the **Problems** and a **Secret check**: for every value that could be a password, the old rule's verdict next to the brain's, with a score and a reason. **Test a value** lets you type one and watch the 64 neurons, and **Why this score?** shows which characters moved it. **Evidence** has the held-out numbers, five training runs and a calibration chart. The **terminal** along the bottom really runs `pipechecker` for every file you click and for anything you type; start a line with `/` for dashboard commands (`/help` lists them). **Real secret** and **Not a secret** buttons keep your verdicts as model features, never the values, in `~/.pipechecker/feedback.jsonl`. Light and dark follow your system. `--no-open` skips opening the browser.
 
 ## How it works
 
-```
- .github/workflows/*.yml                                      ┌──────────────────────────────┐
- .gitlab-ci.yml          ┌────────┐   ┌──────────┐            │ auditors  PC001 … PC028      │   ┌─────────────┐
- .circleci/config.yml ──▶│ parser │──▶│ Pipeline │──────────▶ │  syntax · job graph · pins · │──▶│   report    │
-                         └────────┘   │ jobs     │            │  timeouts · permissions ·    │   │ text · JSON │
-                                      │ steps    │            │  cost · secrets (PC006)      │   │ SARIF · TUI │
-                                      │ env      │            └──────────────┬───────────────┘   │ dashboard   │
-                                      └──────────┘                           │ every env:/with:  └─────────────┘
-                                                                             ▼ value
-                                                                  learned secret detector
+Files go through a parser into one common `Pipeline` model; every auditor reads that model, and every value that could be a password also goes to the learned detector. The report comes out as text, JSON, SARIF, GitHub annotations, the terminal UI or the dashboard.
+
+```mermaid
+flowchart LR
+  A[".github/workflows/*.yml<br/>.gitlab-ci.yml<br/>.circleci/config.yml"] --> B[parser]
+  B --> C["Pipeline<br/>jobs · steps · env"]
+  C --> D["auditors PC001 … PC028<br/>syntax · job graph · pins · timeouts<br/>permissions · cost · secrets"]
+  C -- "every env: / with: value" --> E["learned secret<br/>detector (PC006)"]
+  E --> D
+  D --> F["report<br/>text · JSON · SARIF · annotations<br/>terminal UI · dashboard"]
 ```
 
-**Job graph checks** work on the `needs:` edges:
-
-```
-  build ──▶ test ──▶ deploy              build ◀──▶ deploy              lint ──▶ ??? (no such job)
-  fine                                   PC005  loop, never starts      PC004  missing dependency
-```
+**Job graph checks** work on the `needs:` edges. The picture at the top of this page shows the three cases: a fine order, a loop that never starts (PC005) and a dependency on a job that does not exist (PC004).
 
 ## The learned secret detector (PC006)
 
 A name-based rule flags `TOKEN_URL: https://…/token` and misses a random-looking `PASSWORD`. PipeChecker keeps the exact rules for obvious cases and hands the rest to a 64-neuron network that reads the value itself.
 
+```mermaid
+flowchart TD
+  V["env: / with: value"] --> F{"exact filters match?<br/>empty · reference · number · version · path · text · hash"}
+  F -- yes --> S["skip"]
+  F -- no --> N["character pieces + 14 numbers<br/>64 neurons, score 0 to 1"]
+  N --> R{"name looks secret AND score ≥ 0.2<br/>OR score ≥ 0.5"}
+  R -- yes --> A["PC006 alarm"]
+  R -- no --> Q["quiet"]
 ```
- env:/with: value ─▶ exact filters ──── empty · ${{ ref }} · number · version · path · text · hash ──▶ skip
-                          │ anything else
-                          ▼
-              character pieces + 14 numbers ─▶ 64 neurons ─▶ score 0…1
-                          │
-                          ▼
-        (name looks secret AND score ≥ 0.2)  OR  score ≥ 0.5  ──▶ PC006 alarm
-```
+
+What it changes on 3,300 real public workflows (31,667 values):
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/funnel-dark.svg">
+    <img alt="Bar chart: the original rule flags 1,349 real values, exact filters 701, the shipped model 10, of which 6 look like real keys" src="docs/assets/funnel-light.svg" width="720">
+  </picture>
+</p>
+
+And on the held-out test, where the right answers are known:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/false-alarms-dark.svg">
+    <img alt="Bar chart of false alarms per 1,000 look-alike values: original rule 457.7, rule plus exact filters 334.7, previous model 137.4, shipped model 35.2" src="docs/assets/false-alarms-light.svg" width="720">
+  </picture>
+</p>
 
 | Measured | Original rule | This detector |
 |---|---|---|
@@ -121,9 +166,60 @@ A name-based rule flags `TOKEN_URL: https://…/token` and misses a random-looki
 | F1 on the held-out test | 0.63 | 0.94 |
 | Cost | | about 20 µs per value, 855 KB inside the binary |
 
-The positives are generated from community credential formats, not leaked secrets, so precision on real data rests on a handful of values. Details, data and limits: [docs/ML_SECRET_DETECTOR.md](docs/ML_SECRET_DETECTOR.md). Turn it off with `ml_secret_detection: false`. The dashboard's Proof page shows the evidence, the training curve and the code.
+**A neural network is not obviously the right tool here, and the repo says so.** On the same data, gradient-boosted trees score a little higher than the shipped network, and logistic regression is close:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/baselines-dark.svg">
+    <img alt="Bar chart of F1: entropy only 0.622, logistic regression 0.940, gradient-boosted trees 0.969, neural network 0.953" src="docs/assets/baselines-light.svg" width="720">
+  </picture>
+</p>
+
+The positives are generated from community credential formats, not leaked secrets, so precision on real data rests on a handful of values. Details, data and limits: [docs/ML_SECRET_DETECTOR.md](docs/ML_SECRET_DETECTOR.md). Turn it off with `ml_secret_detection: false`. The dashboard's Evidence page shows the same numbers.
+
+<details>
+<summary>More evidence: training curves and calibration</summary>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/training-dark.svg">
+    <img alt="Two line charts, training loss and validation average precision per epoch, for two training stages; the shipped stage 2 peaks at epoch 6" src="docs/assets/training-light.svg" width="720">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/calibration-dark.svg">
+    <img alt="Reliability diagram: mean predicted score against the fraction that were secrets, in ten bins, close to the diagonal" src="docs/assets/calibration-light.svg" width="720">
+  </picture>
+</p>
+
+</details>
+
+## Where ML goes next
+
+One model ships today. The rest of [`ml/`](ml/README.md) is a record of experiments that were measured and, mostly, not shipped: a graph network used as a second opinion, job-time prediction and fix-rate ranking all failed their own tests. That is why the next stages are gated: each has to beat a plain non-ML baseline on held-out repositories, using labels PipeChecker did not produce itself, or it does not ship.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fix-rates-dark.svg">
+    <img alt="Bar chart of how often each rule's findings get fixed, from PC014 at 18.1 percent to PC016 at 0 percent, against an overall rate of 5.8 percent" src="docs/assets/fix-rates-light.svg" width="720">
+  </picture>
+</p>
+
+The ranked plan (show the model's score on every learned finding, check it on GitLab and CircleCI input, a least-privilege `permissions:` suggester, and more) is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md).
 
 ## What it checks
+
+```mermaid
+pie showData title 27 rules by group
+  "Structure" : 9
+  "Job graph" : 2
+  "Secrets" : 4
+  "Reproducibility" : 3
+  "Time and cost" : 5
+  "Safety" : 4
+```
 
 | Group | Rules |
 |---|---|
@@ -204,6 +300,7 @@ Findings appear as annotations on the pull request (`format: github`, the defaul
 src/parsers/      GitHub, GitLab and CircleCI parsers      src/auditors/     one module per rule family
 src/auditors/secrets.rs, secret_model.rs   exact filters + the neural network (weights: src/ml/secret_model.json)
 src/gui*.rs, src/gui/   web dashboard           src/hack.rs   animated terminal UI
+site/             the live page (plain JS, built into GitHub Pages)       docs/assets/   README charts, made by make_charts.py
 ml/               training code, experiments, results and the numbers behind the dashboard's Evidence panel (see ml/README.md)
 ```
 

@@ -81,14 +81,16 @@ jobs:
 `,
 };
 
-export async function startServer() {
+// `files` is a map of file name to text; the default is the five synthetic workflows above. The live page's build
+// (site/build.mjs) passes its own sample pipelines to get the tool's real answers for them.
+export async function startServer(files = WORKFLOWS) {
   if (!bin) throw new Error('no pipechecker binary: run `cargo build` first, or set PIPECHECKER_BIN');
   const dir = mkdtempSync(join(tmpdir(), 'pc-ui-'));
   const home = join(dir, 'home');
   const work = join(dir, 'work');
   mkdirSync(home);
   mkdirSync(work);
-  for (const [name, text] of Object.entries(WORKFLOWS)) writeFileSync(join(work, name), text);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(work, name), text);
   const child = spawn(bin, ['gui', '--port', '0', '--no-open', '--dir', work], {
     env: { ...process.env, HOME: home, USERPROFILE: home },
   });

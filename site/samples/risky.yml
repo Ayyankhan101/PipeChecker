@@ -1,0 +1,22 @@
+name: Deploy with a few mistakes
+on:
+  push:
+    branches: [main]
+env:
+  NODE_VERSION: 20
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      RELEASE_COMMIT: 3f2a9c1d4e5b6a7f8091a2b3c4d5e6f708192a3b
+      DEPLOY_PASSWORD: Zx9Qm2LkP7vR4tYw8NcB3hJf
+      DATABASE_URL: postgres://admin:S3cretPass99@db.internal:5432/app
+      BUILD_NAME: release-candidate-1
+    steps:
+      - uses: actions/checkout@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ci-bot
+          password: Mn4Rv8Tq2Lk6Wz9Xc3Bj7Hf1
+      - run: ./deploy.sh

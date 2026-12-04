@@ -1,0 +1,65 @@
+name: Pages
+
+# The live page (site/), published on every push to main that touches it. It is built from the repo's own files:
+# the findings come from the real release binary run over site/samples, and the weights and evidence numbers are
+# copied from src/, so nothing is committed twice. Any change under src/ (new messages, a new version) rebuilds it, so
+# the page cannot drift from the tool.
+#
+# One-time setup by the repository owner: Settings > Pages > Build and deployment > Source = GitHub Actions.
+# Until then the deploy step fails and nothing is published; the rest of the project is not affected.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'src/gui/proof.json'
+      - 'src/ml/secret_model.json'
+      - 'tests/ui/harness.mjs'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# A deployment that is already running should finish, as GitHub's Pages guidance says, so newer runs queue instead
+# of cancelling it. That is the one case where PC016 (cancel-in-progress) does not apply.
+# pipechecker: ignore-file PC016
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy the live page
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Build the site
+        run: node site/build.mjs
+        env:
+          PIPECHECKER_BIN: target/release/pipechecker
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+      - id: deployment
+        uses: actions/deploy-pages@v5

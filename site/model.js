@@ -1,0 +1,215 @@
+// The PC006 secret scorer in JavaScript: the same featurizer and the same forward pass as
+// src/auditors/secret_model.rs, run on the shipped weights (src/ml/secret_model.json).
+//
+// This is a port, not a second model. tests/ui/site-model.test.mjs checks it against the 35 Python golden vectors
+// (tests/data/secret_golden.json) and the Rust-made ones (tests/data/site_golden.json). If the Rust featurizer
+// changes, change this file with it.
+//
+// What it does NOT include: the exact filters that run before the network in the real tool (numbers, versions,
+// references, paths, hashes, plain text). The page says so wherever it shows a score.
+
+const V_BUCKETS = 1024;
+const S_BUCKETS = 512;
+const K_BUCKETS = 256;
+const N_SPARSE = V_BUCKETS + S_BUCKETS + K_BUCKETS; // 1792
+const N_DENSE = 14;
+const MAX_CHARS = 128;
+
+export const DENSE_NAMES = [
+  'length', 'variety (entropy)', 'upper-case share', 'lower-case share', 'digit share', 'symbol share',
+  'looks like hex', 'looks like base64', 'has ${{ }}', 'has ://', 'has spaces', 'user:pass@ in URL',
+  'distinct characters', '32+ characters',
+];
+
+const encoder = new TextEncoder();
+const FNV_PRIME = 0x100000001b3n;
+const MASK64 = (1n << 64n) - 1n;
+
+// FNV-1a over the UTF-8 bytes, 64-bit. BigInt keeps it exact.
+function fnv1a(text) {
+  let h = 0xcbf29ce484222325n;
+  for (const b of encoder.encode(text)) {
+    h ^= BigInt(b);
+    h = (h * FNV_PRIME) & MASK64;
+  }
+  return h;
+}
+const bucket = (text, n) => Number(fnv1a(text) % BigInt(n));
+
+// ASCII-only helpers: the Rust code folds case and tests classes for ASCII only.
+const isUpper = (c) => c >= 'A' && c <= 'Z';
+const isLower = (c) => c >= 'a' && c <= 'z';
+const isDigit = (c) => c >= '0' && c <= '9';
+const isAscii = (c) => c.codePointAt(0) < 128;
+const isHex = (c) => isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+const asciiLower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+function shapeOf(chars) {
+  return chars.map((c) => (isUpper(c) ? 'A' : isLower(c) ? 'a' : isDigit(c) ? '0' : isAscii(c) ? c : 'x'));
+}
+
+export function keyTokens(key) {
+  const words = [];
+  let cur = '';
+  let prev = '\0';
+  for (const c of key) {
+    if (!(isUpper(c) || isLower(c) || isDigit(c))) {
+      if (cur) {
+        words.push(cur);
+        cur = '';
+      }
+    } else {
+      if (cur && (isLower(prev) || isDigit(prev)) && isUpper(c)) {
+        words.push(cur);
+        cur = '';
+      }
+      cur += c;
+    }
+    prev = c;
+  }
+  if (cur) words.push(cur);
+  return words.map(asciiLower);
+}
+
+function addNgrams(chars, [lo, hi], prefix, offset, buckets, out) {
+  const padded = ['^', ...chars, '$'];
+  for (let n = lo; n <= hi; n++) {
+    if (padded.length < n) continue;
+    for (let i = 0; i + n <= padded.length; i++) {
+      const gram = padded.slice(i, i + n).join('');
+      const idx = offset + bucket(`${prefix}${n}:${gram}`, buckets);
+      out.set(idx, (out.get(idx) || 0) + 1);
+    }
+  }
+}
+
+function denseFeatures(chars) {
+  const n = chars.length;
+  if (n === 0) return new Array(N_DENSE).fill(0);
+  let up = 0, lo = 0, dg = 0;
+  const counts = new Map();
+  for (const c of chars) {
+    if (isUpper(c)) up++;
+    else if (isLower(c)) lo++;
+    else if (isDigit(c)) dg++;
+    counts.set(c, (counts.get(c) || 0) + 1);
+  }
+  const other = n - up - lo - dg;
+  // Rust sums in code point order (BTreeMap), so do the same.
+  const sorted = [...counts.entries()].sort((a, b) => a[0].codePointAt(0) - b[0].codePointAt(0));
+  let entropy = 0;
+  for (const [, k] of sorted) {
+    const p = k / n;
+    entropy -= p * Math.log2(p);
+  }
+  const text = chars.join('');
+  const hex = chars.every(isHex);
+  const b64 = chars.every((c) => isUpper(c) || isLower(c) || isDigit(c) || '+/=_-'.includes(c));
+  const scheme = text.includes('://');
+  const atInUrl = scheme && text.slice(text.indexOf('://') + 3).includes('@');
+  const b = (x) => (x ? 1 : 0);
+  return [
+    Math.log(1 + n) / 5,
+    entropy / 6,
+    up / n,
+    lo / n,
+    dg / n,
+    other / n,
+    b(hex && n >= 16),
+    b(b64 && n >= 16),
+    b(text.includes('${{')),
+    b(scheme),
+    b(chars.some((c) => c === ' ' || c === '\t' || c === '\n')),
+    b(atInUrl),
+    counts.size / n,
+    b(n >= 32),
+  ];
+}
+
+function sparseCounts(key, chars, where) {
+  const counts = new Map();
+  addNgrams(chars, [1, 3], 'v', 0, V_BUCKETS, counts);
+  addNgrams(shapeOf(chars), [2, 4], 's', V_BUCKETS, S_BUCKETS, counts);
+  const base = V_BUCKETS + S_BUCKETS;
+  const hit = (token) => {
+    const idx = base + bucket(token, K_BUCKETS);
+    counts.set(idx, (counts.get(idx) || 0) + 1);
+  };
+  for (const w of keyTokens(key)) hit(`k:${w}`);
+  hit(`kf:${asciiLower(key)}`);
+  hit(`w:${where === 'with' ? 'with' : 'env'}`);
+  return counts;
+}
+
+/** Parse the shipped weights (the JSON in src/ml/secret_model.json). */
+export function loadModel(json) {
+  const m = {
+    hidden: json.hidden,
+    threshold: json.threshold,
+    confirm: json.confirm_threshold ?? 0.2,
+    sure: json.sure_threshold ?? 0.5,
+    w1: Float32Array.from(json.w1),
+    b1: Float32Array.from(json.b1),
+    w2: Float32Array.from(json.w2),
+    b2: json.b2,
+  };
+  if (m.w1.length !== (N_SPARSE + N_DENSE) * m.hidden) throw new Error('model weights have the wrong size');
+  return m;
+}
+
+/** Everything the network does for one value: features, the 64 neurons, their votes, the score. */
+export function trace(model, key, value, where = 'env-step') {
+  const chars = Array.from(value).slice(0, MAX_CHARS);
+  const counts = sparseCounts(key, chars, where);
+  const h = model.hidden;
+  const hidden = Float64Array.from(model.b1);
+  const addRow = (i, w) => {
+    const off = i * h;
+    for (let j = 0; j < h; j++) hidden[j] += w * model.w1[off + j];
+  };
+  for (const i of [...counts.keys()].sort((a, b) => a - b)) addRow(i, Math.log1p(counts.get(i)));
+  const dense = denseFeatures(chars);
+  dense.forEach((d, j) => addRow(N_SPARSE + j, d));
+  const neurons = Array.from(hidden, (a) => Math.max(a, 0));
+  const votes = neurons.map((a, j) => a * model.w2[j]);
+  const z = votes.reduce((s, v) => s + v, 0) + model.b2;
+  return {
+    shape: shapeOf(chars).slice(0, 48).join(''),
+    keyWords: keyTokens(key),
+    pieces: counts.size,
+    dense: DENSE_NAMES.map((name, i) => [name, dense[i]]),
+    neurons,
+    votes,
+    bias: model.b2,
+    z,
+    score: 1 / (1 + Math.exp(-z)),
+  };
+}
+
+export const score = (model, key, value, where = 'env-step') => trace(model, key, value, where).score;
+
+/**
+ * "Why this score?": rescore the value with each character (or pair, for long values) removed. A positive delta
+ * means the piece pushes towards "secret". Same method as the dashboard's occlusion view.
+ */
+export function occlude(model, key, value, where = 'env-step') {
+  const all = Array.from(value);
+  const covered = Math.min(all.length, 48);
+  const size = covered <= 32 ? 1 : 2;
+  const full = score(model, key, value, where);
+  const deltas = new Array(covered).fill(0);
+  for (let i = 0; i < covered; i += size) {
+    const without = all.slice(0, i).concat(all.slice(i + size)).join('');
+    const d = full - score(model, key, without, where);
+    for (let j = i; j < Math.min(i + size, covered); j++) deltas[j] = d;
+  }
+  return {
+    full,
+    all,
+    covered,
+    size,
+    deltas,
+    nameEffect: (full - score(model, 'X', value, where)) * 100,
+    valueEffect: (full - score(model, key, '', where)) * 100,
+  };
+}
