@@ -756,8 +756,8 @@ fn train_feedback(file: Option<&str>, out: &str) {
             let json = serde_json::to_string(&head).expect("head serializes");
             std::fs::write(out, json).unwrap_or_else(|e| usage_error(format!("{out}: {e}")));
             println!(
-                "wrote {out} ({} key and context weights). Commit it and add to .pipecheckerrc.yml:\n  ml_user_weights: {out}",
-                head.weights.len()
+                "wrote {out} ({} keys). Commit it and add this line to .pipecheckerrc.yml (the path is relative to that file):\n  ml_user_weights: {out}",
+                head.keys.len()
             );
         }
         Err(e) => {

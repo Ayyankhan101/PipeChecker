@@ -332,7 +332,10 @@ impl Config {
         use crate::auditors::{secret_model, user_head};
         use std::sync::atomic::{AtomicBool, Ordering};
         static WARNED: AtomicBool = AtomicBool::new(false);
+        static ANNOUNCED: AtomicBool = AtomicBool::new(false);
         let Some(name) = &self.ml_user_weights else {
+            // the config no longer names a head: stop using one a previous load switched on
+            secret_model::set_user_head(None);
             return;
         };
         let path = config_file
@@ -340,7 +343,17 @@ impl Config {
             .unwrap_or_else(|| Path::new("."))
             .join(name);
         match user_head::load(&path) {
-            Ok(head) => secret_model::set_user_head(Some(head)),
+            Ok(head) => {
+                if !ANNOUNCED.swap(true, Ordering::Relaxed) {
+                    eprintln!(
+                        "PC006: using team head {} ({} keys, {} labels)",
+                        path.display(),
+                        head.keys.len(),
+                        head.labels
+                    );
+                }
+                secret_model::set_user_head(Some(head));
+            }
             Err(e) => {
                 secret_model::set_user_head(None);
                 if !WARNED.swap(true, Ordering::Relaxed) {

@@ -1,11 +1,11 @@
 //! A small per-team correction on top of the secret detector (ML roadmap stage M5).
 //!
-//! The dashboard saves your verdicts ("real secret" / "not a secret") as model inputs, never as values. From them
-//! `pipechecker train-feedback` fits a **head**: one weight for each hashed key word input, added to the ensemble's
-//! logit (`logit' = logit + sum(weight * input)`). There is no global bias and the two always-on context inputs are left
-//! out, so the head only moves values whose key words it has been told about. The shipped network and forest stay frozen, and
-//! the head is strongly pulled towards zero, so a few dozen labels can say "keys like `DEPLOY_ID` are not secrets
-//! here" but cannot rewrite the detector.
+//! The dashboard saves your verdicts ("real secret" / "not a secret") as model inputs and the key name, never as
+//! values. From them `pipechecker train-feedback` fits a **head**: one logit shift per exact key name (compared
+//! case-insensitively), added to the ensemble's logit for values under that key. The shipped network and forest stay
+//! frozen and each shift is pulled hard towards zero, so a few dozen labels can say "values under `DEPLOY_ID` are not
+//! secrets here" but cannot rewrite the detector. Shifts are per exact key, not per word or hash bucket, so labelling
+//! `DEPLOY_ID` never moves `DEPLOY_PASSWORD` or any other key.
 //!
 //! The head is a plain JSON file you commit and name in `.pipecheckerrc.yml` (`ml_user_weights:`), so everyone and CI get
 //! the same findings from the same config. It carries the model's feature version, sizes and a hash of the shipped
@@ -19,14 +19,12 @@ use std::collections::BTreeMap;
 
 use super::secret_model::{self, FEATURE_VERSION};
 
-/// Inputs from this index on are the hashed key and context words (`ml/secrets/features.py`: V + S buckets before).
-const KEY_START: usize = 1536;
 const N_SPARSE: usize = 1792;
 const N_DENSE: usize = 14;
 pub const MIN_LABELS: usize = 50;
 pub const MIN_EACH: usize = 10;
 const FOLDS: usize = 5;
-/// Pull towards zero: the objective is `sum(loss) + LAMBDA * sum(w^2)`.
+/// Pull towards zero: the objective is `sum(loss) + LAMBDA * sum(shift^2)`.
 const LAMBDA: f32 = 2.0;
 const ITERATIONS: usize = 600;
 const RATE: f32 = 1.0;
@@ -40,21 +38,23 @@ pub struct Head {
     /// Hash of the shipped network and forest the head was fitted on top of.
     pub base_hash: String,
     pub labels: usize,
-    pub weights: Vec<(usize, f32)>,
+    /// Logit shift per lower-cased key name.
+    pub keys: Vec<(String, f32)>,
 }
 
 impl Head {
-    /// The change in logit for one value, from the hashed inputs that fired.
-    pub fn shift(&self, inputs: &BTreeMap<usize, f32>) -> f32 {
-        self.weights
+    /// The change in logit for a value under `key`: the key's shift, or 0 for a key the team never labelled.
+    pub fn shift(&self, key: &str) -> f32 {
+        let key = key.to_ascii_lowercase();
+        self.keys
             .iter()
-            .map(|(i, w)| w * inputs.get(i).copied().unwrap_or(0.0))
-            .sum::<f32>()
+            .find(|(k, _)| *k == key)
+            .map_or(0.0, |(_, s)| *s)
     }
 
     /// Check a head read from a file against the model in this binary.
     pub fn validate(&self) -> Result<(), String> {
-        if self.version != 1 {
+        if self.version != 2 {
             return Err(format!("unknown head version {}", self.version));
         }
         if self.feature_version != FEATURE_VERSION
@@ -68,14 +68,12 @@ impl Head {
                 "it was fitted on a different version of the shipped model; train it again".into(),
             );
         }
-        let finite = self.weights.iter().all(|(_, w)| w.is_finite());
-        if !finite
-            || self
-                .weights
-                .iter()
-                .any(|(i, _)| *i < KEY_START || *i >= N_SPARSE)
+        if self
+            .keys
+            .iter()
+            .any(|(k, s)| k.is_empty() || *k != k.to_ascii_lowercase() || !s.is_finite())
         {
-            return Err("it holds a value outside the model's inputs".into());
+            return Err("it holds a key or value that is not valid".into());
         }
         Ok(())
     }
@@ -105,8 +103,9 @@ pub fn load(path: &std::path::Path) -> Result<Head, String> {
     Ok(head)
 }
 
-/// One of your verdicts, as the model's inputs.
+/// One of your verdicts: the model's inputs for the value, and its key.
 pub struct Label {
+    pub key: String,
     pub sparse: Vec<(usize, f32)>,
     pub dense: Vec<f32>,
     pub secret: bool,
@@ -132,9 +131,13 @@ pub fn read_labels(text: &str) -> (Vec<Label>, usize) {
         let dense: Option<Vec<f32>> = r["dense"]
             .as_array()
             .and_then(|a| a.iter().map(|d| d.as_f64().map(|x| x as f32)).collect());
-        let label = r["label"].as_str();
-        let (true, Some(sparse), Some(dense), Some(label)) = (layout_ok, sparse, dense, label)
-        else {
+        let (true, Some(sparse), Some(dense), Some(label), Some(key)) = (
+            layout_ok,
+            sparse,
+            dense,
+            r["label"].as_str(),
+            r["key"].as_str().filter(|k| !k.is_empty()),
+        ) else {
             skipped += 1;
             continue;
         };
@@ -149,6 +152,7 @@ pub fn read_labels(text: &str) -> (Vec<Label>, usize) {
         latest.insert(
             id,
             Label {
+                key: key.to_ascii_lowercase(),
                 sparse,
                 dense,
                 secret: label == "secret",
@@ -179,54 +183,43 @@ fn log_loss(z: f32, secret: bool) -> f32 {
     -(if secret { p.ln() } else { (1.0 - p).ln() })
 }
 
-/// The key-word inputs of a label: the hashed key words and the whole key, but not the context inputs that fire for
-/// every value.
-fn key_inputs(label: &Label) -> impl Iterator<Item = &(usize, f32)> {
-    let always_on = secret_model::context_buckets();
-    label
-        .sparse
-        .iter()
-        .filter(move |(i, _)| *i >= KEY_START && !always_on.contains(i))
-}
-
-/// Fit the key-word weights on top of frozen logits `base`.
-fn fit(rows: &[(&Label, f32)]) -> BTreeMap<usize, f32> {
-    let mut w: BTreeMap<usize, f32> = BTreeMap::new();
+/// Fit one shift per key on top of frozen logits `base`. Each key's shift only sees that key's labels.
+fn fit(rows: &[(&Label, f32)]) -> BTreeMap<String, f32> {
+    let mut shifts: BTreeMap<String, f32> = BTreeMap::new();
+    for (label, _) in rows {
+        shifts.entry(label.key.clone()).or_insert(0.0);
+    }
     let n = rows.len().max(1) as f32;
     for _ in 0..ITERATIONS {
-        let mut gw: BTreeMap<usize, f32> = w.iter().map(|(&i, &v)| (i, 2.0 * LAMBDA * v)).collect();
+        let mut grad: BTreeMap<&str, f32> = shifts
+            .iter()
+            .map(|(k, &s)| (k.as_str(), 2.0 * LAMBDA * s))
+            .collect();
         for (label, base) in rows {
-            let z = base
-                + key_inputs(label)
-                    .map(|(i, x)| w.get(i).copied().unwrap_or(0.0) * x)
-                    .sum::<f32>();
-            let err = sigmoid(z) - if label.secret { 1.0 } else { 0.0 };
-            for (i, x) in key_inputs(label) {
-                *gw.entry(*i).or_insert(0.0) += err * x;
-            }
+            let err = sigmoid(base + shifts[&label.key]) - if label.secret { 1.0 } else { 0.0 };
+            *grad.get_mut(label.key.as_str()).expect("key was seeded") += err;
         }
-        for (i, g) in gw {
-            *w.entry(i).or_insert(0.0) -= RATE / n * g;
+        let steps: Vec<(String, f32)> = grad
+            .into_iter()
+            .map(|(k, g)| (k.to_string(), RATE / n * g))
+            .collect();
+        for (k, step) in steps {
+            *shifts.get_mut(&k).expect("key was seeded") -= step;
         }
     }
-    w
+    shifts
 }
 
-fn head_from(w: BTreeMap<usize, f32>, labels: usize) -> Head {
+fn head_from(shifts: BTreeMap<String, f32>, labels: usize) -> Head {
     Head {
-        version: 1,
+        version: 2,
         feature_version: FEATURE_VERSION,
         n_sparse: N_SPARSE,
         n_dense: N_DENSE,
         base_hash: base_hash(),
         labels,
-        weights: w.into_iter().filter(|(_, v)| v.abs() > 1e-4).collect(),
+        keys: shifts.into_iter().filter(|(_, s)| s.abs() > 1e-3).collect(),
     }
-}
-
-fn shift_of(head: &Head, label: &Label) -> f32 {
-    let inputs: BTreeMap<usize, f32> = label.sparse.iter().copied().collect();
-    head.shift(&inputs)
 }
 
 /// Fit a head from your verdicts, or say why it would not be safe to.
@@ -263,10 +256,9 @@ pub fn train(labels: &[Label]) -> Result<(Head, Report), String> {
             .filter(|&i| fold[i] != f)
             .map(|i| (&labels[i], base[i]))
             .collect();
-        let w = fit(&train_rows);
-        let head = head_from(w, train_rows.len());
+        let head = head_from(fit(&train_rows), train_rows.len());
         for i in (0..labels.len()).filter(|&i| fold[i] == f) {
-            let z_head = base[i] + shift_of(&head, &labels[i]);
+            let z_head = base[i] + head.shift(&labels[i].key);
             ship_ll += log_loss(base[i], labels[i].secret);
             head_ll += log_loss(z_head, labels[i].secret);
             ship_err += usize::from((base[i] >= 0.0) != labels[i].secret);
@@ -292,8 +284,7 @@ pub fn train(labels: &[Label]) -> Result<(Head, Report), String> {
     }
 
     let rows: Vec<(&Label, f32)> = labels.iter().zip(base.iter().copied()).collect();
-    let w = fit(&rows);
-    let head = head_from(w, labels.len());
+    let head = head_from(fit(&rows), labels.len());
     flips_a_builtin_decision(&head)?;
     Ok((head, report))
 }
@@ -319,12 +310,7 @@ fn flips_a_builtin_decision(head: &Head) -> Result<(), String> {
         let (sparse, dense) = secret_model::features(&g.key, &g.value, &g.where_);
         let (net, forest) = secret_model::logits_from_features(&sparse, &dense);
         let z = (net + forest) / 2.0;
-        let label = Label {
-            sparse,
-            dense,
-            secret: false,
-        };
-        let (before, after) = (sigmoid(z), sigmoid(z + shift_of(head, &label)));
+        let (before, after) = (sigmoid(z), sigmoid(z + head.shift(&g.key)));
         if (before >= confirm) != (after >= confirm) || (before >= sure) != (after >= sure) {
             return Err(format!(
                 "not written: the head would change the verdict on a built-in test value (key {:?}, {before:.2} to {after:.2})",
@@ -339,26 +325,32 @@ fn flips_a_builtin_decision(head: &Head) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn label(key: &str, value: &str, secret: bool) -> Label {
+        let (sparse, dense) = secret_model::features(key, value, "env-step");
+        Label {
+            key: key.to_ascii_lowercase(),
+            sparse,
+            dense,
+            secret,
+        }
+    }
+
     /// Values the shipped model finds credential-like, under a key the team says is harmless.
     fn labels() -> Vec<Label> {
         let mut out = Vec::new();
         for i in 0..40 {
-            let value = format!("Zq{i}x9Lm2Kp7vR4tYw8NcB3h{i}");
-            let (sparse, dense) = secret_model::features("DEPLOY_ID", &value, "env-step");
-            out.push(Label {
-                sparse,
-                dense,
-                secret: false,
-            });
+            out.push(label(
+                "DEPLOY_ID",
+                &format!("K{i:02}mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge"),
+                false,
+            ));
         }
         for i in 0..20 {
-            let value = format!("postgres://admin:S3cretPass{i}@db.internal:5432/app");
-            let (sparse, dense) = secret_model::features("DATABASE_URL", &value, "env-step");
-            out.push(Label {
-                sparse,
-                dense,
-                secret: true,
-            });
+            out.push(label(
+                "DATABASE_URL",
+                &format!("postgres://admin:S3cretPass{i}@db.internal:5432/app"),
+                true,
+            ));
         }
         out
     }
@@ -370,18 +362,29 @@ mod tests {
     }
 
     #[test]
-    fn learns_a_team_specific_key_and_lowers_its_scores() {
-        let ls = labels();
-        let (head, report) = train(&ls).expect("this team's labels are consistent");
+    fn learns_one_key_and_leaves_every_other_key_alone() {
+        let (head, report) = train(&labels()).expect("this team's labels are consistent");
         assert!(report.head_log_loss < report.shipped_log_loss);
         head.validate().unwrap();
-        let (sparse, _) =
-            secret_model::features("DEPLOY_ID", "Zq3x9Lm2Kp7vR4tYw8NcB3h3", "env-step");
-        let inputs: BTreeMap<usize, f32> = sparse.iter().copied().collect();
         assert!(
-            head.shift(&inputs) < 0.0,
+            head.shift("DEPLOY_ID") < -1.0,
             "the team said DEPLOY_ID values are not secrets"
         );
+        assert!(
+            head.shift("deploy_id") < -1.0,
+            "keys match case-insensitively"
+        );
+        // the words and hash buckets of DEPLOY_ID are shared with these keys; the head must not touch them
+        for other in [
+            "DEPLOY_PASSWORD",
+            "DEPLOY_TOKEN",
+            "ID_TOKEN",
+            "API_TOKEN",
+            "ID",
+            "DEPLOY",
+        ] {
+            assert_eq!(head.shift(other), 0.0, "{other}");
+        }
     }
 
     #[test]
@@ -399,9 +402,9 @@ mod tests {
             .validate()
             .unwrap_err()
             .contains("feature layout"));
-        let mut outside = head;
-        outside.weights.push((3, 1.0)); // a value input: the head only touches key and context inputs
-        assert!(outside.validate().is_err());
+        let mut bad_key = head;
+        bad_key.keys.push(("Not-Lower".into(), 1.0));
+        assert!(bad_key.validate().is_err());
     }
 
     #[test]
@@ -421,5 +424,6 @@ mod tests {
         let (labels, skipped) = read_labels(&text);
         assert_eq!((labels.len(), skipped), (1, 1));
         assert!(labels[0].secret, "the later verdict wins");
+        assert_eq!(labels[0].key, "k");
     }
 }

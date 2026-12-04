@@ -138,7 +138,7 @@ fn a_trained_head_changes_scores_only_when_named_and_a_stale_one_is_refused() {
     )
     .unwrap();
     let (tuned, stderr) = score_in(&dir);
-    assert!(stderr.is_empty(), "{stderr}");
+    assert!(stderr.contains("PC006: using team head"), "{stderr}");
     assert!(tuned.is_none_or(|t| t < shipped), "{tuned:?} vs {shipped}");
 
     // a head made for another model is refused with a warning and the shipped scores come back

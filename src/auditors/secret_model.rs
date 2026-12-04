@@ -258,18 +258,12 @@ pub fn set_user_head(head: Option<Head>) {
     }
 }
 
-fn user_shift(inputs: &BTreeMap<usize, f32>) -> f32 {
+fn user_shift(key: &str) -> f32 {
     USER_HEAD
         .read()
         .ok()
-        .and_then(|slot| slot.as_ref().map(|h| h.shift(inputs)))
+        .and_then(|slot| slot.as_ref().map(|h| h.shift(key)))
         .unwrap_or(0.0)
-}
-
-/// Indices of the two hashed inputs that fire for every value (the context words `w:env` and `w:with`).
-pub fn context_buckets() -> [usize; 2] {
-    let base = (V_BUCKETS + S_BUCKETS) as usize;
-    ["w:env", "w:with"].map(|t| base + (fnv1a(t) % K_BUCKETS) as usize)
 }
 
 /// The network's and the forest's logits for a value given as model inputs, as `features` returns them. This is what
@@ -403,7 +397,7 @@ fn forward(key: &str, value: &str, where_: &str) -> Forward {
 /// forest's logits.
 pub fn score(key: &str, value: &str, where_: &str) -> f32 {
     let f = forward(key, value, where_);
-    sigmoid((f.z + f.forest_z()) / 2.0 + user_shift(&f.inputs))
+    sigmoid((f.z + f.forest_z()) / 2.0 + user_shift(key))
 }
 
 /// The network's own score, without the forest.
@@ -482,7 +476,7 @@ pub fn trace(key: &str, value: &str, where_: &str) -> Trace {
     let f = forward(key, value, where_);
     let (forest_bias, by_input) = ensemble().forest.contributions(&|i| f.input(i));
     let forest_z = forest_bias + by_input.values().sum::<f32>();
-    let user_shift = user_shift(&f.inputs);
+    let user_shift = user_shift(key);
     let mut top: Vec<(usize, f32)> = by_input.into_iter().collect();
     top.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
     let forest_top = top
