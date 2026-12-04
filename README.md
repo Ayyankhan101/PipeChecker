@@ -37,7 +37,7 @@ pipechecker --explain PC006      # what a rule means and how to fix it
 pipechecker --ci                 # strict, quiet, JSON: for pipelines
 ```
 
-Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations on the pull request). A machine format puts one document on stdout, so you can pipe it.
+Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations on the pull request). A machine format puts one document on stdout, so you can pipe it. A finding the learned detector decided carries its score: `ml_score` (0 to 1) in JSON, `rank` (0 to 100) and `properties.mlScore` in SARIF. Rule-based findings have none, because they are exact.
 
 Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; info never fails a run), `2` the tool could not do what you asked (broken config, no base branch for `--diff`, unreadable baseline).
 
@@ -207,7 +207,7 @@ One model ships today. The rest of [`ml/`](ml/README.md) is a record of experime
   </picture>
 </p>
 
-The ranked plan (show the model's score on every learned finding, check it on GitLab and CircleCI input, a least-privilege `permissions:` suggester, and more) is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md).
+The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. On 900 files of each it flagged 4 of 1,253 CircleCI values and 33 of 3,825 GitLab values, about 2 and 5 times the rate on GitHub values it never trained on, with intervals too wide to pass or fail the planned 3x gate (half the GitLab flags come from one file). The write-up says what the flags were, and a gap it exposed in the exact filters (key fingerprints) is fixed; the model was not retrained. The `permissions:` suggester was tried next: a learned model did not clear its gate against a plain table (0.483 against 0.449 exact match, 0.05 needed), so PC014 now names the permissions a job needs at least from a lookup table, and says it is not ML. Still ideas: a tree-plus-network ensemble for the secret check, each only if it beats a plain baseline.
 
 ## What it checks
 

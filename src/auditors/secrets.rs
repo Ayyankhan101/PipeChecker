@@ -157,22 +157,25 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
             hardcoded_secret_verdict(&env_var.key, &env_var.value, "env-workflow", use_ml)
         {
             let (line, col) = pipeline.find_line(&format!("  {}", env_var.key));
-            issues.push(Issue::for_job_with_code(
-                Severity::Warning,
-                &format!(
-                    "Pipeline env '{}' may contain a hardcoded secret{}",
-                    env_var.key,
-                    score_note(&verdict)
-                ),
-                "",
-                line,
-                col,
-                Some(format!(
-                    "Use secrets.{} instead of hardcoding",
-                    env_var.key.to_lowercase().replace("_", "-")
-                )),
-                rule_codes::HARDCODED_SECRET,
-            ));
+            issues.push(
+                Issue::for_job_with_code(
+                    Severity::Warning,
+                    &format!(
+                        "Pipeline env '{}' may contain a hardcoded secret{}",
+                        env_var.key,
+                        score_note(&verdict)
+                    ),
+                    "",
+                    line,
+                    col,
+                    Some(format!(
+                        "Use secrets.{} instead of hardcoding",
+                        env_var.key.to_lowercase().replace("_", "-")
+                    )),
+                    rule_codes::HARDCODED_SECRET,
+                )
+                .with_ml_score(verdict.ml_score),
+            );
         }
     }
 
@@ -193,20 +196,25 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                 hardcoded_secret_verdict(&env_var.key, &env_var.value, "env-job", use_ml)
             {
                 let (line, col) = pipeline.find_job_line(&job.id, "env");
-                issues.push(Issue::for_job_with_code(
-                    Severity::Warning,
-                    &format!(
-                        "Job '{}' env '{}' may contain a hardcoded secret{}",
-                        job.id,
-                        env_var.key,
-                        score_note(&verdict)
-                    ),
-                    &job.id,
-                    line,
-                    col,
-                    Some("Use repository secrets or workflow-level env vars instead".to_string()),
-                    rule_codes::HARDCODED_SECRET,
-                ));
+                issues.push(
+                    Issue::for_job_with_code(
+                        Severity::Warning,
+                        &format!(
+                            "Job '{}' env '{}' may contain a hardcoded secret{}",
+                            job.id,
+                            env_var.key,
+                            score_note(&verdict)
+                        ),
+                        &job.id,
+                        line,
+                        col,
+                        Some(
+                            "Use repository secrets or workflow-level env vars instead".to_string(),
+                        ),
+                        rule_codes::HARDCODED_SECRET,
+                    )
+                    .with_ml_score(verdict.ml_score),
+                );
             }
         }
 
@@ -217,20 +225,23 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                     hardcoded_secret_verdict(&env_var.key, &env_var.value, "env-step", use_ml)
                 {
                     let (line, col) = pipeline.find_job_line(&job.id, "env");
-                    issues.push(Issue::for_job_with_code(
-                        Severity::Warning,
-                        &format!(
-                            "Job '{}' step env '{}' may contain a hardcoded secret{}",
-                            job.id,
-                            env_var.key,
-                            score_note(&verdict)
-                        ),
-                        &job.id,
-                        line,
-                        col,
-                        Some("Use repository secrets instead of hardcoded values".to_string()),
-                        rule_codes::HARDCODED_SECRET,
-                    ));
+                    issues.push(
+                        Issue::for_job_with_code(
+                            Severity::Warning,
+                            &format!(
+                                "Job '{}' step env '{}' may contain a hardcoded secret{}",
+                                job.id,
+                                env_var.key,
+                                score_note(&verdict)
+                            ),
+                            &job.id,
+                            line,
+                            col,
+                            Some("Use repository secrets instead of hardcoded values".to_string()),
+                            rule_codes::HARDCODED_SECRET,
+                        )
+                        .with_ml_score(verdict.ml_score),
+                    );
                 }
                 declared_env.insert(env_var.key.clone());
             }
@@ -294,7 +305,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                                 col,
                                 Some("Pass credentials with ${{ secrets.NAME }} instead of writing them in the workflow".to_string()),
                                 rule_codes::HARDCODED_SECRET,
-                            ));
+                            ).with_ml_score(verdict.ml_score));
                         }
                     }
                 }
@@ -502,7 +513,7 @@ pub fn exact_skip_reason(key: &str, value: &str) -> Option<&'static str> {
 }
 
 /// A git object id or checksum (all hex, 32/40/56/64/96/128 chars) under a key that names a hash, such as
-/// `COMMIT`, `GITLEAKS_SHA256` or `rev`. Such values identify content; they do not grant access.
+/// `COMMIT`, `GITLEAKS_SHA256`, `GPG_FINGERPRINT` or `rev`. Such values identify content; they do not grant access.
 fn is_digest_under_digest_key(key: &str, v: &str) -> bool {
     let hashy_key = key
         .to_ascii_lowercase()
@@ -513,14 +524,25 @@ fn is_digest_under_digest_key(key: &str, v: &str) -> bool {
                 || w.starts_with("hash")
                 || w.starts_with("digest")
                 || w.starts_with("checksum")
+                || w.starts_with("fingerprint")
                 || w == "ref"
                 || w == "rev"
                 || w == "revision"
                 || w == "tree"
         });
+    // SSH fingerprints are written as colon-separated hex (`89:9b:ce:...`); drop the colons under a fingerprint key.
+    let fingerprint_key = key
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w.starts_with("fingerprint"));
+    let digits: String = if fingerprint_key {
+        v.chars().filter(|c| *c != ':').collect()
+    } else {
+        v.to_string()
+    };
     hashy_key
-        && matches!(v.len(), 32 | 40 | 56 | 64 | 96 | 128)
-        && v.chars().all(|c| c.is_ascii_hexdigit())
+        && matches!(digits.len(), 32 | 40 | 56 | 64 | 96 | 128)
+        && digits.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 fn is_version(v: &str) -> bool {

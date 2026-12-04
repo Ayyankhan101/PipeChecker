@@ -7,15 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-04
+
+This release makes the README visual and adds a live page, shows the secret model's score on findings, makes PC014 say what a job needs, and records what the machine-learning experiments found, including two that did not pass their gates. `models::Issue` gained a public field, which is a breaking change for library users and the reason this is 0.6.0 rather than 0.5.2.
+
 ### Added
+- PC014 now says what a job needs at least instead of only "add permissions": for example `contents: write (softprops/action-gh-release)`, with the action or shell command behind each scope, and the generic advice when nothing in the table matches. It comes from a lookup table of what well-known actions need (`src/ml/permissions_table.json`), not a model: a learned model was tried on 4,212 human-written blocks and missed the margin set in advance (0.483 against 0.449 exact match, needed 0.05; see `ml/README.md`). Only the suggestion text changed; which jobs get PC014 is the same.
+- A measurement of the secret model on 900 public GitLab CI and 900 CircleCI files (`ml/scrape_other.py`, `ml/secrets/crossprovider.py`, `examples/values_report.rs`, results in `ml/results/secret_crossprovider.json`) with GitLab and CircleCI fixtures and tests that the model path runs on them. Against the 1.75 flagged per 1,000 GitHub values the model never trained on: GitLab 33 of 3,825 values (4.9x, 95% interval 2.4 to 11.2), CircleCI 4 of 1,253 (1.8x, 0.4 to 6.3). Both are inconclusive against the planned "within 3x" gate. Nothing was retrained; see `ml/README.md`.
+- Findings decided by the learned secret detector (PC006) now carry its score as a field: `ml_score` in JSON, and `rank` plus `properties.mlScore` in SARIF. The `(learned detector score 0.91)` text in the message is unchanged, so text output, annotations and baselines behave as before. Rule-based findings have no score.
 - A visual README: three animated job graphs, charts of the secret detector's results (false alarms, funnel on 3,300 real workflows, baselines including the trees that beat the network, training curves, calibration, fix rates), Mermaid diagrams and real dashboard screenshots. The charts are written by `docs/assets/make_charts.py` from `src/gui/proof.json` and `ml/results/*.json`, and CI fails if the committed pictures are out of date. `tests/ui/screenshots.mjs` regenerates the screenshots from synthetic workflows.
 - A live page (`site/`, published to GitHub Pages by `.github/workflows/pages.yml` after a one-time repository setting): click through the real findings of four sample pipelines as a job graph, see which values the old rule and the network flag, score any value in the browser with the shipped weights (a JavaScript port of the Rust featurizer, with the 64 neuron votes and a remove-and-rescore explanation), and hover the evidence charts. Tests: `tests/ui/site.test.mjs`, and `tests/ui/site-model.test.mjs` with `tests/data/site_golden.json` (made by `examples/dump_site_golden.rs`, checked against Rust by `tests/site_golden_test.rs`) pin the JavaScript scorer to the Rust one.
 - `docs/PACKAGE_README.md`, the short page shown on crates.io (`readme` in `Cargo.toml` now points to it).
 - `docs/ML_ROADMAP.md`: where more machine learning could help, ranked, with the baseline and ship gate for each stage.
 - Browser and API tests for the dashboard in `tests/ui` (46 checks: every endpoint, the guards, the flow graph, the secret check, verdicts, the evidence panel and the terminal), run in CI as the "Dashboard" job.
 
+### Changed
+- `models::Issue` has a new public field, `ml_score: Option<f32>`. Code that builds an `Issue` with a struct literal outside this crate needs `ml_score: None` (or use the constructors, which are unchanged). Under Cargo's version rules this is a breaking change for the library API, so the next release number should account for it.
+
 ### Fixed
-- Documentation gaps in the doc index, the layout list and `ml/README.md`.
+- PC006 no longer flags a key fingerprint: a hex value under a key named like `fingerprint` or `GPG_FINGERPRINT`, with or without colons (`89:9b:ce:...`, as SSH shows them). It names a key, it does not open anything. Found by the GitLab and CircleCI check; re-running `ml/secrets/evaluate.py` gives the same numbers as before on the GitHub corpus, and the shipped weights and thresholds are unchanged.
+- Documentation gaps- Documentation gaps in the doc index, the layout list and `ml/README.md`.
 
 ## [0.5.1] - 2026-12-03
 

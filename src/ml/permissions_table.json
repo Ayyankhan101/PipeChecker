@@ -1,0 +1,239 @@
+{
+ "_comment": "What well-known actions and shell commands need from GITHUB_TOKEN, from their documentation. Used by PC014 to say what a job needs AT LEAST. Revised after the first evaluation in ml/permissions/analyze.py: id-token and packages grants are conditional on the action's inputs, and the actions/github-script guess is gone. Not machine learning: a lookup table.",
+ "actions": {
+  "actions/checkout": [
+   {
+    "scope": "contents",
+    "level": "read"
+   }
+  ],
+  "actions/deploy-pages": [
+   {
+    "scope": "pages",
+    "level": "write"
+   },
+   {
+    "scope": "id-token",
+    "level": "write"
+   }
+  ],
+  "actions/configure-pages": [
+   {
+    "scope": "pages",
+    "level": "read"
+   }
+  ],
+  "actions/labeler": [
+   {
+    "scope": "contents",
+    "level": "read"
+   },
+   {
+    "scope": "pull-requests",
+    "level": "write"
+   }
+  ],
+  "actions/stale": [
+   {
+    "scope": "issues",
+    "level": "write"
+   },
+   {
+    "scope": "pull-requests",
+    "level": "write"
+   }
+  ],
+  "actions/first-interaction": [
+   {
+    "scope": "issues",
+    "level": "write"
+   },
+   {
+    "scope": "pull-requests",
+    "level": "write"
+   }
+  ],
+  "actions/attest-build-provenance": [
+   {
+    "scope": "attestations",
+    "level": "write"
+   },
+   {
+    "scope": "id-token",
+    "level": "write"
+   }
+  ],
+  "actions/dependency-review-action": [
+   {
+    "scope": "contents",
+    "level": "read"
+   }
+  ],
+  "github/codeql-action/init": [
+   {
+    "scope": "security-events",
+    "level": "write"
+   },
+   {
+    "scope": "contents",
+    "level": "read"
+   }
+  ],
+  "github/codeql-action/analyze": [
+   {
+    "scope": "security-events",
+    "level": "write"
+   },
+   {
+    "scope": "contents",
+    "level": "read"
+   }
+  ],
+  "github/codeql-action/upload-sarif": [
+   {
+    "scope": "security-events",
+    "level": "write"
+   }
+  ],
+  "softprops/action-gh-release": [
+   {
+    "scope": "contents",
+    "level": "write"
+   }
+  ],
+  "peter-evans/create-pull-request": [
+   {
+    "scope": "contents",
+    "level": "write"
+   },
+   {
+    "scope": "pull-requests",
+    "level": "write"
+   }
+  ],
+  "stefanzweifel/git-auto-commit-action": [
+   {
+    "scope": "contents",
+    "level": "write"
+   }
+  ],
+  "ad-m/github-push-action": [
+   {
+    "scope": "contents",
+    "level": "write"
+   }
+  ],
+  "dorny/paths-filter": [
+   {
+    "scope": "pull-requests",
+    "level": "read"
+   },
+   {
+    "scope": "contents",
+    "level": "read"
+   }
+  ],
+  "dependabot/fetch-metadata": [
+   {
+    "scope": "pull-requests",
+    "level": "read"
+   }
+  ],
+  "release-drafter/release-drafter": [
+   {
+    "scope": "contents",
+    "level": "write"
+   },
+   {
+    "scope": "pull-requests",
+    "level": "read"
+   }
+  ],
+  "marocchino/sticky-pull-request-comment": [
+   {
+    "scope": "pull-requests",
+    "level": "write"
+   }
+  ],
+  "peaceiris/actions-gh-pages": [
+   {
+    "scope": "contents",
+    "level": "write"
+   }
+  ],
+  "docker/login-action": [
+   {
+    "scope": "packages",
+    "level": "write",
+    "if_value_contains": "ghcr.io"
+   }
+  ],
+  "aws-actions/configure-aws-credentials": [
+   {
+    "scope": "id-token",
+    "level": "write",
+    "if_input": "role-to-assume"
+   }
+  ],
+  "azure/login": [
+   {
+    "scope": "id-token",
+    "level": "write",
+    "if_input": "client-id",
+    "unless_input": "creds"
+   }
+  ],
+  "google-github-actions/auth": [
+   {
+    "scope": "id-token",
+    "level": "write",
+    "if_input": "workload_identity_provider"
+   }
+  ],
+  "pypa/gh-action-pypi-publish": [
+   {
+    "scope": "id-token",
+    "level": "write",
+    "unless_input": "password"
+   }
+  ]
+ },
+ "run": [
+  {
+   "pattern": "\\bgh\\s+pr\\b",
+   "scope": "pull-requests",
+   "level": "write",
+   "label": "gh pr"
+  },
+  {
+   "pattern": "\\bgh\\s+issue\\b",
+   "scope": "issues",
+   "level": "write",
+   "label": "gh issue"
+  },
+  {
+   "pattern": "\\bgh\\s+release\\b",
+   "scope": "contents",
+   "level": "write",
+   "label": "gh release"
+  },
+  {
+   "pattern": "\\bgit\\s+push\\b",
+   "scope": "contents",
+   "level": "write",
+   "label": "git push"
+  },
+  {
+   "pattern": "\\bgit\\s+tag\\b",
+   "scope": "contents",
+   "level": "read",
+   "label": "git tag"
+  },
+  {
+   "pattern": "\\bgh\\s+run\\b",
+   "scope": "actions",
+   "level": "read",
+   "label": "gh run"
+  }
+ ]
+}

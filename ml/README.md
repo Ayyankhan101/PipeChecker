@@ -319,6 +319,113 @@ whitespace gave the best real-value result. Higher synthetic scores do not guara
 values are reported by repository split. (3) Positives are generated from public formats (gitleaks, MIT licence), not
 leaked secrets.
 
+## Can a model suggest a job's `permissions:`? (`permissions/analyze.py`, ML roadmap stage M3)
+
+PC014 used to say "add permissions" and stop. The question: from what a job does (its actions, their inputs, shell
+commands that call the GitHub API or push, whether it passes the token, the workflow's events), can a model say which
+permissions it needs? The labels are not PipeChecker's own output: they are the `permissions:` blocks people wrote in
+the corpus, 4,212 samples from 191 repositories (2,548 jobs with their own block, 1,664 workflows with a top-level
+block). Everything is scored on **held-out repositories** (5-fold, grouped by repo). The largest repo is 7% of the
+samples. The ship gate was written in the script's docstring before any result: the learned model had to beat a hand
+table by 0.05 in exact-match rate and not under-grant more.
+
+| Method (held-out repos) | Exact match | Gives too little (workflow would break) | Gives too much | Write scopes found |
+|---|---|---|---|---|
+| Always `contents: read` | 0.394 | 0.546 | 0.060 | 0.000 |
+| Hand table, as first written | 0.449 | 0.478 | 0.073 | 0.326 |
+| **Hand table, revised (ships)** | **0.461** | 0.483 | 0.056 | 0.323 |
+| Learned, per-scope logistic regression (best of 3 thresholds) | 0.483 | 0.393 | 0.124 | 0.433 |
+
+**The gate failed.** The learned model beats the first hand table by 0.034 in exact match, not 0.05 (95% interval of
+the gain, resampling whole repos: 0.011 to 0.056). It gives too little less often, but it gives too much more often
+(0.124 against 0.073): that is the threshold trade-off, not a second win. Three thresholds were tried on the same
+folds, so even this number is a little optimistic. So the model does not ship. **A lookup table ships, and it is not ML.**
+
+**Review after the first run.** The worst mistake for a least-privilege helper is suggesting a write scope a job does
+not need, which the table above counts only softly. So the precision of each suggested item was measured (how often a
+person granted at least that). For write scopes: `security-events` 100%, `id-token` 99% (after the change below),
+`issues` 83%, `packages` 80%, `contents` 69%, `pull-requests` 66%. The weak ones come from shell triggers such as
+`git push` and `gh pr`, which do not always write. Two entries in the first table were conditional in the actions'
+own documentation, so the shipped table makes them conditional: `id-token: write` only when the inputs show an OIDC
+login, `packages: write` only for the GitHub registry, and a guess for `actions/github-script` was dropped. This
+revised table was changed after seeing the evaluation, which is why it is labelled "revised"; the first table's numbers
+are kept above, and the script reproduces both (`src/ml/permissions_table.json` is the shipped one).
+
+**What PC014 now says.** "From what its steps use, this job needs at least: contents: write (softprops/action-gh-release)
+..." with the action or command behind each scope, and the generic advice when nothing in the table matches. It is a
+lower bound: the table finds the exact block only 46% of the time on human labels, and the suggestion says so.
+
+**Limits.** The labels are what people chose, not what is minimal, and many over-grant. Every sample is a job where a
+person wrote a `permissions:` block, usually in a more security-minded repo; PC014 fires on jobs that have none, so the
+numbers do not transfer unchanged. Public workflows of active repositories only. Reusable-workflow calls are left out.
+
+## Does the secret model carry over to GitLab CI and CircleCI? (`scrape_other.py`, `secrets/crossprovider.py`)
+
+The shipped model was trained on GitHub Actions workflows only. PC006 also runs on GitLab CI (`variables:`) and
+CircleCI (`environment:` and orb parameters), and nothing had measured it there. `python3 ml/scrape_other.py` fetches
+public `.gitlab-ci.yml` and `.circleci/config.yml` files (900 of each, one per repository, no forks) with GitHub code
+search, and `python3 ml/secrets/crossprovider.py` runs the real tool over them (`examples/values_report.rs`, the code
+behind the dashboard's Secret check) and writes `ml/results/secret_crossprovider.json`. A first run on 250 files of
+each gave the same picture with wider intervals (GitLab 5.4x, 1.9 to 15.3); the numbers below are the 900-file run.
+
+**The baseline is the GitHub values the model never trained on.** The validation and test splits of the real GitHub
+Actions values hold 5,707 values; the model flags 10 of them (about 1.75 per 1,000, and 6 of the 10 look like real
+keys) and the old name rule 267 (about 47 per 1,000). The train split is not a baseline: the model learned from those
+25,960 values and flags none of them, so including them (the README's "10 of 31,667") understates the rate on unseen
+input. The 35 false alarms per 1,000 in the README are measured on generated look-alikes, a different thing.
+
+**The gate** is a rate ratio, the model's flag rate on the provider divided by the GitHub held-out rate, within 3x. It
+is judged by an exact 95% interval that includes the uncertainty of both counts (a conditional binomial on the pooled
+flags): "pass" when the whole interval is at most 3, "fail" when all of it is above 3, "inconclusive" otherwise.
+Values are counted once per file, key and value, as the GitHub data is deduplicated per repository.
+
+| | GitLab CI | CircleCI |
+|---|---|---|
+| Files found, parsed by the tool | 900, 770 | 900, 880 |
+| Distinct values (occurrences) | 3,825 (6,101) | 1,253 (2,153) |
+| Where | 2,249 job `variables:`, 1,576 top-level | 392 job `environment:`, 861 orb parameters |
+| Skipped by the exact filters / scored by the network | 1,087 / 2,738 | 513 / 740 |
+| Old name rule flags | 244 (64 per 1,000) | 25 (20 per 1,000) |
+| **Model flags** | **33 (8.6 per 1,000)** | **4 (3.2 per 1,000)** |
+| GitHub, values never trained on | 1.75 per 1,000 | 1.75 per 1,000 |
+| Rate ratio (95% interval) | 4.9 (2.4 to 11.2) | 1.8 (0.4 to 6.3) |
+| Gate (within 3x) | **inconclusive**, clearly above 1x | inconclusive |
+| Without the one file with the most flags | 17 of 3,393, 2.9x (1.2 to 7.0) | 3 of 1,249, 1.4x (0.2 to 5.3) |
+
+On GitLab the model is almost certainly noisier than on GitHub (the interval stays above 1x), but the data cannot say
+whether it is more than 3x worse. One file, `debops/debops`, holds 16 of the 33 flags; 16 files hold at least one.
+
+**Hand review of every flag** (each flagged value read in its source file; the first pass of this review only looked at
+the first line per key name and got the DebOps values wrong, so it was redone from the parsed values). GitLab, 33
+flags: 8 are credential-shaped (a Codecov-style UUID token, two database passwords, three database URLs with
+`user:password` or a throwaway user, a MinIO placeholder key, and one Telegram bot token that looks real) and 25 are
+not secrets (16 from the one DebOps file: 14 log-name regexes such as `\[apt_mark\]`, an inventory list and a config
+string; plus a repository name, a commit id under a non-hash key name, an algorithm name, two database names, a licence
+id, a branch name, a build triple and a list of linter names). CircleCI, 4 flags: 2 credential-shaped (a dummy Django
+key for CI and a BrowserStack-style key that looks real) and 2 not secrets (an environment variable's name and a
+template name). "Credential-shaped" counts dummy test passwords and `user:password` URLs, which is looser than the
+GitHub review's "looks like a real key", so the two reviews are not comparable.
+
+**What was done about it.**
+
+- *Two exact-filter gaps fixed.* The review found SSH and GPG key fingerprints (`89:9b:ce:...`, or 40 hex characters
+  under a key named `fingerprint`) passing the filters. A value under a `fingerprint` key that is hex, with or without
+  colons, is now skipped: it names a key, it opens nothing. Re-running `ml/secrets/evaluate.py` afterwards gives
+  identical numbers on the GitHub corpus (701 exact-rule flags, 10 model flags), identical weights and identical
+  thresholds, so nothing in the README or `proof.json` moved. (A first guess, treating CircleCI `<< ... >>` as a
+  reference, was reverted: the flagged values were fingerprints, not references.)
+- *No retraining.* The gate is inconclusive, not failed, and half the GitLab flags come from one file. A retrain would
+  change the shipped weights, both golden files, the dashboard's fixture scores (0.97, 0.19, 0.09) and every number in
+  the README and on the live page, which is a release decision. The real GitHub values do carry a repository, so a
+  split by repository is possible if it is wanted; the candidate should be written beside the shipped weights, as
+  `feedback.py` does, never over them.
+
+**Limits.** No labelled positives exist for these providers, so precision here is an estimate from 37 reviewed flags
+and recall is not measured at all. The files are found through GitHub, so the GitLab ones are mostly mirrors and small
+projects and the CircleCI ones belong to projects that also live on GitHub; neither sample is representative of how
+those systems are used. 130 GitLab and 20 CircleCI files were not parsed by the tool and are not in the numbers. The
+raw files and the list of flagged values stay under the gitignored `ml/data/other/`.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
