@@ -426,6 +426,37 @@ projects and the CircleCI ones belong to projects that also live on GitHub; neit
 those systems are used. 130 GitLab and 20 CircleCI files were not parsed by the tool and are not in the numbers. The
 raw files and the list of flagged values stay under the gitignored `ml/data/other/`.
 
+## Does a tree forest added to the secret network help? (`secrets/ensemble.py`, ML roadmap stage M2)
+
+Question: gradient-boosted trees scored higher than the network in `baselines.py` (F1 0.969 against 0.953), so does averaging a forest with the network beat the network alone? Same data, features, sample weights, hard-negative mining, validation-chosen threshold and test definitions as `train.py`; LightGBM, 200 trees, depth 6, fixed before looking at the test set. 15 seeds each (the network's five `seeds.py` seeds plus ten more).
+
+| model alone, own validation threshold, mean of 15 seeds | F1 | unseen-provider recall | real values flagged (of 5,707 held-out) |
+|---|---|---|---|
+| network | 0.949 (SD 0.012) | 0.880 | 10.5 |
+| forest | 0.970 | 0.904 | 14.0 |
+| mean of probabilities | 0.966 | 0.919 | 11.3 |
+| **mean of logits (shipped)** | 0.965 | 0.917 | **9.3** |
+
+Paired against the network, the logit mean is better on unseen-provider recall in 14 of 15 seeds (+0.037, bootstrap 95% interval +0.032 to +0.042 over the unseen rows). The forest alone flags more real values (14.0), so it is not used alone.
+
+Gate (plan wording: beat the network by more than its seed spread, without raising real-value alarms): passed. A stricter reading (twice the spread) fails on F1 only because one of the 15 network seeds is a poor run (SD 0.012 against 0.002 over the first five).
+
+Under the shipped policy (pre-filter, then heuristic confirmed at 0.2 or model sure at 0.5), same thresholds as the network (`evaluate_ensemble.py`, scores from the real Rust code):
+
+| policy on the held-out test | F1 | precision | recall | unseen-provider recall | look-alike alarms per 1,000 | real held-out values flagged |
+|---|---|---|---|---|---|---|
+| network | 0.943 | 0.937 | 0.949 | 0.934 | 35.2 | 10 |
+| **ensemble (shipped)** | 0.959 | 0.967 | 0.951 | 0.934 | 17.6 | 9 |
+| ensemble, thresholds chosen on validation (0.3 / 0.7) | 0.963 | 0.984 | 0.944 | 0.914 | 7.7 | 8 |
+
+The validation recipe picked 0.3 / 0.7, but those thresholds give up recall (0.914 unseen-provider recall; short random passwords under credential-named keys such as `DEPLOY_PASSWORD: Zx9Qm2LkP7vR4tYw8NcB3hJf` drop below the bar and the fixtures that expect a flag fail). The shipped policy keeps the network's 0.2 / 0.5 so any difference is the model. That choice was made after seeing the test numbers, which is why the validation-chosen row is kept.
+
+What the forest changes in real files: on 88 sample and fixture files, PC006 findings go from 16 to 13. The three dropped are `ini-values: disable_functions=""` in nextcloud workflows, not secrets. The nine held-out real values the shipped ensemble flags (masked, in `ml/results/secret_ensemble_policies.json`) are: three Rails `ACTIVE_RECORD_ENCRYPTION_*` keys that start with `test`, two MinIO KMS keys, a base64 `OBJECT_STORE_SECRET` that decodes to a `min...` string, a `REGEX` value (a false alarm), a 36-character `username` input and a 56-character `env` input. Most are credential-shaped test values, as with the network's ten; they were not re-labelled by hand for this stage. Compared value by value, the two flag sets on the held-out real values differ by one: the network alone also flags `ini-values: disable_functions=""` (a false alarm, network 0.85, ensemble 0.17), and the ensemble raises no alarm the network did not.
+
+Caveats: the dataset has no repository field for the synthetic rows, so bootstrap intervals resample rows, not providers, and are narrower than they should be; with 31 held-out providers the unseen-recall gain is a measurement, not a guarantee. Real-value counts are 9 to 10 values, so a difference of one is noise. Cost: 315 KB of JSON and about 0.4 MB of binary.
+
+Results: `ml/results/secret_ensemble.json`, `ml/results/secret_ensemble_policies.json`. Reproduce: `python3 ml/secrets/ensemble.py && python3 ml/secrets/export_forest.py && cargo build --release --example secret_eval && python3 ml/secrets/evaluate_ensemble.py && python3 ml/secrets/export_golden.py`. On macOS import torch before lightgbm (the other order segfaults, two OpenMP runtimes).
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with

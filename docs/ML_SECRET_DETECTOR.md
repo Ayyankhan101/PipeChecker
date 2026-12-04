@@ -34,6 +34,10 @@ python3 ml/secrets/train.py               # trains with hard-negative mining, wr
 cargo build --release --example secret_eval && python3 ml/secrets/evaluate.py   # picks and stores the thresholds
 ```
 
+## The forest (added in stage M2)
+
+A second model, a 200-tree gradient-boosted forest (LightGBM, depth 6), reads the same 1,806 inputs. The verdict is the average of the two logits: `sigmoid((network logit + forest logit) / 2)`. The forest is exported to `src/ml/secret_trees.json` (flat arrays, 315 KB) and evaluated by `src/auditors/trees.rs`; the policy thresholds (0.2 / 0.5) are stored beside it. The dashboard's trace shows the network's neurons as before, plus the forest's starting value and the five inputs that moved it most (path attribution: each split gets the change in node value). Evidence and caveats are in `ml/README.md` and `docs/ML_ROADMAP.md`; the numbers in the sections below that say "network" describe the network alone.
+
 ## Training data, honestly
 
 - **Negatives (about 49,000):** every `(key, value)` pair from 3,300 public workflows (31,667 values, split by

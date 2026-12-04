@@ -1068,10 +1068,10 @@ fn draw_brain(buf: &mut Buffer, area: Rect, app: &App) {
         x0,
         ys + 2,
         &format!(
-            "Σ {:+.1}  b {:+.1}  = {:+.1}",
-            b.trace.z - b.trace.bias,
-            b.trace.bias,
-            b.trace.z
+            "net {:+.1}  trees {:+.1}  avg {:+.1}",
+            b.trace.z,
+            b.trace.forest_z,
+            (b.trace.z + b.trace.forest_z) / 2.0
         ),
         fg(DIM),
     );
