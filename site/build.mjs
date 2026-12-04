@@ -48,5 +48,6 @@ writeFileSync(join(dist, 'samples.json'), JSON.stringify({ version, samples }));
 
 for (const f of ['index.html', 'style.css', 'app.js', 'model.js']) copyFileSync(join(here, f), join(dist, f));
 copyFileSync(join(root, 'src/ml/secret_model.json'), join(dist, 'secret_model.json'));
+copyFileSync(join(root, 'src/ml/secret_trees.json'), join(dist, 'secret_trees.json'));
 copyFileSync(join(root, 'src/gui/proof.json'), join(dist, 'proof.json'));
 console.log(`site/dist built with pipechecker ${version}: ${samples.length} samples`);

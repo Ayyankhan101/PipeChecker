@@ -1,85 +1,85 @@
 [
   {
     "key": "DEPLOY_PASSWORD",
-    "score": 0.920437216758728,
+    "score": 0.6899929046630859,
     "value": "pässwörd-Zx9Qm2LkP7",
     "where": "env-job"
   },
   {
     "key": "apiKey",
-    "score": 0.24110405147075653,
+    "score": 0.24989114701747894,
     "value": "日本語のパスワード12345",
     "where": "env-step"
   },
   {
     "key": "TOKEN",
-    "score": 0.8626351952552795,
+    "score": 0.7071776390075684,
     "value": "🔑Zx9Qm2LkP7vR4tYw8NcB3hJf🔑",
     "where": "env-step"
   },
   {
     "key": "db_password",
-    "score": 0.011463088914752007,
+    "score": 0.005896471906453371,
     "value": "naïve café ☕ 2024",
     "where": "env-job"
   },
   {
     "key": "sessionToken",
-    "score": 0.9195371270179749,
+    "score": 0.6098229289054871,
     "value": "Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3",
     "where": "env-step"
   },
   {
     "key": "sessionToken",
-    "score": 0.9661168456077576,
+    "score": 0.5861639976501465,
     "value": "Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7tail-that-must-not-matter",
     "where": "env-step"
   },
   {
     "key": "S3_ACCESS_KEY",
-    "score": 0.52113938331604,
+    "score": 0.2822363078594208,
     "value": "Zx9Qm2LkP7vR4tYw8NcB3hJf",
     "where": "env-job"
   },
   {
     "key": "DockerHubPassword",
-    "score": 0.5033966898918152,
+    "score": 0.2709404230117798,
     "value": "Zx9Qm2LkP7vR4tYw8NcB3hJf",
     "where": "with"
   },
   {
     "key": "password",
-    "score": 3.7365074945228116e-7,
+    "score": 9.100587703869678e-6,
     "value": "tab\tseparated value",
     "where": "env-step"
   },
   {
     "key": "DATABASE_URL",
-    "score": 0.9870778322219849,
+    "score": 0.9013216495513916,
     "value": "postgres://admin:S3cretPass99@db.internal:5432/app",
     "where": "env-job"
   },
   {
     "key": "URL",
-    "score": 6.854264938738197e-6,
+    "score": 0.000036990371881984174,
     "value": "https://example.com/path",
     "where": "env-job"
   },
   {
     "key": "",
-    "score": 0.2743658125400543,
+    "score": 0.1578541249036789,
     "value": "Zx9Qm2LkP7vR4tYw8NcB3hJf",
     "where": "env-job"
   },
   {
     "key": "a-b.c d",
-    "score": 0.008214415982365608,
+    "score": 0.0010937773622572422,
     "value": "x",
     "where": "env-step"
   },
   {
     "key": "HTTPServerKey",
-    "score": 8.984860500049763e-8,
+    "score": 5.967749530100264e-6,
     "value": "abcdefabcdefabcdefabcdefabcdefabcdef",
     "where": "env-step"
   }

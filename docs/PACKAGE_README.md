@@ -34,7 +34,7 @@ Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations 
 
 ## The learned secret detector
 
-A 64-neuron network reads the value itself, after exact rules skip the obvious cases. On 3,300 real public workflows the original name rule flagged 1,349 of 31,667 values; the detector flags 10, and 6 of those look like real keys. On a held-out test, F1 went from 0.63 to 0.94. The positives are generated from public credential formats, not leaked secrets, so precision on real data rests on a handful of values. Gradient-boosted trees score slightly higher than the network, and the docs say so. Details: [ML_SECRET_DETECTOR.md](https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ML_SECRET_DETECTOR.md).
+A 64-neuron network and a 200-tree forest read the value itself (their logits are averaged), after exact rules skip the obvious cases. On 3,300 real public workflows the original name rule flagged 1,349 of 31,667 values; the detector flags 10, and 6 of those look like real keys. On a held-out test, F1 went from 0.63 to 0.94. The positives are generated from public credential formats, not leaked secrets, so precision on real data rests on a handful of values. Gradient-boosted trees score slightly higher than the network, and the docs say so. Details: [ML_SECRET_DETECTOR.md](https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ML_SECRET_DETECTOR.md).
 
 ## License
 

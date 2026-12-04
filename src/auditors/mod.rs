@@ -26,5 +26,6 @@ pub mod secret_model;
 pub mod secrets;
 pub mod syntax;
 pub mod timeout;
+pub mod trees;
 
 pub mod pinning;

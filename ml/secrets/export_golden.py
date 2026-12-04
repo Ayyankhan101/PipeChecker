@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import features as F
 from evaluate import Model
+from forest import Forest, logit, sigmoid
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 GENERIC_POSITIVES = {"hex_key", "base64_key", "password_mixed", "password_word", "db_url"}
@@ -29,10 +30,14 @@ def main():
              ("camelCaseKey", "Wörld-ünïcode-値", "with"), ("K", "x" * 300, "env-step"), ("", "value", "env-step"),
              ("NODE_VERSION", "20.11.1", "env-step"), ("DEPLOY", "Zx9Qm2LkP7vR4tYw8NcB3hJfZx9Qm2Lk", "with")]
     cases += [(r["key"], r["value"], r["where"]) for r in picked]
+    forest = Forest()
     golden = []
     for key, value, where in cases:
         sparse, dense = F.featurize(key, value, where)
-        golden.append(dict(key=key, value=value, where=where, score=float(model.score_features(sparse, dense))))
+        net = float(model.score_features(sparse, dense))
+        zf = forest.z_features(sparse, dense, F.N_SPARSE)
+        # score is the ensemble (average of the two logits); the parts are kept to say which side moved on a mismatch
+        golden.append(dict(key=key, value=value, where=where, score=sigmoid((logit(net) + zf) / 2), net_score=net, forest_z=zf))
     (REPO / "tests" / "data" / "secret_golden.json").write_text(json.dumps(golden, indent=1))
     print(len(golden), "golden vectors")
 

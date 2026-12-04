@@ -141,20 +141,36 @@ function sparseCounts(key, chars, where) {
   return counts;
 }
 
-/** Parse the shipped weights (the JSON in src/ml/secret_model.json). */
-export function loadModel(json) {
+/**
+ * Parse the shipped weights (src/ml/secret_model.json) and the forest (src/ml/secret_trees.json). The verdict is the
+ * average of the network's and the forest's logits; the policy thresholds are stored with the forest.
+ */
+export function loadModel(json, forest) {
   const m = {
     hidden: json.hidden,
-    threshold: json.threshold,
-    confirm: json.confirm_threshold ?? 0.2,
-    sure: json.sure_threshold ?? 0.5,
+    threshold: forest.threshold,
+    confirm: forest.confirm_threshold,
+    sure: forest.sure_threshold,
     w1: Float32Array.from(json.w1),
     b1: Float32Array.from(json.b1),
     w2: Float32Array.from(json.w2),
     b2: json.b2,
+    trees: forest.trees.map((t) => ({ f: t.f, t: Float32Array.from(t.t), l: t.l, r: t.r, v: Float32Array.from(t.v) })),
   };
   if (m.w1.length !== (N_SPARSE + N_DENSE) * m.hidden) throw new Error('model weights have the wrong size');
+  if (forest.n_features !== N_SPARSE + N_DENSE) throw new Error('forest has the wrong number of inputs');
   return m;
+}
+
+/** Raw forest score for the inputs `x(i)`: the sum of the leaf values reached; a node goes left when x <= threshold. */
+function forestZ(trees, x) {
+  let z = 0;
+  for (const t of trees) {
+    let n = 0;
+    while (t.f[n] >= 0) n = x(t.f[n]) <= t.t[n] ? t.l[n] : t.r[n];
+    z += t.v[n];
+  }
+  return z;
 }
 
 /** Everything the network does for one value: features, the 64 neurons, their votes, the score. */
@@ -173,6 +189,9 @@ export function trace(model, key, value, where = 'env-step') {
   const neurons = Array.from(hidden, (a) => Math.max(a, 0));
   const votes = neurons.map((a, j) => a * model.w2[j]);
   const z = votes.reduce((s, v) => s + v, 0) + model.b2;
+  const inputs = new Map([...counts].map(([i, c]) => [i, Math.fround(Math.log1p(c))]));
+  dense.forEach((d, j) => inputs.set(N_SPARSE + j, Math.fround(d)));
+  const fz = forestZ(model.trees, (i) => inputs.get(i) ?? 0);
   return {
     shape: shapeOf(chars).slice(0, 48).join(''),
     keyWords: keyTokens(key),
@@ -182,7 +201,9 @@ export function trace(model, key, value, where = 'env-step') {
     votes,
     bias: model.b2,
     z,
-    score: 1 / (1 + Math.exp(-z)),
+    networkScore: 1 / (1 + Math.exp(-z)),
+    forestZ: fz,
+    score: 1 / (1 + Math.exp(-(z + fz) / 2)),
   };
 }
 

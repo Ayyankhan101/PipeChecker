@@ -16,7 +16,7 @@ export const bin = process.env.PIPECHECKER_BIN
 
 // One file per behaviour. The two password files depend on the shipped model, so re-check them if it is retrained:
 //   secrets.yml  DEPLOY_PASSWORD scores 0.97 (flagged, "sure"); the old rule also flags GITHUB_TOKEN and RELEASE_COMMIT.
-//   unsure.yml   DEPLOY_PASSWORD scores 0.19 and DB_PASSWORD 0.09, both within 0.15 of the 0.2 bar the page uses.
+//   unsure.yml   DEPLOY_PASSWORD scores 0.15 and DB_PASSWORD 0.10, both within 0.15 of the 0.2 bar the page uses.
 // FLAGGED is a made-up password (no provider format). It is built from two pieces so the repo never holds it as one
 // literal; the tests also prove it never reaches ~/.pipechecker/feedback.jsonl.
 export const FLAGGED = ['Winter', '2024!'].join('');
@@ -42,7 +42,7 @@ jobs:
   'unsure.yml': `name: Unsure
 on: push
 env:
-  DEPLOY_PASSWORD: abc123XYZ789
+  DEPLOY_PASSWORD: Zx9Qm2LkP7vR
 jobs:
   build:
     runs-on: ubuntu-latest

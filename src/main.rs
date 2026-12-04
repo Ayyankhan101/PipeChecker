@@ -293,8 +293,9 @@ fn explain_rule(code: &str) {
              (API key, token, password). Hardcoded secrets are committed to version \
              control and are a serious security risk. Use '${{ secrets.YOUR_SECRET }}' \
              instead and store the value in your repository's secret settings. \
-             Detection uses a small neural network embedded in pipechecker (a multilayer \
-             perceptron over character patterns of the value, trained offline) together with \
+             Detection uses a small neural network and a tree forest embedded in pipechecker \
+             (a multilayer perceptron and gradient-boosted trees over character patterns of \
+             the value, trained offline; their scores are averaged) together with \
              exact rules that skip references, numbers, versions and hashes. It also checks \
              action inputs (with:). The score is shown in the message. Turn it off with \
              'ml_secret_detection: false' in .pipecheckerrc.yml to use the original heuristic. \

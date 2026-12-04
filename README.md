@@ -129,13 +129,13 @@ flowchart LR
 
 ## The learned secret detector (PC006)
 
-A name-based rule flags `TOKEN_URL: https://…/token` and misses a random-looking `PASSWORD`. PipeChecker keeps the exact rules for obvious cases and hands the rest to a 64-neuron network that reads the value itself.
+A name-based rule flags `TOKEN_URL: https://…/token` and misses a random-looking `PASSWORD`. PipeChecker keeps the exact rules for obvious cases and hands the rest to a 64-neuron network and a 200-tree forest that read the value itself (the verdict is the average of their scores).
 
 ```mermaid
 flowchart TD
   V["env: / with: value"] --> F{"exact filters match?<br/>empty · reference · number · version · path · text · hash"}
   F -- yes --> S["skip"]
-  F -- no --> N["character pieces + 14 numbers<br/>64 neurons, score 0 to 1"]
+  F -- no --> N["character pieces + 14 numbers<br/>64 neurons + 200 trees, score 0 to 1"]
   N --> R{"name looks secret AND score ≥ 0.2<br/>OR score ≥ 0.5"}
   R -- yes --> A["PC006 alarm"]
   R -- no --> Q["quiet"]

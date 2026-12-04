@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import { loadModel, occlude, score, trace } from '../../site/model.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
-const model = loadModel(read('../../src/ml/secret_model.json'));
+const model = loadModel(read('../../src/ml/secret_model.json'), read('../../src/ml/secret_trees.json'));
 const TOLERANCE = 2e-3;
 
 describe('site/model.js matches the Rust scorer', () => {
@@ -30,12 +30,13 @@ describe('site/model.js matches the Rust scorer', () => {
     assert.equal(score(model, 'TOKEN', a), score(model, 'TOKEN', a.slice(0, 128) + 'anything after the cut'));
   });
 
-  it('the neuron votes add up to the score', () => {
+  it('the neuron votes add up to the network score, and the verdict averages the two logits', () => {
     const t = trace(model, 'DEPLOY_PASSWORD', 'Zx9Qm2LkP7vR4tYw8NcB3hJf', 'env-job');
     assert.equal(t.neurons.length, 64);
     const z = t.votes.reduce((s, v) => s + v, 0) + t.bias;
     assert.ok(Math.abs(z - t.z) < 1e-9);
-    assert.ok(Math.abs(1 / (1 + Math.exp(-z)) - t.score) < 1e-9);
+    assert.ok(Math.abs(1 / (1 + Math.exp(-z)) - t.networkScore) < 1e-9);
+    assert.ok(Math.abs(1 / (1 + Math.exp(-(z + t.forestZ) / 2)) - t.score) < 1e-9);
   });
 
   it('removing a character changes the score only through that character', () => {

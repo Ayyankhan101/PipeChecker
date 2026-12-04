@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- PC006 now scores each value with the 64-neuron network **and** a 200-tree gradient-boosted forest and uses the average of their logits. Same features (`FEATURE_VERSION` is still 1, so saved dashboard verdicts stay usable) and the same policy thresholds (0.2 / 0.5). On the held-out test the policy scores F1 0.959 against 0.943, precision 0.967 against 0.937, the same recall on unseen providers (0.934), and 18 against 35 false alarms per 1,000 look-alike values; 9 against 10 real held-out values flagged (of 5,707). It drops three real false alarms in the sample set (`ini-values: disable_functions=""`). Results and caveats: `ml/README.md`, `docs/ML_ROADMAP.md` (M2).
+- `ml_score` is now the ensemble's score; the trace API adds `network_score`, `forest_z`, `forest_bias` and `forest_top` (the five inputs that moved the forest most).
+- The release binary grows by about 0.4 MB (5.96 to 6.34 MB).
+
+### Added
+- `src/auditors/trees.rs`: a dependency-free tree-ensemble evaluator with Saabas path attribution, and `src/ml/secret_trees.json` (the forest and the policy thresholds). Training and evaluation: `ml/secrets/ensemble.py`, `export_forest.py`, `evaluate_ensemble.py`.
+- `secret_model::network_score`, the network's score without the forest.
+
 ## [0.6.0] - 2026-12-04
 
 This release makes the README visual and adds a live page, shows the secret model's score on findings, makes PC014 say what a job needs, and records what the machine-learning experiments found, including two that did not pass their gates. `models::Issue` gained a public field, which is a breaking change for library users and the reason this is 0.6.0 rather than 0.5.2.

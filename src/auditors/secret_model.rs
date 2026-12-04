@@ -10,11 +10,16 @@
 //! Input: hashed character 1-3-grams of the value, hashed 2-4-grams of its "shape" (A upper, a lower, 0 digit),
 //! hashed words of the key and the context, and 14 numbers (length, entropy, character-class shares, ...).
 //! Network: input -> 64 ReLU units -> 1 sigmoid output.
+//!
+//! A gradient-boosted forest (`super::trees`, trained by `ml/secrets/export_forest.py`) scores the same inputs, and
+//! the verdict is the average of the two logits. The network's weights and the features are unchanged.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use serde::Deserialize;
+
+use super::trees::{Forest, Tree};
 
 const V_BUCKETS: u64 = 1024;
 const S_BUCKETS: u64 = 512;
@@ -26,25 +31,11 @@ const MAX_CHARS: usize = 128;
 #[derive(Deserialize)]
 struct Model {
     hidden: usize,
-    threshold: f32,
-    /// Policy thresholds, chosen on validation data and stored with the weights they belong to.
-    #[serde(default = "default_confirm")]
-    confirm_threshold: f32,
-    #[serde(default = "default_sure")]
-    sure_threshold: f32,
     /// Row `i` holds the `hidden` weights of input `i` (sparse inputs first, then the dense ones).
     w1: Vec<f32>,
     b1: Vec<f32>,
     w2: Vec<f32>,
     b2: f32,
-}
-
-fn default_confirm() -> f32 {
-    0.2
-}
-
-fn default_sure() -> f32 {
-    0.5
 }
 
 static MODEL: OnceLock<Model> = OnceLock::new();
@@ -58,19 +49,56 @@ fn model() -> &'static Model {
     })
 }
 
+/// The forest file: the trees plus the thresholds of the ensemble (network and forest together), chosen on
+/// validation data and stored with the trees they belong to.
+#[derive(Deserialize)]
+struct ForestFile {
+    n_features: usize,
+    feature_version: u32,
+    threshold: f32,
+    confirm_threshold: f32,
+    sure_threshold: f32,
+    trees: Vec<Tree>,
+}
+
+struct Ensemble {
+    forest: Forest,
+    threshold: f32,
+    confirm: f32,
+    sure: f32,
+}
+
+static ENSEMBLE: OnceLock<Ensemble> = OnceLock::new();
+
+fn ensemble() -> &'static Ensemble {
+    ENSEMBLE.get_or_init(|| {
+        let f: ForestFile = serde_json::from_str(include_str!("../ml/secret_trees.json"))
+            .expect("embedded secret forest is valid JSON");
+        assert_eq!(f.n_features, N_SPARSE + N_DENSE);
+        assert_eq!(f.feature_version, FEATURE_VERSION);
+        Ensemble {
+            forest: Forest::new(f.trees, f.n_features)
+                .expect("embedded secret forest is well formed"),
+            threshold: f.threshold,
+            confirm: f.confirm_threshold,
+            sure: f.sure_threshold,
+        }
+    })
+}
+
 /// Score at or above this is "looks like a credential" (chosen on validation data).
 pub fn threshold() -> f32 {
-    model().threshold
+    ensemble().threshold
 }
 
-/// A value the hand-written heuristic already suspects is confirmed when the network scores it at least this high.
+/// A value the hand-written heuristic already suspects is confirmed when the score is at least this high.
 pub fn confirm_threshold() -> f32 {
-    model().confirm_threshold
+    ensemble().confirm
 }
 
-/// A value the heuristic does not suspect is still flagged when the network is at least this sure.
+/// A value the heuristic does not suspect is still flagged when the score is at least this high.
 pub fn sure_threshold() -> f32 {
-    model().sure_threshold
+    ensemble().sure
 }
 
 fn fnv1a(text: &str) -> u64 {
@@ -201,7 +229,25 @@ struct Forward {
     dense: [f32; N_DENSE],
     /// Hidden pre-activations (before ReLU).
     hidden: Vec<f32>,
+    /// The network's logit.
     z: f32,
+    /// The input as the forest reads it: hashed pieces by index (log of the count), then the dense numbers.
+    inputs: BTreeMap<usize, f32>,
+}
+
+impl Forward {
+    /// Value of input `i` for the forest; inputs that did not fire are 0, as in training.
+    fn input(&self, i: usize) -> f32 {
+        self.inputs.get(&i).copied().unwrap_or(0.0)
+    }
+
+    fn forest_z(&self) -> f32 {
+        ensemble().forest.z(&|i| self.input(i))
+    }
+}
+
+fn sigmoid(z: f32) -> f32 {
+    1.0 / (1.0 + (-z).exp())
 }
 
 /// How often each hashed input piece fires for one value (before the log): character n-grams of the value, n-grams of
@@ -280,19 +326,32 @@ fn forward(key: &str, value: &str, where_: &str) -> Forward {
         .map(|(a, w)| a.max(0.0) * w)
         .sum::<f32>()
         + m.b2;
+    let mut inputs: BTreeMap<usize, f32> = counts
+        .iter()
+        .map(|(&i, &c)| (i, c.ln_1p() as f32))
+        .collect();
+    inputs.extend(dense.iter().enumerate().map(|(j, &d)| (N_SPARSE + j, d)));
     Forward {
         chars,
         pieces,
         dense,
         hidden,
         z,
+        inputs,
     }
 }
 
 /// Probability-like score in 0..1 that `value` (under `key`, in an `env`-style or `with` block) is a credential.
-/// `where_` is `"with"` for action inputs and anything else for `env:`.
+/// `where_` is `"with"` for action inputs and anything else for `env:`. It is the average of the network's and the
+/// forest's logits.
 pub fn score(key: &str, value: &str, where_: &str) -> f32 {
-    1.0 / (1.0 + (-forward(key, value, where_).z).exp())
+    let f = forward(key, value, where_);
+    sigmoid((f.z + f.forest_z()) / 2.0)
+}
+
+/// The network's own score, without the forest.
+pub fn network_score(key: &str, value: &str, where_: &str) -> f32 {
+    sigmoid(forward(key, value, where_).z)
 }
 
 const DENSE_NAMES: [&str; N_DENSE] = [
@@ -326,14 +385,54 @@ pub struct Trace {
     /// Each neuron's vote: activation times its output weight. Positive pushes toward "secret".
     pub votes: Vec<f32>,
     pub bias: f32,
-    /// Sum of votes plus bias, before the sigmoid.
+    /// The network's logit: sum of votes plus bias, before the sigmoid.
     pub z: f32,
+    /// The network's own score.
+    pub network_score: f32,
+    /// The forest's logit, its starting value, and what moved it most (largest first).
+    pub forest_z: f32,
+    pub forest_bias: f32,
+    pub forest_top: Vec<ForestReason>,
+    /// The verdict: the average of the two logits, through the sigmoid.
     pub score: f32,
+}
+
+/// One input that moved the forest's score, by how much (positive pushes toward "secret").
+#[derive(serde::Serialize)]
+pub struct ForestReason {
+    pub input: String,
+    pub push: f32,
+}
+
+/// Plain-language name of forest input `i`: the 14 numbers by name, hashed pieces by their group.
+fn input_name(i: usize) -> String {
+    let (v, s) = (V_BUCKETS as usize, (V_BUCKETS + S_BUCKETS) as usize);
+    if i >= N_SPARSE {
+        DENSE_NAMES[i - N_SPARSE].to_string()
+    } else if i < v {
+        format!("character group #{i} of the value")
+    } else if i < s {
+        format!("shape pattern #{}", i - v)
+    } else {
+        format!("key or context word #{}", i - s)
+    }
 }
 
 pub fn trace(key: &str, value: &str, where_: &str) -> Trace {
     let m = model();
     let f = forward(key, value, where_);
+    let (forest_bias, by_input) = ensemble().forest.contributions(&|i| f.input(i));
+    let forest_z = forest_bias + by_input.values().sum::<f32>();
+    let mut top: Vec<(usize, f32)> = by_input.into_iter().collect();
+    top.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+    let forest_top = top
+        .into_iter()
+        .take(5)
+        .map(|(i, push)| ForestReason {
+            input: input_name(i),
+            push,
+        })
+        .collect();
     let neurons: Vec<f32> = f.hidden.iter().map(|a| a.max(0.0)).collect();
     let votes: Vec<f32> = neurons.iter().zip(&m.w2).map(|(a, w)| a * w).collect();
     Trace {
@@ -345,7 +444,11 @@ pub fn trace(key: &str, value: &str, where_: &str) -> Trace {
         votes,
         bias: m.b2,
         z: f.z,
-        score: 1.0 / (1.0 + (-f.z).exp()),
+        network_score: sigmoid(f.z),
+        forest_z,
+        forest_bias,
+        forest_top,
+        score: sigmoid((f.z + forest_z) / 2.0),
     }
 }
 
@@ -383,7 +486,19 @@ mod tests {
             .sum::<f32>()
             + m.b2;
         let from_features = 1.0 / (1.0 + (-z).exp());
-        assert!((from_features - score(key, value, place)).abs() < 1e-6);
+        assert!((from_features - network_score(key, value, place)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn verdict_is_the_average_of_the_two_logits() {
+        let t = trace("DEPLOY_PASSWORD", "correct-horse-battery-staple", "env-job");
+        assert!((t.score - sigmoid((t.z + t.forest_z) / 2.0)).abs() < 1e-6);
+        assert!(
+            (t.score - score("DEPLOY_PASSWORD", "correct-horse-battery-staple", "env-job")).abs()
+                < 1e-6
+        );
+        assert_eq!(t.forest_top.len(), 5);
+        assert!(t.forest_bias.is_finite());
     }
 
     #[derive(Deserialize)]

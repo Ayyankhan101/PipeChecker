@@ -1,6 +1,6 @@
 # ML roadmap
 
-PipeChecker ships one learned model today: the 64-neuron network behind PC006, the hardcoded-secret check ([how it works](ML_SECRET_DETECTOR.md)). This page says where more machine learning could help, in order, and what each stage has to prove before it ships.
+PipeChecker ships one learned detector today: the 64-neuron network plus 200-tree forest behind PC006, the hardcoded-secret check ([how it works](ML_SECRET_DETECTOR.md)). This page says where more machine learning could help, in order, and what each stage has to prove before it ships.
 
 ## The rule
 
@@ -23,7 +23,7 @@ The graph study did find one place where structure helps: a rule about artifacts
 
 ## Constraint on how models run
 
-Inference stays pure Rust with no ML crates, the way PC006 does it: train in Python, export JSON weights, run a hand-written forward pass, and pin Rust to Python with golden vectors. That keeps the 5.6 MB binary, a clean `cargo deny`, and builds on all five release targets. It limits models to small networks, linear models and tree ensembles, which is what the evidence supports anyway.
+Inference stays pure Rust with no ML crates, the way PC006 does it (a network, and since M2 a tree forest, `src/auditors/trees.rs`): train in Python, export JSON weights, run a hand-written forward pass, and pin Rust to Python with golden vectors. That keeps the 5.6 MB binary, a clean `cargo deny`, and builds on all five release targets. It limits models to small networks, linear models and tree ensembles, which is what the evidence supports anyway.
 
 ## Stages
 
@@ -31,7 +31,7 @@ Inference stays pure Rust with no ML crates, the way PC006 does it: train in Pyt
 |---|---|---|---|---|
 | M0 | **Show the score.** Add `ml_score` to every finding the model decided, in JSON and SARIF | the score is currently buried in the message text, so CI consumers cannot filter by it | none: it is plumbing | done |
 | M1 | **PC006 on GitLab and CircleCI input.** Measure the flag rate on real GitLab/CircleCI values | the model was trained on GitHub Actions only, and nothing had measured it on GitLab `variables:` or CircleCI `environment:` values | flag rate within 3x of GitHub's rate on values the model never trained on (10 of 5,707, about 1.75 per 1,000), judged by a rate-ratio interval; otherwise retrain with the new negatives | measured on 900 files each, **inconclusive**: GitLab 33 of 3,825 values (4.9x, 95% interval 2.4 to 11.2; 2.9x without the one file that holds half the flags), CircleCI 4 of 1,253 (1.8x, 0.4 to 6.3). Fingerprint filter fixed; not retrained. [Details](../ml/README.md) |
-| M2 | **Tree plus network ensemble** for PC006 | trees already score higher than the network | beats the network alone on held-out F1, unseen-provider recall and real-value alarms; if not, document and stop | idea |
+| M2 | **Tree plus network ensemble** for PC006 | trees already score higher than the network | beats the network alone on held-out F1 and unseen-provider recall by more than the network's own seed spread, without raising real-value alarms; if not, document and stop | **shipped**. 15 seeds, model alone: F1 0.965 against 0.949 (network seed SD 0.012), unseen-provider recall +0.037 (better in 14 of 15 seeds), real held-out values flagged 9.3 against 10.5 of 5,707. Under the shipped policy at the same thresholds: F1 0.959 against 0.943, look-alike alarms 18 against 35 per 1,000. Strict 2x-spread bar on F1 not met (one network seed is an outlier). [Details](../ml/README.md) |
 | M3 | **Least-privilege `permissions:` suggester** for PC014 | PC014 is the most-fixed finding (18% fix rate), and it only said "add permissions"; labels are the hand-written blocks in the corpus | beat a hand-written action-to-permission table on exact-set match by 0.05 without giving too little more often; if the table wins, ship the table and say it is not ML | measured: **gate failed** (learned 0.483 against the table's 0.449, 95% interval of the gain 0.011 to 0.056). **The table ships**, PC014 now names the scopes a job needs at least. [Details](../ml/README.md) |
 | M4 | **Script-risk model** for `run:` content | no rule reads script text today | beats the regex rule on held-out repos; needs independent labels from before/after pairs of security-fix commits, which is a data project first | research |
 | M5 | **Per-user fine-tuning** from verdicts in `~/.pipechecker/feedback.jsonl` | org-specific false positives; `ml/secrets/feedback.py` already trains a candidate from 50 or more labels | a loader for a user weights file with dimension and hash checks, opt-in; never overwrites the shipped weights | idea |

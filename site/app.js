@@ -430,8 +430,8 @@ function chips(el, labels, onpick, start = 0) {
 async function main() {
   try {
     const get = (f) => fetch(f).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); });
-    const [data, weights, proof] = await Promise.all([get('samples.json'), get('secret_model.json'), get('proof.json')]);
-    Object.assign(state, { data, model: loadModel(weights), proof });
+    const [data, weights, forest, proof] = await Promise.all([get('samples.json'), get('secret_model.json'), get('secret_trees.json'), get('proof.json')]);
+    Object.assign(state, { data, model: loadModel(weights, forest), proof });
   } catch (e) {
     $('#flow').prepend(h('p', { class: 'note' }, `Could not load the page data (${e.message}). Serve this folder over http, for example with python3 -m http.server.`));
     return;
