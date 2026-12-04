@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-04
+
+This release makes the README visual and adds a live page, shows the secret model's score on findings, makes PC014 say what a job needs, and records what the machine-learning experiments found, including two that did not pass their gates. `models::Issue` gained a public field, which is a breaking change for library users and the reason this is 0.6.0 rather than 0.5.2.
+
 ### Added
 - PC014 now says what a job needs at least instead of only "add permissions": for example `contents: write (softprops/action-gh-release)`, with the action or shell command behind each scope, and the generic advice when nothing in the table matches. It comes from a lookup table of what well-known actions need (`src/ml/permissions_table.json`), not a model: a learned model was tried on 4,212 human-written blocks and missed the margin set in advance (0.483 against 0.449 exact match, needed 0.05; see `ml/README.md`). Only the suggestion text changed; which jobs get PC014 is the same.
 - A measurement of the secret model on 900 public GitLab CI and 900 CircleCI files (`ml/scrape_other.py`, `ml/secrets/crossprovider.py`, `examples/values_report.rs`, results in `ml/results/secret_crossprovider.json`) with GitLab and CircleCI fixtures and tests that the model path runs on them. Against the 1.75 flagged per 1,000 GitHub values the model never trained on: GitLab 33 of 3,825 values (4.9x, 95% interval 2.4 to 11.2), CircleCI 4 of 1,253 (1.8x, 0.4 to 6.3). Both are inconclusive against the planned "within 3x" gate. Nothing was retrained; see `ml/README.md`.
