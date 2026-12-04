@@ -21,6 +21,7 @@ use std::sync::OnceLock;
 
 static EXPRESSION: OnceLock<Regex> = OnceLock::new();
 static RISKY: OnceLock<Regex> = OnceLock::new();
+static LIMITED: OnceLock<Regex> = OnceLock::new();
 
 /// Contexts whose value an outsider can choose. Matched against the text inside one `${{ }}`.
 const RISKY_CONTEXTS: &str = concat!(
@@ -33,6 +34,16 @@ const RISKY_CONTEXTS: &str = concat!(
     r"|github\.head_ref",
 );
 
+/// Contexts only someone with push, dispatch or write access can set: a branch or tag name, a `workflow_dispatch`
+/// input, a `repository_dispatch` payload. Still pasted into the script before it runs, so the same fix applies, but the
+/// attacker needs more than an open pull request. Reported at Info level. Chosen from fix commits (ml/README.md, M4):
+/// authors moved these to `env:` far more often than they left them (about 80% on the training repositories).
+const LIMITED_CONTEXTS: &str = concat!(
+    r"github\.event\.client_payload\.[\w.\-]+",
+    r"|github\.event\.inputs\.[\w.\-]+",
+    r"|github\.ref_name",
+);
+
 /// The risky `${{ }}` expressions in `text`, each once, as written.
 pub fn risky_expressions(text: &str) -> Vec<String> {
     let expr = EXPRESSION.get_or_init(|| Regex::new(r"\$\{\{(.*?)\}\}").unwrap());
@@ -41,6 +52,21 @@ pub fn risky_expressions(text: &str) -> Vec<String> {
     for m in expr.captures_iter(text) {
         let inner = m[1].trim();
         if risky.is_match(inner) && !found.iter().any(|f| f == inner) {
+            found.push(inner.to_string());
+        }
+    }
+    found
+}
+
+/// Expressions in [`LIMITED_CONTEXTS`] (and not in the main list), each once, as written.
+pub fn limited_expressions(text: &str) -> Vec<String> {
+    let expr = EXPRESSION.get_or_init(|| Regex::new(r"\$\{\{(.*?)\}\}").unwrap());
+    let risky = RISKY.get_or_init(|| Regex::new(RISKY_CONTEXTS).unwrap());
+    let limited = LIMITED.get_or_init(|| Regex::new(LIMITED_CONTEXTS).unwrap());
+    let mut found: Vec<String> = Vec::new();
+    for m in expr.captures_iter(text) {
+        let inner = m[1].trim();
+        if !risky.is_match(inner) && limited.is_match(inner) && !found.iter().any(|f| f == inner) {
             found.push(inner.to_string());
         }
     }
@@ -75,14 +101,30 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
             ];
             for (field, text) in scripts {
                 let Some(text) = text else { continue };
-                for expression in risky_expressions(&text) {
+                let kinds = [
+                    (false, risky_expressions(&text)),
+                    (true, limited_expressions(&text)),
+                ];
+                for (limited, expression) in kinds
+                    .into_iter()
+                    .flat_map(|(limited, list)| list.into_iter().map(move |e| (limited, e)))
+                {
                     let (line, col) = pipeline.find_job_line(&job.id, field);
                     issues.push(Issue::for_job_with_code(
-                        Severity::Warning,
+                        if limited {
+                            Severity::Info
+                        } else {
+                            Severity::Warning
+                        },
                         &format!(
-                            "Job '{}' puts '${{{{ {expression} }}}}' straight into a {} script: whoever controls that text can run commands",
+                            "Job '{}' puts '${{{{ {expression} }}}}' straight into a {} script: {}",
                             job.id,
-                            if field == "run" { "shell" } else { "JavaScript" }
+                            if field == "run" { "shell" } else { "JavaScript" },
+                            if !limited {
+                                "whoever controls that text can run commands"
+                            } else {
+                                "only someone with push, dispatch or write access can set it, but it is pasted into the script before it runs"
+                            }
                         ),
                         &job.id,
                         line,
@@ -128,6 +170,24 @@ mod tests {
         ] {
             assert!(risky_expressions(safe).is_empty(), "{safe}");
         }
+    }
+
+    #[test]
+    fn limited_contexts_are_listed_separately() {
+        let text = "echo ${{ github.ref_name }} ${{ github.event.inputs.tag }} ${{ github.event.client_payload.version }} ${{ github.head_ref }}";
+        assert_eq!(risky_expressions(text), ["github.head_ref"]);
+        assert_eq!(
+            limited_expressions(text),
+            [
+                "github.ref_name",
+                "github.event.inputs.tag",
+                "github.event.client_payload.version"
+            ]
+        );
+        assert!(limited_expressions(
+            "echo ${{ github.ref }} ${{ github.ref_type }} ${{ inputs.tag }}"
+        )
+        .is_empty());
     }
 
     #[test]

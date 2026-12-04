@@ -90,6 +90,31 @@ build:
 }
 
 #[test]
+fn branch_names_and_dispatch_inputs_are_info_not_warnings() {
+    let workflow = "name: CI
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - run: echo ${{ github.ref_name }} ${{ github.event.inputs.tag }}
+";
+    let issues: Vec<_> = audit_content(workflow, AuditOptions::default())
+        .unwrap()
+        .issues
+        .into_iter()
+        .filter(|i| i.rule_code == Some("PC029"))
+        .collect();
+    assert_eq!(issues.len(), 2, "{issues:?}");
+    assert!(issues
+        .iter()
+        .all(|i| i.severity == pipechecker::Severity::Info));
+}
+
+#[test]
 fn can_be_switched_off_by_rule_code() {
     let config: Config = serde_yaml::from_str("rules:\n  PC029: off\n").unwrap();
     let mut issues = audit_content(VULNERABLE, AuditOptions::default())

