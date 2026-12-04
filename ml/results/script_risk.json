@@ -1,0 +1,323 @@
+{
+ "units": 2536,
+ "positives": 1054,
+ "repos_with_positives": 212,
+ "minimums_met": true,
+ "by_split": {
+  "train": {
+   "units": 1379,
+   "positives": 540,
+   "repos": 151
+  },
+  "val": {
+   "units": 717,
+   "positives": 301,
+   "repos": 71
+  },
+  "test": {
+   "units": 440,
+   "positives": 213,
+   "repos": 56
+  }
+ },
+ "pc029": {
+  "recall_all": 0.09867172675521822,
+  "precision_all": 0.8524590163934426,
+  "recall_test": 0.13615023474178403
+ },
+ "extension": {
+  "rule": "train precision >= 0.5 with support >= 8",
+  "included": [
+   "github.base_ref",
+   "github.event.client_payload",
+   "github.event.inputs",
+   "github.event.pull_request.head",
+   "github.event.pull_request.title",
+   "github.head_ref",
+   "github.ref_name",
+   "inputs",
+   "steps.outputs"
+  ],
+  "context_table": {
+   "steps.outputs": {
+    "train_pos": 154,
+    "train_kept": 152,
+    "pc029": false
+   },
+   "inputs": {
+    "train_pos": 80,
+    "train_kept": 48,
+    "pc029": false
+   },
+   "secrets": {
+    "train_pos": 17,
+    "train_kept": 102,
+    "pc029": false
+   },
+   "needs.outputs": {
+    "train_pos": 38,
+    "train_kept": 61,
+    "pc029": false
+   },
+   "env": {
+    "train_pos": 0,
+    "train_kept": 91,
+    "pc029": false
+   },
+   "matrix": {
+    "train_pos": 9,
+    "train_kept": 76,
+    "pc029": false
+   },
+   "github.repository": {
+    "train_pos": 18,
+    "train_kept": 57,
+    "pc029": false
+   },
+   "github.event.inputs": {
+    "train_pos": 55,
+    "train_kept": 17,
+    "pc029": false
+   },
+   "github.event_name": {
+    "train_pos": 10,
+    "train_kept": 26,
+    "pc029": false
+   },
+   "github.event.client_payload": {
+    "train_pos": 31,
+    "train_kept": 0,
+    "pc029": false
+   },
+   "github.server_url": {
+    "train_pos": 2,
+    "train_kept": 23,
+    "pc029": false
+   },
+   "github.sha": {
+    "train_pos": 10,
+    "train_kept": 15,
+    "pc029": false
+   },
+   "github.ref_name": {
+    "train_pos": 17,
+    "train_kept": 4,
+    "pc029": false
+   },
+   "github.run_id": {
+    "train_pos": 4,
+    "train_kept": 17,
+    "pc029": false
+   },
+   "github.event.pull_request.number": {
+    "train_pos": 5,
+    "train_kept": 15,
+    "pc029": false
+   },
+   "github.head_ref": {
+    "train_pos": 16,
+    "train_kept": 4,
+    "pc029": true
+   },
+   "github.event.pull_request.head": {
+    "train_pos": 8,
+    "train_kept": 7,
+    "pc029": true
+   },
+   "github.run_number": {
+    "train_pos": 5,
+    "train_kept": 9,
+    "pc029": false
+   },
+   "github.base_ref": {
+    "train_pos": 6,
+    "train_kept": 6,
+    "pc029": false
+   },
+   "github.event.issue.number": {
+    "train_pos": 3,
+    "train_kept": 9,
+    "pc029": false
+   },
+   "github.token": {
+    "train_pos": 0,
+    "train_kept": 12,
+    "pc029": false
+   },
+   "vars": {
+    "train_pos": 3,
+    "train_kept": 9,
+    "pc029": false
+   },
+   "github.actor": {
+    "train_pos": 2,
+    "train_kept": 8,
+    "pc029": false
+   },
+   "github.ref": {
+    "train_pos": 4,
+    "train_kept": 5,
+    "pc029": false
+   },
+   "github.event.pull_request.title": {
+    "train_pos": 8,
+    "train_kept": 0,
+    "pc029": true
+   },
+   "github.repository_owner": {
+    "train_pos": 0,
+    "train_kept": 8,
+    "pc029": false
+   },
+   "github.workspace": {
+    "train_pos": 2,
+    "train_kept": 6,
+    "pc029": false
+   },
+   "github.event.comment.id": {
+    "train_pos": 0,
+    "train_kept": 6,
+    "pc029": false
+   },
+   "github.event.number": {
+    "train_pos": 3,
+    "train_kept": 3,
+    "pc029": false
+   },
+   "github.event.pull_request.base": {
+    "train_pos": 3,
+    "train_kept": 3,
+    "pc029": false
+   },
+   "runner": {
+    "train_pos": 0,
+    "train_kept": 6,
+    "pc029": false
+   },
+   "github.event.head_commit.message": {
+    "train_pos": 3,
+    "train_kept": 2,
+    "pc029": true
+   },
+   "github.event.issue.title": {
+    "train_pos": 3,
+    "train_kept": 2,
+    "pc029": true
+   },
+   "github.event.pull_request.body": {
+    "train_pos": 5,
+    "train_kept": 0,
+    "pc029": true
+   },
+   "github.event.discussion.number": {
+    "train_pos": 0,
+    "train_kept": 4,
+    "pc029": false
+   },
+   "github.event.pull_request.html_url": {
+    "train_pos": 3,
+    "train_kept": 1,
+    "pc029": false
+   },
+   "github.event.pull_request.user": {
+    "train_pos": 4,
+    "train_kept": 0,
+    "pc029": false
+   },
+   "github.event.action": {
+    "train_pos": 1,
+    "train_kept": 2,
+    "pc029": false
+   },
+   "github.event.comment.body": {
+    "train_pos": 3,
+    "train_kept": 0,
+    "pc029": true
+   },
+   "github.event.release.tag_name": {
+    "train_pos": 2,
+    "train_kept": 1,
+    "pc029": false
+   }
+  },
+  "high_precision_included": [
+   "github.event.client_payload",
+   "github.event.inputs",
+   "github.event.pull_request.title",
+   "github.head_ref",
+   "github.ref_name"
+  ]
+ },
+ "test": {
+  "repos": 56,
+  "logistic_threshold": 0.33999999999999997,
+  "candidates": {
+   "PC029": {
+    "f1": 0.23673469387755103,
+    "precision": 0.90625,
+    "recall": 0.13615023474178403,
+    "flagged": 32
+   },
+   "extended list": {
+    "f1": 0.6939655172413793,
+    "precision": 0.6414342629482072,
+    "recall": 0.755868544600939,
+    "flagged": 251,
+    "f1_minus_pc029": 0.4572308233638283,
+    "ci95": [
+     0.2920588158056342,
+     0.5899341445507507
+    ]
+   },
+   "high-precision list (post hoc)": {
+    "f1": 0.3274021352313167,
+    "precision": 0.6764705882352942,
+    "recall": 0.215962441314554,
+    "flagged": 68,
+    "f1_minus_pc029": 0.0906674413537657,
+    "ci95": [
+     0.013114767627695296,
+     0.17540125240049406
+    ]
+   },
+   "logistic model": {
+    "f1": 0.7111111111111111,
+    "precision": 0.5871559633027523,
+    "recall": 0.9014084507042254,
+    "flagged": 327,
+    "f1_minus_pc029": 0.4743764172335601,
+    "ci95": [
+     0.28543832415988096,
+     0.6086802784992695
+    ]
+   }
+  }
+ },
+ "corpus_alarms": {
+  "workflows": 3413,
+  "expressions_flagged": {
+   "PC029": 2,
+   "extended list": 1191,
+   "high-precision list (post hoc)": 115,
+   "logistic model": 2192
+  },
+  "workflows_with_an_alarm": {
+   "PC029": 2,
+   "extended list": 386,
+   "high-precision list (post hoc)": 67,
+   "logistic model": 573
+  },
+  "findings_per_1000_workflows": {
+   "PC029": 0.5859947260474656,
+   "extended list": 348.9598593612657,
+   "high-precision list (post hoc)": 33.69469674772927,
+   "logistic model": 642.2502197480222
+  },
+  "workflows_with_an_alarm_per_1000": {
+   "PC029": 0.5859947260474656,
+   "extended list": 113.09698212716086,
+   "high-precision list (post hoc)": 19.630823322590096,
+   "logistic model": 167.88748901259888
+  }
+ }
+}

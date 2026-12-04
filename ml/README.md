@@ -457,6 +457,32 @@ Caveats: the dataset has no repository field for the synthetic rows, so bootstra
 
 Results: `ml/results/secret_ensemble.json`, `ml/results/secret_ensemble_policies.json`. Reproduce: `python3 ml/secrets/ensemble.py && python3 ml/secrets/export_forest.py && cargo build --release --example secret_eval && python3 ml/secrets/evaluate_ensemble.py && python3 ml/secrets/export_golden.py`. On macOS import torch before lightgbm (the other order segfaults, two OpenMP runtimes).
 
+## Can fix commits teach a script-risk model to beat PC029? (`script_risk/`, ML roadmap stage M4)
+
+The gate was written before the data was looked at (`docs/ML_ROADMAP.md`, notes on gates). Baseline: the exact rule PC029 (`${{ github.event… }}` text contexts in `run:`). The local corpus holds about 2 positives in 3,413 workflows, so labels came from public fix commits found through the GitHub search and commits APIs (generic search terms, public repositories, raw file contents; nothing about this project went into a request).
+
+**Data.** 7,035 candidate commits from 10 message queries sliced by year; the 1,500 most workflow-like were fetched; 548 changed a workflow file; 943 before/after file pairs were labelled. A unit is one `${{ expression }}` in a `run:` or github-script `script:` before the fix. **Positive:** the author moved it into an `env:` value in the same step. **Kept (hard negative):** the same commit left it in the script. Gate pool: messages that name injection, untrusted input, pwn, GHSL, CVE or a vulnerability, and no tool name. After removing duplicate before-files: **2,536 units, 1,054 positives from 212 repositories** (minimums 300 / 100 / 40 met). Split by repository 60 / 20 / 20: test is 440 units from 56 repositories.
+
+**Hand review (50 positives, 30 kept, read before trusting the labels).** About 14 of 50 positives are blanket clean-ups of harmless values in a security commit (`github.repository`, `matrix.*`, `github.event_name`, `github.run_id`, `github.sha`, `secrets.*`): label noise of roughly a quarter. Of 30 kept values, about 3 look risky and were left by the author (`github.head_ref`, step outputs): about 10%. Several "human" commits are really tool-driven without naming the tool (a Semgrep rule id in the message, SonarCloud, bot-style "Sentinel" commits), so the tool/human split leaks. Positives are therefore "what a fix author moved to the environment", which is a proxy for risk, not a measurement of it.
+
+**Results (`ml/results/script_risk.json`).**
+
+| on the 56 test repositories | F1 | precision | recall | difference to PC029 (95%, bootstrap over repositories) | findings per 1,000 corpus workflows (workflows with a finding) |
+|---|---|---|---|---|---|
+| PC029 | 0.237 | 0.91 | 0.14 | | 0.6 (0.6) |
+| extended list: classes with train precision >= 0.5 | 0.694 | 0.64 | 0.76 | +0.457 (+0.292 to +0.590) | 349 (113) |
+| logistic model on expression tokens | 0.711 | 0.59 | 0.90 | +0.474 (+0.285 to +0.609) | 642 (168) |
+| narrow list (post hoc, train precision >= 0.75) | 0.327 | 0.68 | 0.22 | +0.091 (+0.013 to +0.175) | 34 (20) |
+
+- **Headroom is large:** PC029 recalls 10% of the positives (precision 0.85). Fix authors mostly move `inputs.*`, `steps.*.outputs.*`, `needs.*.outputs.*`, `github.event.inputs.*`, `github.ref_name`, `github.event.client_payload.*` and `github.base_ref`, none of which PC029 lists.
+- **The misses are listable, so a model is not needed:** the logistic model does not beat the list (0.711 against 0.694, intervals overlap). The model is dropped.
+- **Why not the broad list:** fix authors keep about half of these values in scripts too (`steps.*.outputs.*`: 154 moved, 152 kept on the training repositories; `inputs.*`: 80 moved, 48 kept), so the labels do not say they are risky. Flagging them would also touch 11% of the corpus workflows (the logistic model 17%). The gate's alarm clause fails for both pre-registered candidates, but see the note on that clause below: it was degenerate, so the failure is not itself evidence.
+- **The narrow list is post hoc:** the 0.75 bar was chosen after seeing the training table and the first list's alarm rate. It adds `github.event.client_payload`, `github.event.inputs`, `github.event.pull_request.title`, `github.head_ref` (already in PC029) and `github.ref_name`. It gains +0.09 F1 (interval above zero) and flags 2.0% of the corpus workflows (34 findings per 1,000 workflows; PC029: 0.6). It fails the gate's "at most twice PC029's alarms" clause as written. Its new contexts (`github.ref_name`, `github.event.inputs.*`, `github.event.client_payload.*`) need push, dispatch or write access to set, while PC029's list is text any outsider can set, which argues for Info level at most. Whether to ship it as an Info-level extension is a maintainer's call; it is not applied.
+
+**On the alarm clause.** It was degenerate: PC029 was already known to fire on 2 of 3,413 workflows, so "at most twice PC029" meant about 4 findings across the whole corpus and any extension was bound to fail. A future gate should use an absolute budget (for example, no more than 2% of workflows) rather than a multiple of a near-zero baseline. The model decision does not depend on the clause: the model does not beat the list.
+
+Caveats: positives are author actions with about a quarter noise; one organisation or bot can contribute many near-identical files (bootstrap is by repository, but a few repositories have many units); the search is keyword-based and biased to commits that say "injection"; the corpus alarm check counts expressions in scripts, not exploitable ones. Reproduce: `python3 ml/script_risk/mine.py search`, `commits`, `label`, then `python3 ml/script_risk/analyze.py` (data lands in the gitignored `ml/data/script_risk/`).
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
