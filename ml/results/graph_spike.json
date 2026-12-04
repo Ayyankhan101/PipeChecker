@@ -1,0 +1,66 @@
+{
+ "workflows": 1444,
+ "repositories": 186,
+ "mae_log": {
+  "constant (median)": 1.3852051473703222,
+  "per-job features (no graph)": 1.257588762464904,
+  "per-job + graph features": 1.2554815716486853,
+  "graph features only": 1.293222440966842
+ },
+ "within_2x": {
+  "constant (median)": 0.296398891966759,
+  "per-job features (no graph)": 0.3670360110803324,
+  "per-job + graph features": 0.3739612188365651,
+  "graph features only": 0.3511080332409972
+ },
+ "graph_cut_in_mae": 0.0016755801889390964,
+ "ci95": [
+  -0.009448598666561874,
+  0.012648700329995311
+ ],
+ "gate_passed": false,
+ "features": {
+  "per_job": [
+   "jobs",
+   "max_chars",
+   "max_matrix",
+   "max_steps",
+   "sum_chars",
+   "sum_kw_benchmark",
+   "sum_kw_build",
+   "sum_kw_cargo",
+   "sum_kw_cmake",
+   "sum_kw_cypress",
+   "sum_kw_deploy",
+   "sum_kw_docker",
+   "sum_kw_e2e",
+   "sum_kw_gradle",
+   "sum_kw_install",
+   "sum_kw_integration",
+   "sum_kw_lint",
+   "sum_kw_make",
+   "sum_kw_mvn",
+   "sum_kw_npm",
+   "sum_kw_pip",
+   "sum_kw_playwright",
+   "sum_kw_pytest",
+   "sum_kw_release",
+   "sum_kw_test",
+   "sum_mac",
+   "sum_matrix",
+   "sum_steps",
+   "sum_uses",
+   "sum_windows"
+  ],
+  "graph": [
+   "depth",
+   "edges",
+   "max_fanin",
+   "path_chars",
+   "path_matrix",
+   "path_steps",
+   "roots",
+   "width"
+  ]
+ }
+}
