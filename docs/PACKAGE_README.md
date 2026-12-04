@@ -30,7 +30,7 @@ Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations 
 
 ## What it checks
 
-27 rules, PC001 to PC028 (PC024 is retired): pipeline structure, the `needs:` job graph (missing and circular dependencies), hardcoded secrets (PC006, learned), unpinned actions and images, time limits, permissions, caches, artifacts and cost. GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
+28 rules, PC001 to PC029 (PC024 is retired): pipeline structure, the `needs:` job graph (missing and circular dependencies), hardcoded secrets (PC006, learned), unpinned actions and images, time limits, permissions, caches, artifacts and cost. GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
 
 ## The learned secret detector
 

