@@ -7,19 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-04
+
+This release adds script-injection detection (PC029), makes the secret detector (PC006) an ensemble of the network and a tree forest, lets a team tune the detector from its own dashboard verdicts, and records an ML experiment that did not ship.
+
 ### Added
 - PC029 script injection (GitHub Actions): warns when a value an outsider controls (pull request or issue title or body, branch name, commit message, comment) is written with `${{ }}` straight into a `run:` script or an `actions/github-script` `script:`, and suggests passing it through an environment variable. An exact rule (`src/auditors/injection.rs`, `tests/injection_test.rs`); `PC029: off` switches it off. Branch and tag names (`github.ref_name`), `workflow_dispatch` inputs (`github.event.inputs.*`) and `repository_dispatch` payloads (`github.event.client_payload.*`) are reported at Info level, because setting them needs push, dispatch or write access; the list comes from the fix-commit study in `ml/README.md`. It is also the baseline a learned script-risk model has to beat (ML roadmap M4). On 3,413 public workflows it fires on 2, both real (`git push origin HEAD:${{ github.head_ref }}`).
+- `pipechecker train-feedback` and the `ml_user_weights:` config key (ML roadmap stage M5): fit a small team head (one logit shift per exact key name you labelled; no other key moves) from your dashboard verdicts, commit it, and PC006 applies it for everyone on that config. Opt-in; refuses to write a head that does not beat the shipped detector on held-out folds of your labels or that moves a built-in test value across a threshold; a head that does not match the shipped model is ignored with a warning. `src/auditors/user_head.rs`, `tests/ml_user_head_test.rs`. Not validated on real users.
+- `ml/secrets/feedback.py` now recomputes the shipped verdict from each record's features instead of trusting the verdict stored when it was saved.
+- `src/auditors/trees.rs`: a dependency-free tree-ensemble evaluator with Saabas path attribution, and `src/ml/secret_trees.json` (the forest and the policy thresholds). Training and evaluation: `ml/secrets/ensemble.py`, `export_forest.py`, `evaluate_ensemble.py`.
+- `secret_model::network_score`, the network's score without the forest.
+- ML roadmap write-up: the M4 fix-commit study (1,500 public fix commits, 2,536 labelled expressions; `ml/script_risk/`), with its gate fixed before the data was looked at. No script-risk model ships. Results in `ml/README.md` and `docs/ML_ROADMAP.md`.
 
 ### Changed
 - PC006 now scores each value with the 64-neuron network **and** a 200-tree gradient-boosted forest and uses the average of their logits. Same features (`FEATURE_VERSION` is still 1, so saved dashboard verdicts stay usable) and the same policy thresholds (0.2 / 0.5). On the held-out test the policy scores F1 0.959 against 0.943, precision 0.967 against 0.937, the same recall on unseen providers (0.934), and 18 against 35 false alarms per 1,000 look-alike values; 9 against 10 real held-out values flagged (of 5,707). It drops three real false alarms in the sample set (`ini-values: disable_functions=""`). Results and caveats: `ml/README.md`, `docs/ML_ROADMAP.md` (M2).
 - `ml_score` is now the ensemble's score; the trace API adds `network_score`, `forest_z`, `forest_bias` and `forest_top` (the five inputs that moved the forest most).
 - The release binary grows by about 0.4 MB (5.96 to 6.34 MB).
-
-### Added
-- `pipechecker train-feedback` and the `ml_user_weights:` config key (ML roadmap stage M5): fit a small team head (one logit shift per exact key name you labelled; no other key moves) from your dashboard verdicts, commit it, and PC006 applies it for everyone on that config. Opt-in; refuses to write a head that does not beat the shipped detector on held-out folds of your labels or that moves a built-in test value across a threshold; a head that does not match the shipped model is ignored with a warning. `src/auditors/user_head.rs`, `tests/ml_user_head_test.rs`. Not validated on real users.
-- `ml/secrets/feedback.py` now recomputes the shipped verdict from each record's features instead of trusting the verdict stored when it was saved.
-- `src/auditors/trees.rs`: a dependency-free tree-ensemble evaluator with Saabas path attribution, and `src/ml/secret_trees.json` (the forest and the policy thresholds). Training and evaluation: `ml/secrets/ensemble.py`, `export_forest.py`, `evaluate_ensemble.py`.
-- `secret_model::network_score`, the network's score without the forest.
 
 ## [0.6.0] - 2026-12-04
 
