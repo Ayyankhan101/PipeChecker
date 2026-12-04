@@ -18,6 +18,7 @@ pub mod dag;
 pub mod deprecated;
 pub mod docker;
 pub mod include;
+pub mod injection;
 pub mod matrix;
 pub mod permissions;
 pub mod runtime;

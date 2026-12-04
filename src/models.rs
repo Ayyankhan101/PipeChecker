@@ -86,12 +86,13 @@ pub mod rule_codes {
     pub const UNKNOWN_KEY: &str = "PC026";
     pub const MISSING_KEY: &str = "PC027";
     pub const GITLAB_INCLUDE: &str = "PC028";
+    pub const SCRIPT_INJECTION: &str = "PC029";
 
     /// Every code a finding can carry (PC024 was retired and is not reused). Config checks against this.
     pub const ALL: &[&str] = &[
         "PC001", "PC002", "PC003", "PC004", "PC005", "PC006", "PC007", "PC008", "PC009", "PC010",
         "PC011", "PC012", "PC013", "PC014", "PC015", "PC016", "PC017", "PC018", "PC019", "PC020",
-        "PC021", "PC022", "PC023", "PC025", "PC026", "PC027", "PC028",
+        "PC021", "PC022", "PC023", "PC025", "PC026", "PC027", "PC028", "PC029",
     ];
 }
 

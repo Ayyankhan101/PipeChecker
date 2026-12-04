@@ -153,6 +153,11 @@ pub fn audit_content(content: &str, options: AuditOptions) -> Result<AuditResult
         issues.extend(auditors::artifacts::audit(&pipeline)?);
     }
 
+    // Script injection (PC029) — GitHub Actions only; switch it off with `PC029: off`
+    if pipeline.provider == crate::models::Provider::GitHubActions {
+        issues.extend(auditors::injection::audit(&pipeline)?);
+    }
+
     // Matrix strategy auditor — GitHub Actions only
     if pipeline.provider == crate::models::Provider::GitHubActions {
         issues.extend(auditors::matrix::audit(&pipeline)?);

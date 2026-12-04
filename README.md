@@ -119,7 +119,7 @@ Files go through a parser into one common `Pipeline` model; every auditor reads 
 flowchart LR
   A[".github/workflows/*.yml<br/>.gitlab-ci.yml<br/>.circleci/config.yml"] --> B[parser]
   B --> C["Pipeline<br/>jobs · steps · env"]
-  C --> D["auditors PC001 … PC028<br/>syntax · job graph · pins · timeouts<br/>permissions · cost · secrets"]
+  C --> D["auditors PC001 … PC029<br/>syntax · job graph · pins · timeouts<br/>permissions · cost · secrets"]
   C -- "every env: / with: value" --> E["learned secret<br/>detector (PC006)"]
   E --> D
   D --> F["report<br/>text · JSON · SARIF · annotations<br/>terminal UI · dashboard"]
@@ -212,10 +212,10 @@ The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two st
 ## What it checks
 
 ```mermaid
-pie showData title 27 rules by group
+pie showData title 28 rules by group
   "Structure" : 9
   "Job graph" : 2
-  "Secrets" : 4
+  "Secrets" : 5
   "Reproducibility" : 3
   "Time and cost" : 5
   "Safety" : 4
@@ -225,7 +225,7 @@ pie showData title 27 rules by group
 |---|---|
 | Structure | PC001 empty pipeline · PC002 duplicate job · PC003 job without steps · PC012 no trigger · PC013 no `runs-on` · PC015 invalid YAML · PC026 unknown top-level key · PC027 expected key missing · PC028 GitLab include needs a look |
 | Job graph | PC004 missing dependency · PC005 circular dependency |
-| Secrets | PC006 hardcoded secret (learned) · PC007 secret reference (off unless you set `PC007: info`) · PC008 undeclared env var · PC023 insecure `pull_request_target` |
+| Secrets | PC006 hardcoded secret (learned) · PC007 secret reference (off unless you set `PC007: info`) · PC008 undeclared env var · PC023 insecure `pull_request_target` · PC029 script injection (`${{ github.event… }}` written into a `run:` script) |
 | Reproducibility | PC009 unpinned action · PC010 Docker `:latest` · PC019 deprecated action or command |
 | Time and cost | PC011 no timeout (info; not checked on CircleCI, which has no job timeout) · PC020 timeout over 60 min · PC025 timeout far above real run times (`--run-history`) · PC021 no concurrency · PC022 large matrix without `fail-fast` |
 | Safety | PC014 no `permissions:` · PC016 no `cancel-in-progress` · PC017 static cache key · PC018 artifact without retention |

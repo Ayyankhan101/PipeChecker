@@ -186,7 +186,7 @@ impl<'de> Deserialize<'de> for Config {
             if looks_like_code {
                 if !rule_codes::ALL.contains(&upper.as_str()) {
                     return Err(D::Error::custom(format!(
-                        "unknown rule code `{key}` (known codes: PC001 to PC028, without PC024)"
+                        "unknown rule code `{key}` (known codes: PC001 to PC029, without PC024)"
                     )));
                 }
                 let level = match entry {
