@@ -174,7 +174,25 @@ which occurrence it is, and refuses the label if the masked preview or length no
 encryption: someone who holds the file could confirm a short, guessable password by guessing it, so keep the file
 private and delete it to remove your verdicts.
 
-`python3 ml/secrets/feedback.py` reports how well the shipped brain, and the old rule, agree with your verdicts. For a
+### Turning verdicts into a team head (`pipechecker train-feedback`)
+
+```
+pipechecker train-feedback            # reads ~/.pipechecker/feedback.jsonl, writes .pipechecker/pc006.user.json
+```
+
+Then commit that file and name it in `.pipecheckerrc.yml`:
+
+```yaml
+ml_user_weights: .pipechecker/pc006.user.json
+```
+
+The head is one logit shift for each **exact key name** (case-insensitive) you labelled, added to the ensemble's logit; the network and forest stay frozen. It can learn "values under `DEPLOY_ID` are not secrets here" and it moves nothing else: a first design that shared weight across hashed key words also lowered `DEPLOY_PASSWORD` (0.204 to 0.094, below the alarm bar) and `DEPLOY_TOKEN`, because key words and hash buckets are shared between keys, so it was dropped. Shifts are pulled hard towards zero (L2). A key you never labelled is never changed. The file is plain JSON, committed with the repository, so teammates and CI get the same findings from the same config; nothing is read from your home folder at scan time.
+
+Training writes nothing unless: there are at least 50 verdicts with 10 of each kind; on 5 held-out folds of your own verdicts the head has lower log-loss and no more errors than the shipped detector; and none of the 35 built-in test values (`tests/data/secret_golden.json`) crosses the 0.2 or 0.5 bar. The file records the feature layout and a hash of the shipped weights. A head that does not match this binary is not applied: you get one warning on stderr and the shipped detector runs. Delete the config line (or the file) to go back. Each run that uses a head prints one line on stderr (`PC006: using team head <path> (N keys, N labels)`), so a suppressed finding is never unexplained. The JSON `ml_score` and the dashboard trace include the head's shift (`trace.user_shift`).
+
+Not measured: how much this helps a real team. The tests use synthetic verdicts, and a few dozen labels can only move the keys they cover.
+
+`python3 ml/secrets/feedback.py` reports how well the shipped detector (network and forest, recomputed from each record's features), and the old rule, agree with your verdicts. For a
 fair measurement label values the brain has not seen: files marked "unseen by the brain" in the dashboard, or your own
 repositories. The public workflows in `~/PipeChecker-Samples` come from the same 3,302 files whose real values are in
 the training data, so agreement measured on most of them is inflated. With at least 50 verdicts and 10 of each kind it

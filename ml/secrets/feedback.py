@@ -6,8 +6,9 @@ record holds the model's input features, not the value (see src/gui_ops.rs), so 
     python3 ml/secrets/feedback.py [--file PATH]      -> ml/results/secret_feedback.json
 
 What it does
-  1. Agreement: how often the shipped brain's verdict matches yours (precision and recall on YOUR labels).
-  2. Candidate: only with at least MIN_LABELS verdicts and MIN_EACH of each kind. Half of your labels go into
+  1. Agreement: how often the shipped detector's verdict (network and forest, recomputed here) matches yours (precision and recall on YOUR labels).
+  2. Candidate (the network alone, retrained in Python as a measurement; for a team head that actually applies,
+     use `pipechecker train-feedback`): only with at least MIN_LABELS verdicts and MIN_EACH of each kind. Half of your labels go into
      training (counting FEEDBACK_WEIGHT times each), the other half stay out and are used to compare the candidate with
      the same recipe trained without any feedback. The standard test set is scored too, so a candidate that gets worse
      on it is visible. The shipped weights are never touched and the candidate is not saved.
@@ -25,6 +26,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import features as F
 from baselines import report
 from train import fit, matrix, predict
+from evaluate import Model, NEW_MODEL
+from forest import Forest, logit, sigmoid
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = pathlib.Path.home() / ".pipechecker" / "feedback.jsonl"
@@ -92,7 +95,16 @@ def main():
     print(f"{n} verdicts ({int(label.sum())} secret, {int((~label).sum())} not secret)" + (f"; {skipped} skipped (other featurizer)" if skipped else ""))
     if n == 0:
         sys.exit("nothing to measure yet")
-    shipped = np.array([bool(r["flagged"]) for r in recs])
+    # The shipped verdict is recomputed from each record's features with the model in this checkout (network and forest,
+    # as the Rust code does), not read from the record: a record keeps the verdict of whichever model was shipped when it
+    # was saved, and records made before the forest would otherwise be measured against the network alone.
+    net, forest = Model(NEW_MODEL), Forest()
+    def shipped_flag(r):
+        if r["score"] is None:  # the exact rules decided: no score, never flagged
+            return False
+        z = (logit(net.score_features(r["sparse"], r["dense"])) + forest.z_features(r["sparse"], r["dense"], F.N_SPARSE)) / 2
+        return policy(sigmoid(z), bool(r["heuristic"]), forest.confirm, forest.sure)
+    shipped = np.array([shipped_flag(r) for r in recs])
     old = np.array([bool(r["heuristic"]) for r in recs])
     out = dict(path=str(path), labels=n, secret=int(label.sum()), not_secret=int((~label).sum()), skipped_other_featurizer=skipped,
                shipped_brain_vs_you=confusion(label, shipped), old_rule_vs_you=confusion(label, old))
