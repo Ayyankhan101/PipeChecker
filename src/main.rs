@@ -605,6 +605,19 @@ enum Commands {
         /// Workflow file to scan (default: workflows found in this folder, then built-in demos)
         file: Option<String>,
     },
+    /// Fit a team head for the secret detector from your dashboard verdicts (see docs/ML_SECRET_DETECTOR.md)
+    TrainFeedback {
+        /// Verdicts saved by the dashboard (default: ~/.pipechecker/feedback.jsonl)
+        #[arg(long, value_name = "FILE")]
+        file: Option<String>,
+        /// Where to write the head; name it in .pipecheckerrc.yml as `ml_user_weights:` (default: .pipechecker/pc006.user.json)
+        #[arg(
+            long,
+            value_name = "FILE",
+            default_value = ".pipechecker/pc006.user.json"
+        )]
+        out: String,
+    },
     /// Open the visual dashboard: run PipeChecker on any workflow in your browser, with animations
     Gui {
         /// Port to listen on (0 picks a free one)
@@ -712,6 +725,48 @@ fn audit_targets(
     (reports, unreadable)
 }
 
+/// `pipechecker train-feedback`: read the saved verdicts, fit the head, write it only if it is safe.
+fn train_feedback(file: Option<&str>, out: &str) {
+    use pipechecker::auditors::user_head;
+    let path = file
+        .map(std::path::PathBuf::from)
+        .or_else(pipechecker::gui_ops::feedback_path)
+        .unwrap_or_else(|| usage_error("no home folder: pass --file".to_string()));
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| usage_error(format!("{}: {e}", path.display())));
+    let (labels, skipped) = user_head::read_labels(&text);
+    println!(
+        "{} verdicts read from {} ({skipped} skipped: other feature layout or damaged)",
+        labels.len(),
+        path.display()
+    );
+    match user_head::train(&labels) {
+        Ok((head, report)) => {
+            println!(
+                "on held-out folds of your labels: log-loss {:.3} (shipped detector {:.3}), errors {} (shipped {})",
+                report.head_log_loss, report.shipped_log_loss, report.head_errors, report.shipped_errors
+            );
+            if let Some(dir) = std::path::Path::new(out)
+                .parent()
+                .filter(|d| !d.as_os_str().is_empty())
+            {
+                std::fs::create_dir_all(dir)
+                    .unwrap_or_else(|e| usage_error(format!("{}: {e}", dir.display())));
+            }
+            let json = serde_json::to_string(&head).expect("head serializes");
+            std::fs::write(out, json).unwrap_or_else(|e| usage_error(format!("{out}: {e}")));
+            println!(
+                "wrote {out} ({} key and context weights). Commit it and add to .pipecheckerrc.yml:\n  ml_user_weights: {out}",
+                head.weights.len()
+            );
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            process::exit(1);
+        }
+    }
+}
+
 fn main() {
     let cli = Cli::parse();
 
@@ -721,6 +776,10 @@ fn main() {
             eprintln!("hack mode error: {e}");
             process::exit(1);
         }
+        return;
+    }
+    if let Some(Commands::TrainFeedback { file, out }) = &cli.command {
+        train_feedback(file.as_deref(), out);
         return;
     }
     if let Some(Commands::Gui {

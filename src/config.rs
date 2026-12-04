@@ -52,6 +52,9 @@ pub const OFF_BY_DEFAULT: &[&str] = &[rule_codes::SECRET_REFERENCE];
 #[derive(Debug, Clone, Default)]
 pub struct Config {
     pub ignore: Vec<String>,
+    /// Path of a team head for the secret detector (`ml_user_weights:`), as written in the file. Relative paths are
+    /// resolved against the config file. See `auditors::user_head`.
+    pub ml_user_weights: Option<String>,
 
     pub rules: Rules,
 
@@ -162,6 +165,8 @@ struct RawConfig {
     ignore: Vec<String>,
     #[serde(default)]
     rules: BTreeMap<String, Entry>,
+    #[serde(default)]
+    ml_user_weights: Option<String>,
 }
 
 impl<'de> Deserialize<'de> for Config {
@@ -170,6 +175,7 @@ impl<'de> Deserialize<'de> for Config {
         let raw = RawConfig::deserialize(d)?;
         let mut config = Config {
             ignore: raw.ignore,
+            ml_user_weights: raw.ml_user_weights,
             ..Config::default()
         };
         for (key, entry) in raw.rules {
@@ -233,10 +239,13 @@ impl Serialize for Config {
         #[derive(Serialize)]
         struct Out<'a> {
             ignore: &'a Vec<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            ml_user_weights: &'a Option<String>,
             rules: RulesOut<'a>,
         }
         Out {
             ignore: &self.ignore,
+            ml_user_weights: &self.ml_user_weights,
             rules: RulesOut {
                 toggles: &self.rules,
                 codes: &self.codes,
@@ -311,10 +320,38 @@ pub fn try_load() -> Result<Config, String> {
 pub fn try_load_from(path: &str) -> Result<Config, String> {
     let content =
         fs::read_to_string(path).map_err(|e| format!("{path}: cannot read config: {e}"))?;
-    serde_yaml::from_str(&content).map_err(|e| format!("{path}: {e}"))
+    let config: Config = serde_yaml::from_str(&content).map_err(|e| format!("{path}: {e}"))?;
+    config.activate_user_head(Path::new(path));
+    Ok(config)
 }
 
 impl Config {
+    /// Switch on the team head named by `ml_user_weights`, if any. A file that is missing or does not match the shipped
+    /// model is reported once on stderr and the shipped detector is used; the findings never silently differ.
+    fn activate_user_head(&self, config_file: &Path) {
+        use crate::auditors::{secret_model, user_head};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static WARNED: AtomicBool = AtomicBool::new(false);
+        let Some(name) = &self.ml_user_weights else {
+            return;
+        };
+        let path = config_file
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(name);
+        match user_head::load(&path) {
+            Ok(head) => secret_model::set_user_head(Some(head)),
+            Err(e) => {
+                secret_model::set_user_head(None);
+                if !WARNED.swap(true, Ordering::Relaxed) {
+                    eprintln!(
+                        "warning: ml_user_weights not used, the shipped detector runs instead: {e}"
+                    );
+                }
+            }
+        }
+    }
+
     /// Check if a file should be ignored based on configured patterns
     ///
     /// A pattern with `*` must match the whole path; any other pattern matches when the path contains it.

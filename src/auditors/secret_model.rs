@@ -15,11 +15,12 @@
 //! the verdict is the average of the two logits. The network's weights and the features are unchanged.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock, RwLock};
 
 use serde::Deserialize;
 
 use super::trees::{Forest, Tree};
+use super::user_head::Head;
 
 const V_BUCKETS: u64 = 1024;
 const S_BUCKETS: u64 = 512;
@@ -246,6 +247,62 @@ impl Forward {
     }
 }
 
+/// A team's correction (see `super::user_head`), switched on by the `ml_user_weights` config key. `None` by default.
+static USER_HEAD: RwLock<Option<Arc<Head>>> = RwLock::new(None);
+
+/// Use (or, with `None`, stop using) a user head for every score in this process. The command line sets it from the
+/// config file; library users can call it themselves.
+pub fn set_user_head(head: Option<Head>) {
+    if let Ok(mut slot) = USER_HEAD.write() {
+        *slot = head.map(Arc::new);
+    }
+}
+
+fn user_shift(inputs: &BTreeMap<usize, f32>) -> f32 {
+    USER_HEAD
+        .read()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|h| h.shift(inputs)))
+        .unwrap_or(0.0)
+}
+
+/// Indices of the two hashed inputs that fire for every value (the context words `w:env` and `w:with`).
+pub fn context_buckets() -> [usize; 2] {
+    let base = (V_BUCKETS + S_BUCKETS) as usize;
+    ["w:env", "w:with"].map(|t| base + (fnv1a(t) % K_BUCKETS) as usize)
+}
+
+/// The network's and the forest's logits for a value given as model inputs, as `features` returns them. This is what
+/// a saved feedback label holds, so a label can be scored again without the value.
+pub fn logits_from_features(sparse: &[(usize, f32)], dense: &[f32]) -> (f32, f32) {
+    let m = model();
+    let h = m.hidden;
+    let mut hidden = m.b1.clone();
+    let mut add_row = |i: usize, w: f32| {
+        for (acc, r) in hidden.iter_mut().zip(&m.w1[i * h..(i + 1) * h]) {
+            *acc += w * r;
+        }
+    };
+    for &(i, w) in sparse {
+        add_row(i, w);
+    }
+    for (j, &d) in dense.iter().enumerate() {
+        add_row(N_SPARSE + j, d);
+    }
+    let z: f32 = hidden
+        .iter()
+        .zip(&m.w2)
+        .map(|(a, w)| a.max(0.0) * w)
+        .sum::<f32>()
+        + m.b2;
+    let mut inputs: BTreeMap<usize, f32> = sparse.iter().copied().collect();
+    inputs.extend(dense.iter().enumerate().map(|(j, &d)| (N_SPARSE + j, d)));
+    let fz = ensemble()
+        .forest
+        .z(&|i| inputs.get(&i).copied().unwrap_or(0.0));
+    (z, fz)
+}
+
 fn sigmoid(z: f32) -> f32 {
     1.0 / (1.0 + (-z).exp())
 }
@@ -346,7 +403,7 @@ fn forward(key: &str, value: &str, where_: &str) -> Forward {
 /// forest's logits.
 pub fn score(key: &str, value: &str, where_: &str) -> f32 {
     let f = forward(key, value, where_);
-    sigmoid((f.z + f.forest_z()) / 2.0)
+    sigmoid((f.z + f.forest_z()) / 2.0 + user_shift(&f.inputs))
 }
 
 /// The network's own score, without the forest.
@@ -393,7 +450,9 @@ pub struct Trace {
     pub forest_z: f32,
     pub forest_bias: f32,
     pub forest_top: Vec<ForestReason>,
-    /// The verdict: the average of the two logits, through the sigmoid.
+    /// What the team's own head (`ml_user_weights`) added to the averaged logit; 0 when none is in use.
+    pub user_shift: f32,
+    /// The verdict: the average of the two logits plus `user_shift`, through the sigmoid.
     pub score: f32,
 }
 
@@ -423,6 +482,7 @@ pub fn trace(key: &str, value: &str, where_: &str) -> Trace {
     let f = forward(key, value, where_);
     let (forest_bias, by_input) = ensemble().forest.contributions(&|i| f.input(i));
     let forest_z = forest_bias + by_input.values().sum::<f32>();
+    let user_shift = user_shift(&f.inputs);
     let mut top: Vec<(usize, f32)> = by_input.into_iter().collect();
     top.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
     let forest_top = top
@@ -448,7 +508,8 @@ pub fn trace(key: &str, value: &str, where_: &str) -> Trace {
         forest_z,
         forest_bias,
         forest_top,
-        score: sigmoid((f.z + forest_z) / 2.0),
+        user_shift,
+        score: sigmoid((f.z + forest_z) / 2.0 + user_shift),
     }
 }
 
@@ -492,7 +553,7 @@ mod tests {
     #[test]
     fn verdict_is_the_average_of_the_two_logits() {
         let t = trace("DEPLOY_PASSWORD", "correct-horse-battery-staple", "env-job");
-        assert!((t.score - sigmoid((t.z + t.forest_z) / 2.0)).abs() < 1e-6);
+        assert!((t.score - sigmoid((t.z + t.forest_z) / 2.0 + t.user_shift)).abs() < 1e-6);
         assert!(
             (t.score - score("DEPLOY_PASSWORD", "correct-horse-battery-staple", "env-job")).abs()
                 < 1e-6

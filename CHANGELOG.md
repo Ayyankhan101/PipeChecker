@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The release binary grows by about 0.4 MB (5.96 to 6.34 MB).
 
 ### Added
+- `pipechecker train-feedback` and the `ml_user_weights:` config key (ML roadmap stage M5): fit a small team head from your dashboard verdicts, commit it, and PC006 applies it for everyone on that config. Opt-in; refuses to write a head that does not beat the shipped detector on held-out folds of your labels or that moves a built-in test value across a threshold; a head that does not match the shipped model is ignored with a warning. `src/auditors/user_head.rs`, `tests/ml_user_head_test.rs`. Not validated on real users.
+- `ml/secrets/feedback.py` now recomputes the shipped verdict from each record's features instead of trusting the verdict stored when it was saved.
 - `src/auditors/trees.rs`: a dependency-free tree-ensemble evaluator with Saabas path attribution, and `src/ml/secret_trees.json` (the forest and the policy thresholds). Training and evaluation: `ml/secrets/ensemble.py`, `export_forest.py`, `evaluate_ensemble.py`.
 - `secret_model::network_score`, the network's score without the forest.
 
