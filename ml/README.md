@@ -498,6 +498,24 @@ The graph study (rounds 1 and 2) found structure helped only on a rule that is a
 
 Adding the graph cuts the error by 0.2% (95% interval -0.9% to +1.3%): **gate failed, stop**. No graph network, no Rust graph inference. Graph features alone nearly match per-job features, which says they mostly re-encode size, not order. Caveats: the target is barely predictable from the config (typical error 3.5x; the repository's runner and test suite dominate), which limits how small a gain this test can see, but the upper end of the interval, +1.3%, is well below the 5% bar; hand-made graph features are not a network, but the same argument applies; one target was tried. Results: `ml/results/graph_spike.json`.
 
+## Does the team head help a simulated user? (`examples/head_sim.rs`, ML roadmap M5)
+
+No real person has labelled values, so this is a simulation: it shows what the head does when its inputs behave as designed and that it stays quiet or refuses when they do not. It cannot show that real teams label this way. `cargo run --release --example head_sim` (needs the local dataset) writes `ml/results/head_simulation.json`.
+
+Setup: a team with six key names of its own (`DEPLOY_ID`, `TRACE_ID`, ...) holding random-looking values that are not secrets (144 values the shipped detector flags with median score 0.994), 2/3 of them clicked "not a secret", 1/3 held out; plus 120 ordinary values from the validation split with their true labels (the standard test split is kept apart).
+
+| scenario | result |
+|---|---|
+| A: team-specific harmless keys | head trained (8 keys); **false alarms on held-out values of those keys 48 to 8**; ordinary held-out decisions changed 0 of 120; real-value alarms on the standard test split 4 to 4; 4 of 8,598 standard test decisions changed (rows under key names the head learned) |
+| B: 40% of the verdicts clicked at random | refused: it would have moved a built-in test value across the bar |
+| C: verdicts that agree with the detector | refused: no held-out gain |
+| D: 49 verdicts | refused: needs 50, with 10 of each kind |
+| E: a real credential under `DEPLOY_TOKEN` after A | key unchanged (shift 0), still flagged |
+
+Findings that changed the design: (1) with a fixed strong pull towards zero (the original `lambda = 2`) the head removed only 5 of the 48 false alarms, because a per-key shift saturates near -3 and these values are scored about 99% secret; so training now cross-validates three strengths (2, 0.5, 0.125) on the team's own verdicts; the grid was chosen after seeing that failure, so scenario A is not an independent test of it. (2) The held-out gate cannot detect label noise, only inconsistency: with 40% random clicks on the team's keys a head still beats the shipped detector on its own noisy folds; here the built-in-test check caught it, which is luck of this setup. (3) A head must now cut held-out log-loss by at least 5%; before, scenario C produced an 80-key head from verdicts that only agreed with the detector.
+
+Caveats: the team's values are generated secrets used as identifiers, scored far more confidently than most real false alarms; real clicking is noisier and labels fewer keys; one seed.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
