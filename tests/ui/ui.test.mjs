@@ -61,14 +61,16 @@ const type = async (page, text) => {
 // run a terminal line and wait until a line matching `re` appears after it.
 // "After it" is decided by marking the lines that exist now, not by counting them: a command started earlier can finish
 // while this one runs, and its "running..." line is then removed, which shifts every index and hid the new output
-// (the cause of an intermittent timeout on CI runners; the page state printed on failure showed it).
+// The flags must travel with the pattern: without them /pipechecker/i was case-sensitive in the page, did not match the
+// real output "PipeChecker 0.6.1", and passed only when an unrelated lowercase line (the page's own late auto-run,
+// `$ pipechecker missing.yml`) landed after the command. That was the intermittent CI timeout.
 const say = async (page, text, re) => {
   await page.evaluate(() => document.querySelectorAll('#tb .tl').forEach((x) => (x.dataset.old = '1')));
   await type(page, text);
   const fresh = (p) => p.$$eval('#tb .tl:not([data-old])', (e) => e.map((x) => `${x.className.replace('tl ', '')}|${x.textContent}`));
   if (re) {
     try {
-      await page.waitForFunction((src) => [...document.querySelectorAll('#tb .tl:not([data-old])')].some((x) => new RegExp(src).test(x.textContent)), re.source);
+      await page.waitForFunction(([src, flags]) => [...document.querySelectorAll('#tb .tl:not([data-old])')].some((x) => new RegExp(src, flags).test(x.textContent)), [re.source, re.flags]);
     } catch (e) {
       const state = await page.evaluate(() => ({
         input: document.querySelector('#tIn').value,
