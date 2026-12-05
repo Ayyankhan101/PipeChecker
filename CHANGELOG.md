@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-05
+
+This release closes most of the GitLab CI and CircleCI false-alarm gap for the secret check (PC006): an exact filter for descriptive keys, and a false-alarm budget in the cross-provider measurement.
+
 ### Changed
 - PC006 skips values under keys that name a branch, repository, licence, algorithm, platform or architecture (`MOODLE_BRANCH`, `GITHUB_REPOSITORY`, `LICENSE_FILE`, `X_AMZ_ALGORITHM`) when the value is a name rather than a token; a key that also names a secret (`LICENSE_KEY`, `BRANCH_TOKEN`) is judged as before. New skip code `descriptive`. On 1,800 GitLab CI and CircleCI files the model now flags 9 values (it flagged 37 before the forest), 2 of them false alarms; GitHub results are unchanged. Details: `ml/README.md`, `docs/ML_ROADMAP.md` (M1b).
 
