@@ -52,6 +52,22 @@ Notes on the gates:
   - *Note added after the run:* the alarm clause was degenerate (PC029 fires on 2 of 3,413 workflows, so "twice PC029" is about 4 findings); future gates should use an absolute budget.
   - *Hand review before trusting the labels:* about 50 positives and 30 kept-expression negatives from the human pool are read, and the disagreement rate is reported.
 
+## Proposed: M1b, closing the GitLab CI and CircleCI gap
+
+M1 measured PC006 on 900 GitLab CI and 900 CircleCI files and called it inconclusive (GitLab 4.9x the GitHub flag rate, interval 2.4 to 11.2, against a 3x gate; CircleCI 1.8x). Reading the numbers again, the problem is smaller and different than "the model does not transfer":
+
+- The comparison mixes true and false alarms. Of the 33 GitLab flags, 8 were credential-shaped (database passwords, a UUID token, a Telegram-style bot token): those are hardcoded credentials, which is what the rule is for. The 25 false alarms include 16 from one file (14 log-name regexes like `[apt_mark]`). Without that file the false alarms are about 9 in 3,800 values, near 2.4 per 1,000 against roughly 0.7 per 1,000 for GitHub.
+- The test is underpowered: 4 CircleCI flags cannot show anything, and one repository can dominate GitLab.
+
+Proposed fix, in order of cost, each step gated on hand-reviewed **false alarms per 1,000 values on held-out repositories**, not raw flag rate:
+
+1. **Measure the right thing.** Change `ml/secrets/crossprovider.py` to report reviewed false alarms and credential-shaped flags separately, cap each file's contribution (so one repository cannot dominate), and widen the sample to about 3,000 files per provider. Fix the gate in advance as an absolute budget (for example, at most 2 false alarms per 1,000 values), not a multiple of the GitHub rate.
+2. **Exact filters for what the review found.** Values that are lists of names, regular expressions with escaped brackets, orb-parameter names and template names are not credentials; add them to the exact pre-filter (`clearly_not_secret`), where they cost nothing and cannot regress GitHub numbers. Needs regression tests from the reviewed flags.
+3. **Retrain with the new values as negatives**, split by repository, with the reviewed credential-shaped values as positives, and the same held-out-repository gate. Keep `FEATURE_VERSION`; saved dashboard verdicts then stay valid, but the shipped weights change, so a team head must be trained again (it refuses a head for other weights, by design).
+4. **Only if 1 to 3 do not meet the budget:** add the provider and place (`gitlab-variables`, `circleci-environment`, `circleci-orb-parameter`) as input tokens. That changes the features (`FEATURE_VERSION` 2) and invalidates saved verdicts, so it needs a migration note; it is the last resort.
+
+Expected effort: steps 1 and 2 in a day, step 3 in another, step 4 only on evidence.
+
 ## What this does not promise
 
 More learned features does not mean a better linter. Rules that are exact (a cycle in `needs:`, a missing key) stay exact. A stage that loses to its baseline is dropped, and the repo keeps the write-up.
