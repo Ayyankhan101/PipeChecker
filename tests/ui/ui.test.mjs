@@ -62,7 +62,22 @@ const type = async (page, text) => {
 const say = async (page, text, re) => {
   const before = (await termLines(page)).length;
   await type(page, text);
-  if (re) await page.waitForFunction(([n, src]) => [...document.querySelectorAll('#tb .tl')].slice(n).some((x) => new RegExp(src).test(x.textContent)), [before, re.source]);
+  if (re) {
+    try {
+      await page.waitForFunction(([n, src]) => [...document.querySelectorAll('#tb .tl')].slice(n).some((x) => new RegExp(src).test(x.textContent)), [before, re.source]);
+    } catch (e) {
+      // This wait has timed out on CI runners and never locally. Say what the page looked like, so the next failure is diagnosable.
+      const state = await page.evaluate(() => ({
+        input: document.querySelector('#tIn').value,
+        focused: document.activeElement && (document.activeElement.id || document.activeElement.tagName),
+        menuHidden: document.querySelector('#tMenu').hidden,
+        termHeight: Math.round(document.querySelector('#term').getBoundingClientRect().height),
+        lines: [...document.querySelectorAll('#tb .tl')].length,
+      }));
+      const tail = (await termLines(page)).slice(-8).join('\n');
+      throw new Error(`no line matching ${re} after ${JSON.stringify(text)} (had ${before} lines); page state ${JSON.stringify(state)}; last lines:\n${tail}\n${e.message}`);
+    }
+  }
   return (await termLines(page)).slice(before);
 };
 
@@ -282,6 +297,7 @@ group('terminal', (t) => {
     await t.page.evaluate(() => document.activeElement.blur());
     await t.page.keyboard.press('/');
     await t.page.waitForFunction(() => document.querySelector('#term').getBoundingClientRect().height > 150);
+    await t.page.waitForFunction(() => document.activeElement && document.activeElement.id === 'tIn');
     await say(t.page, '/version', /pipechecker/i);
     await t.page.press('#tIn', 'ArrowUp');
     assert.equal(await t.page.$eval('#tIn', (e) => e.value), '/version');
