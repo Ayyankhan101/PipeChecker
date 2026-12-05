@@ -130,6 +130,15 @@ def summarize(provider, rows, flagged_out):
 
 
 def main():
+    global OUT, REVIEW
+    only = "all"
+    if len(sys.argv) == 3 and sys.argv[1] == "--only" and sys.argv[2] in ("original", "new"):
+        only = sys.argv[2]
+        # `original` = the first 900 + 900 files (original_files.txt, written before the larger crawl of M1b); `new` = the rest.
+        # The descriptive-key filter was designed on the original files, so `new` is its independent test.
+        OUT = OUT.with_name(f"secret_crossprovider_{only}.json")
+        REVIEW = REVIEW.with_name(f"secret_crossprovider_review_{only}.json")
+    original = set((OTHER / "original_files.txt").read_text().split()) if (OTHER / "original_files.txt").exists() else set()
     if not BIN.exists():
         sys.exit(f"build the reader first: cargo build --release --example values_report ({BIN} is missing)")
     result = dict(
@@ -146,6 +155,8 @@ def main():
     flagged = []
     for provider in ("gitlab", "circleci"):
         files = sorted((OTHER / provider).glob("*.yml"))
+        if only != "all":
+            files = [f for f in files if (f"{provider}/{f.name}" in original) == (only == "original")]
         if not files:
             print(f"no {provider} files in {OTHER / provider}; run ml/scrape_other.py", file=sys.stderr)
             continue
@@ -165,7 +176,7 @@ def main():
                     gate="pass" if hi <= budget else ("fail" if lo > budget else "inconclusive"),
                     point_estimate_within_budget=bool(k / n <= budget))
     OUT.write_text(json.dumps(result, indent=1) + "\n")
-    (OTHER / "flagged_for_review.jsonl").write_text("".join(json.dumps(f) + "\n" for f in flagged))
+    (OTHER / (f"flagged_for_review_{only}.jsonl" if only != "all" else "flagged_for_review.jsonl")).write_text("".join(json.dumps(f) + "\n" for f in flagged))
     for provider, s in result["providers"].items():
         print(f"{provider}: {s['values']} values ({s['values_counted_with_repeats']} with repeats) in "
               f"{s['parsed']}/{s['files']} files; old rule {s['old_rule_flags']} ({s['old_rule_per_1000']}/1000), "

@@ -24,6 +24,15 @@ PROVIDERS = {
 # Different words pull different files out of the same search, so the sample is not one query's top hits.
 QUERIES = ["docker", "deploy", "test", "build", "image", "script", "node", "python", "go", "rust", "java", "environment",
            "variables", "release", "lint", "cache", "aws", "npm", "pip", "make", "ruby", "php", "helm", "kubectl", "token", "password", "registry", "artifacts"]
+# A second batch of words for the larger sample (M1b): languages, tools and services, so that more different files come
+# out of the search than the first batch's top hits.
+QUERIES += ["maven", "gradle", "sbt", "cargo", "dotnet", "swift", "flutter", "android", "terraform", "ansible", "compose",
+            "sonar", "codecov", "slack", "sentry", "firebase", "heroku", "gcp", "azure", "pytest", "jest", "eslint", "mypy",
+            "sphinx", "mkdocs", "hugo", "jekyll", "vue", "react", "angular", "django", "flask", "rails", "laravel", "spring",
+            "kotlin", "scala", "elixir", "haskell", "julia", "latex", "ssh", "rsync", "gpg", "semantic-release", "trivy",
+            "snyk", "pages", "coverage", "services", "postgres", "mysql", "redis", "rabbitmq", "selenium", "cypress",
+            "playwright", "bazel", "cmake", "meson", "conan", "nix", "pre-commit", "tox", "poetry", "conda", "yarn",
+            "pnpm", "bun", "deno", "debian", "alpine", "ubuntu", "windows", "macos", "arm64", "wasm", "fuzz", "benchmark"]
 
 
 def gh(*args):

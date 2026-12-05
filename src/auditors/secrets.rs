@@ -477,7 +477,7 @@ pub fn clearly_not_secret(key: &str, value: &str) -> bool {
 
 /// Why the exact rules rule `value` out as a credential, as a short machine-readable code, or `None` when the value
 /// has to be judged by the learned scorer. Codes: `empty`, `reference`, `word`, `number`, `version`, `path`, `text`,
-/// `descriptive`, `fingerprint`.
+/// `pattern`, `public`, `descriptive`, `fingerprint`.
 pub fn exact_skip_reason(key: &str, value: &str) -> Option<&'static str> {
     let v = value.trim();
     if v.is_empty() {
@@ -509,10 +509,101 @@ pub fn exact_skip_reason(key: &str, value: &str) -> Option<&'static str> {
     if !credential_header && (v.chars().any(char::is_whitespace) || v.starts_with('-')) {
         return Some("text");
     }
-    if is_descriptive_key(key) && looks_like_a_name(v) {
+    if is_pattern(v) {
+        return Some("pattern");
+    }
+    if is_public_by_form(key, v) {
+        return Some("public");
+    }
+    if names_something_public(key) || (is_descriptive_key(key) && looks_like_a_name(v)) {
         return Some("descriptive");
     }
     is_digest_under_digest_key(key, v).then_some("fingerprint")
+}
+
+/// Words that make a key hold something secret.
+const SECRETISH: [&str; 13] = [
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "pwd",
+    "passphrase",
+    "key",
+    "credential",
+    "credentials",
+    "auth",
+    "cert",
+    "private",
+    "salt",
+];
+
+/// A regular expression anchored with `^` (build-target selectors such as `^vexpress|^qemu`): only letters, digits and
+/// regex punctuation, which a password or token rarely is. Found by reading false alarms on GitLab CI files.
+fn is_pattern(v: &str) -> bool {
+    v.starts_with('^')
+        && v.len() > 2
+        && v.chars().all(|c| {
+            c.is_ascii_alphanumeric()
+                || matches!(
+                    c,
+                    '^' | '$' | '|' | '.' | '*' | '+' | '?' | '(' | ')' | '\\' | '_' | '-'
+                )
+        })
+}
+
+/// Values that are public by their form: an Ethereum address (`0x` and exactly 40 hex digits; a private key has 64), a
+/// Windows path (`C:\...`), and a web address with no user:password and no query string (a download link, not a
+/// credentialed URL).
+fn is_public_by_form(key: &str, v: &str) -> bool {
+    let hex40 =
+        v.len() == 42 && v.starts_with("0x") && v[2..].chars().all(|c| c.is_ascii_hexdigit());
+    let windows_path = {
+        let b = v.as_bytes();
+        b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\'
+    };
+    // A webhook URL is a secret even without user:password (the token is in the path), so a link is only taken for a
+    // plain link when its key names one and no chunk of it is long enough to be a token.
+    let plain_url = names_a_link(key)
+        && ["http://", "https://"].iter().any(|scheme| {
+            v.strip_prefix(scheme).is_some_and(|rest| {
+                let authority = rest.split('/').next().unwrap_or("");
+                !authority.contains('@')
+                    && !rest.contains('?')
+                    && !rest.contains('#')
+                    && rest
+                        .split(['/', '.', '-', '_'])
+                        .all(|chunk| chunk.len() <= 20)
+            })
+        });
+    hex40 || windows_path || plain_url
+}
+
+/// A key that names a link or download (`JDK_URL`, `DOWNLOAD_LINK`) and no secret word (`WEBHOOK_URL` is a secret).
+fn names_a_link(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    words
+        .iter()
+        .any(|w| matches!(*w, "url" | "uri" | "link" | "download"))
+        && !words
+            .iter()
+            .any(|w| SECRETISH.contains(w) || matches!(*w, "webhook" | "hook"))
+}
+
+/// A key whose name says the value is meant to be public (`NEXT_PUBLIC_...`, `JWT_PUBLIC_KEY`, a Stripe or Clerk
+/// "publishable" key) and that names no secret word besides `key`.
+fn names_something_public(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.iter().any(|w| matches!(*w, "public" | "publishable"))
+        && !words.iter().any(|w| SECRETISH.contains(w) && *w != "key")
 }
 
 /// A value made of short chunks joined by `-`, `_`, `/`, `.` or `:`, like `MOODLE_405_STABLE`, `BSD-3-Clause` or
@@ -528,7 +619,9 @@ fn looks_like_a_name(v: &str) -> bool {
 /// by reading the false alarms on 1,800 GitLab CI and CircleCI files (ml/README.md, M1b). A key that also names a secret
 /// (`LICENSE_KEY`, `BRANCH_TOKEN`) is not skipped.
 fn is_descriptive_key(key: &str) -> bool {
-    const DESCRIPTIVE: [&str; 7] = [
+    const DESCRIPTIVE: [&str; 9] = [
+        "uuid",
+        "address",
         "branch",
         "license",
         "licence",
@@ -536,21 +629,6 @@ fn is_descriptive_key(key: &str) -> bool {
         "repository",
         "platform",
         "architecture",
-    ];
-    const SECRETISH: [&str; 13] = [
-        "token",
-        "secret",
-        "password",
-        "passwd",
-        "pwd",
-        "passphrase",
-        "key",
-        "credential",
-        "credentials",
-        "auth",
-        "cert",
-        "private",
-        "salt",
     ];
     let lower = key.to_ascii_lowercase();
     let words: Vec<&str> = lower
@@ -736,6 +814,72 @@ fn check_pull_request_target(pipeline: &Pipeline, issues: &mut Vec<Issue>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn patterns_addresses_urls_and_public_keys_are_not_credentials() {
+        for (key, value, code) in [
+            ("BUILDMAN", "^vexpress|^qemu", "pattern"),
+            (
+                "FEE_CLAIMER_ADDRESS",
+                "0x3b4d1d41a1f2c5b0a8ba3c0a7a1f0e2d4c6b8a90",
+                "public",
+            ),
+            ("PYTHON_BIN", "C:\\Python39\\python.exe", "public"),
+            (
+                "JDK_URL",
+                "https://example.com/downloads/jdk-17.tar.gz",
+                "public",
+            ),
+            (
+                "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+                "pk_test_Y2xlcmsuZXhhbXBsZS5jb20k",
+                "descriptive",
+            ),
+            (
+                "JWT_PUBLIC_KEY",
+                "RmFrZVB1YmxpY0tleUJhc2U2NA==",
+                "descriptive",
+            ),
+            ("PROJECT_UUID", "pr-1b2c3d4e5f6071829", "descriptive"),
+        ] {
+            assert_eq!(exact_skip_reason(key, value), Some(code), "{key}");
+        }
+        // the same shapes with something secret in them are still judged by the model
+        for (key, value) in [
+            ("DEPLOY_PASSWORD", "^Qw8!Lm3Zx7#Kp2"),
+            (
+                "ETH_PRIVATE_KEY",
+                "0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318",
+            ),
+            (
+                "REGISTRY_URL",
+                "https://admin:S3cretPass99@registry.example.com/v2/",
+            ),
+            (
+                "DOWNLOAD_URL",
+                "https://example.com/get?token=Qw8Lm3Zx7Kp2Vr9TnB4cHj6Y",
+            ),
+            ("PUBLIC_API_TOKEN", "Qw8Lm3Zx7Kp2Vr9TnB4cHj6Y"),
+            (
+                "SLACK_WEBHOOK_URL",
+                "https://example.com/hook/Qw8Lm3Zx7Kp2Vr9TnB4cHj6Y",
+            ),
+            (
+                "NOTIFY_URL",
+                "https://example.com/hook/Qw8Lm3Zx7Kp2Vr9TnB4cHj6Y",
+            ),
+            (
+                "JWT_PRIVATE_KEY",
+                "RmFrZVByaXZhdGVLZXlCYXNlNjRSbUZyWlZCeWFYWmhkR1ZMWlhs",
+            ),
+        ] {
+            assert!(
+                exact_skip_reason(key, value).is_none(),
+                "{key}: {:?}",
+                exact_skip_reason(key, value)
+            );
+        }
+    }
+
     #[test]
     fn descriptive_keys_hold_names_not_credentials() {
         for (key, value) in [
