@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- PC006 skips values under keys that name a branch, repository, licence, algorithm, platform or architecture (`MOODLE_BRANCH`, `GITHUB_REPOSITORY`, `LICENSE_FILE`, `X_AMZ_ALGORITHM`) when the value is a name rather than a token; a key that also names a secret (`LICENSE_KEY`, `BRANCH_TOKEN`) is judged as before. New skip code `descriptive`. On 1,800 GitLab CI and CircleCI files the model now flags 9 values (it flagged 37 before the forest), 2 of them false alarms; GitHub results are unchanged. Details: `ml/README.md`, `docs/ML_ROADMAP.md` (M1b).
+
 ## [0.6.2] - 2026-12-05
 
 This release makes the team head work on confident false alarms (and tested it on simulated teams), shows what the forest added in the dashboard and on the live page, and runs the full CI on pull requests to `main`.

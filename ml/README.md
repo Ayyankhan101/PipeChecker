@@ -516,6 +516,25 @@ Findings that changed the design: (1) with a fixed strong pull towards zero (the
 
 Caveats: the team's values are generated secrets used as identifiers, scored far more confidently than most real false alarms; real clicking is noisier and labels fewer keys; one seed.
 
+## M1b: the GitLab and CircleCI gap after the forest and an exact filter (`secrets/crossprovider.py`)
+
+The section above measured the network alone. Since then PC006 became network plus forest (M2) and gained an exact `descriptive` filter. The same 900 + 900 files, the same code (`examples/values_report.rs`), re-run:
+
+| | network alone (above) | network + forest | + `descriptive` filter |
+|---|---|---|---|
+| GitLab flags in 3,825 values | 33 | 11 | **7** |
+| GitLab rate against GitHub held-out (1.75 per 1,000) | 4.9x (2.4 to 11.2) | 1.6x (0.6 to 4.3) | 1.0x (0.3 to 3.0) |
+| CircleCI flags in 1,253 values | 4 | 2 | **2** |
+
+Gate, an absolute budget written before the re-run (`docs/ML_ROADMAP.md`): at most 2 hand-reviewed **false alarms** per 1,000 values, because the raw flag rate mixes in dummy credentials that are real hardcoded secrets. Review of the 9 flags (key name, masked preview, length, source file):
+
+- GitLab, 7 flags: 5 look like credentials (a Codecov-style UUID token, two dummy database passwords, a database URL with user:password, a Telegram-style bot token that looks real); 2 are false alarms (a debops config string, a board name). **2 of 3,825 = 0.5 per 1,000, 95% interval 0.06 to 1.9: pass.**
+- CircleCI, 2 flags: both credential-shaped (a dummy Django key, a BrowserStack-style key). **0 of 1,253, interval up to 2.9: inconclusive**, only because the sample is small.
+
+The `descriptive` filter (`is_descriptive_key` in `src/auditors/secrets.rs`) came from the GitLab false alarms read in the first review: an algorithm name (`AWS4-HMAC-SHA256`), a repository name, a licence id and a branch name. Checked on GitHub before keeping it: held-out F1 0.959, precision 0.967, recall 0.951 and real held-out flags 9 are unchanged, unseen-provider recall 0.933 against 0.934. The first version keyed on the key name only and lost 0.7 points of unseen-provider recall, because the synthetic training data pairs provider tokens (`AIza...`, `shpat_...`) with arbitrary key names such as `REPOSITORY`; it now also requires the value to look like a name (short chunks joined by `-_/.:`).
+
+Not retrained: the budget was met, so the retrain and the provider-token step of the plan were not needed. Caveats: the filter was designed after reading the same files it is measured on, so the GitLab figure is not an independent test of it; the hand review is mine and uses the looser "credential-shaped" notion; one search-based sample, biased to mirrors and small projects; CircleCI cannot be settled without more values.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
