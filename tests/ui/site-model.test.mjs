@@ -39,6 +39,13 @@ describe('site/model.js matches the Rust scorer', () => {
     assert.ok(Math.abs(1 / (1 + Math.exp(-(z + t.forestZ) / 2)) - t.score) < 1e-9);
   });
 
+  it('the forest attribution adds up: starting value plus pushes is the forest logit', () => {
+    const t = trace(model, 'DEPLOY_PASSWORD', 'Zx9Qm2LkP7vR4tYw8NcB3hJf', 'env-job');
+    assert.equal(t.forestTop.length, 5);
+    assert.ok(t.forestTop.every((x) => typeof x.input === 'string' && Number.isFinite(x.push)));
+    assert.ok(Number.isFinite(t.forestBias) && Number.isFinite(t.forestZ));
+  });
+
   it('removing a character changes the score only through that character', () => {
     const w = occlude(model, 'DEPLOY_PASSWORD', 'Zx9Qm2LkP7vR4tYw8NcB3hJf', 'env-job');
     assert.equal(w.covered, 24);

@@ -162,6 +162,32 @@ export function loadModel(json, forest) {
   return m;
 }
 
+/** Plain-language name of a forest input, as the Rust trace names it. */
+function inputName(i) {
+  if (i >= N_SPARSE) return DENSE_NAMES[i - N_SPARSE];
+  if (i < 1024) return `character group #${i} of the value`;
+  if (i < 1536) return `shape pattern #${i - 1024}`;
+  return `key or context word #${i - 1536}`;
+}
+
+/** Saabas path attribution: how much each input moved the forest's score, and where it started (same as trees.rs). */
+function forestContributions(trees, x) {
+  let bias = 0;
+  const by = new Map();
+  for (const t of trees) {
+    bias += t.v[0];
+    let n = 0;
+    while (t.f[n] >= 0) {
+      const f = t.f[n];
+      const next = x(f) <= t.t[n] ? t.l[n] : t.r[n];
+      by.set(f, (by.get(f) ?? 0) + t.v[next] - t.v[n]);
+      n = next;
+    }
+  }
+  const top = [...by].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 5).map(([i, push]) => ({ input: inputName(i), push }));
+  return { bias, top };
+}
+
 /** Raw forest score for the inputs `x(i)`: the sum of the leaf values reached; a node goes left when x <= threshold. */
 function forestZ(trees, x) {
   let z = 0;
@@ -192,6 +218,7 @@ export function trace(model, key, value, where = 'env-step') {
   const inputs = new Map([...counts].map(([i, c]) => [i, Math.fround(Math.log1p(c))]));
   dense.forEach((d, j) => inputs.set(N_SPARSE + j, Math.fround(d)));
   const fz = forestZ(model.trees, (i) => inputs.get(i) ?? 0);
+  const fc = forestContributions(model.trees, (i) => inputs.get(i) ?? 0);
   return {
     shape: shapeOf(chars).slice(0, 48).join(''),
     keyWords: keyTokens(key),
@@ -203,6 +230,8 @@ export function trace(model, key, value, where = 'env-step') {
     z,
     networkScore: 1 / (1 + Math.exp(-z)),
     forestZ: fz,
+    forestBias: fc.bias,
+    forestTop: fc.top,
     score: 1 / (1 + Math.exp(-(z + fz) / 2)),
   };
 }

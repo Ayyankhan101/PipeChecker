@@ -212,6 +212,14 @@ group('the brain panels', (t) => {
     assert.ok((await t.page.$$eval('.pts b', (e) => e.length)) >= 1);
   });
 
+  it('says what the forest added, not only the network', async () => {
+    await t.page.click('#labBtn');
+    await t.page.waitForFunction(() => document.querySelector('#lForest').textContent.includes('forest'));
+    const text = await t.page.$eval('#lForest', (e) => e.textContent);
+    assert.match(text, /Network \d+% · forest \d+% · together \d+%/);
+    assert.ok((await t.page.$$eval('#lForest div', (e) => e.length)) >= 6, 'a summary line and five reasons');
+  });
+
   it('opens the evidence with the five-seed table and what we tried that did not ship', async () => {
     await t.page.click('#evBtn');
     await t.page.waitForSelector('#evBody h3');

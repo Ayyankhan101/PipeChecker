@@ -281,12 +281,12 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 <dialog id="lab" aria-labelledby="labT"><div class="dlg">
   <header><b id="labT">Test a value</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
   <div class="in">
-    <p class="muted">Type a setting name and a value. You get the old rule's verdict and the brain's, and you can watch its 64 neurons vote.</p>
+    <p class="muted">Type a setting name and a value. You get the old rule's verdict and the brain's, and you can watch its 64 neurons vote, and what the 200-tree forest added.</p>
     <div class="presets" id="presets" role="group" aria-label="Examples"></div>
     <div class="inputs"><label>Name of the setting<input id="lk" spellcheck="false" autocomplete="off"></label><label>Value<input id="lv" spellcheck="false" autocomplete="off"></label></div>
     <div class="lab">
       <div class="panel grid" id="grid" aria-label="64 neurons"></div>
-      <div class="say" aria-live="polite"><div class="big" id="lScore">–</div><span class="badge" id="lBadge" hidden></span><div class="cmp" id="lCmp"></div><p class="muted" id="lWhy"></p></div>
+      <div class="say" aria-live="polite"><div class="big" id="lScore">–</div><span class="badge" id="lBadge" hidden></span><div class="cmp" id="lCmp"></div><p class="muted" id="lWhy"></p><div class="muted" id="lForest" style="font-size:.85em"></div></div>
     </div>
     <div><button class="btn ghost" id="whyBtn">Why this score?</button></div>
     <div class="panel" id="whyBox" hidden style="padding:12px;display:flex;flex-direction:column;gap:10px"></div>
@@ -415,6 +415,7 @@ async function lab(){const key=$('#lk').value.trim(),value=$('#lv').value;const 
   if(!key){$('#lScore').textContent='–';b.hidden=true;$('#lCmp').replaceChildren();$('#lWhy').textContent='Type a setting name to begin.';dark();return}
   let r;try{r=await api('/api/brain',{key,value,place:'env-job'})}catch(e){$('#lWhy').textContent=e.message;return}
   const t=r.trace;dark();if(t){const m=Math.max(...t.votes.map(Math.abs),1e-6);$$('.n',grid).forEach((n,i)=>{if(t.neurons[i]>0){const v=t.votes[i];n.style.background=v>=0?'var(--bad)':'var(--ok)';n.style.opacity=String(.3+.7*Math.min(1,Math.abs(v)/m))}})}
+  const fo=$('#lForest');fo.replaceChildren();if(t&&!r.skip){fo.append(h('div','',`Network ${Math.round(t.network_score*100)}% · forest ${Math.round(100/(1+Math.exp(-t.forest_z)))}% · together ${Math.round(t.score*100)}%`+(t.user_shift?` · your team head ${t.user_shift>0?'+':''}${t.user_shift.toFixed(1)}`:'')));t.forest_top.forEach(x=>fo.append(h('div','',`${x.push>=0?'▲':'▼'} forest: ${x.input} ${x.push>=0?'+':''}${x.push.toFixed(1)}`)))}
   const sc=t?t.score:null;$('#lScore').textContent=r.skip||sc==null?'–':Math.round(sc*100)+'%';
   b.hidden=false;b.className='badge '+(r.flagged?'bad':'ok');b.innerHTML=ic(r.flagged?'x':'check')+' '+(r.flagged?'Alarm':'Not flagged');
   const c=$('#lCmp');c.replaceChildren();c.append(h('span','h','Old rule'),h('span','h','The brain'));
@@ -507,7 +508,7 @@ const RUN={
     try{const r=await api('/api/brain',{key:m[1],value:m[2],place:'env-job'}),t=r.trace;tl('dim',`# the brain on ${m[1]} = ${r.preview||'(empty)'}`);
       tl(r.flagged?'err':'ok',`  old rule: ${r.old?'ALARM':'quiet'}   brain: ${r.flagged?'ALARM':'quiet'}${t&&!r.skip?'   score '+Math.round(t.score*100)+'%':''}`);
       tl('dim','  '+(r.skip?'skipped before the brain looked: it is '+(SKIP[r.skip]||r.skip):r.path==='confirmed'?`the name sounds secret, so the alarm bar is ${Math.round(r.confirm*100)}%`:r.path==='sure'?`the name looks harmless, but the brain is more than ${Math.round(r.sure*100)}% sure`:`the alarm bar is ${Math.round(r.confirm*100)}% for names that sound secret, ${Math.round(r.sure*100)}% for the rest`));
-      if(t&&!r.skip){const mx=Math.max(...t.votes.map(Math.abs),1e-6);for(let y=0;y<8;y++){const d=h('div','tl nrow');for(let x=0;x<8;x++){const i=y*8+x,on=t.neurons[i]>0,c=h('span',on?(t.votes[i]>=0?'nh':'nc'):'no','●');if(on)c.style.opacity=String(.35+.65*Math.min(1,Math.abs(t.votes[i])/mx));d.append(c,' ')}TB.append(d)}tl('dim','  64 neurons: red pushes towards "secret", green towards "harmless", dark did not fire')}
+      if(t&&!r.skip){const mx=Math.max(...t.votes.map(Math.abs),1e-6);for(let y=0;y<8;y++){const d=h('div','tl nrow');for(let x=0;x<8;x++){const i=y*8+x,on=t.neurons[i]>0,c=h('span',on?(t.votes[i]>=0?'nh':'nc'):'no','●');if(on)c.style.opacity=String(.35+.65*Math.min(1,Math.abs(t.votes[i])/mx));d.append(c,' ')}TB.append(d)}tl('dim','  64 neurons: red pushes towards "secret", green towards "harmless", dark did not fire');tl('dim',`  network ${Math.round(t.network_score*100)}% · forest ${Math.round(100/(1+Math.exp(-t.forest_z)))}% · together ${Math.round(t.score*100)}%`+(t.user_shift?` · team head ${t.user_shift>0?'+':''}${t.user_shift.toFixed(1)}`:''));t.forest_top.forEach(x=>tl('dim',`  forest ${x.push>=0?'▲':'▼'} ${x.input} ${x.push>=0?'+':''}${x.push.toFixed(1)}`))}
     }catch(e){tl('err',e.message)}},
   explain(a){a?runCli(['--explain',a.toUpperCase()]):tl('err','Usage: /explain PC006')},
   rules(){Object.entries(PH).forEach(([c,t])=>tseg('',[{t:c,c:'k',f:()=>runCli(['--explain',c])},'  '+t]))},
