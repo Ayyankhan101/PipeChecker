@@ -533,6 +533,19 @@ Gate, an absolute budget written before the re-run (`docs/ML_ROADMAP.md`): at mo
 
 The `descriptive` filter (`is_descriptive_key` in `src/auditors/secrets.rs`) came from the GitLab false alarms read in the first review: an algorithm name (`AWS4-HMAC-SHA256`), a repository name, a licence id and a branch name. Checked on GitHub before keeping it: held-out F1 0.959, precision 0.967, recall 0.951 and real held-out flags 9 are unchanged, unseen-provider recall 0.933 against 0.934. The first version keyed on the key name only and lost 0.7 points of unseen-provider recall, because the synthetic training data pairs provider tokens (`AIza...`, `shpat_...`) with arbitrary key names such as `REPOSITORY`; it now also requires the value to look like a name (short chunks joined by `-_/.:`).
 
+**A larger sample, and what it showed.** The scraper (`ml/scrape_other.py`, 80 more search words) fetched 1,100 more GitLab and 1,164 more CircleCI files; `original_files.txt` keeps the first 900 + 900 apart, and `crossprovider.py --only new|original` measures them separately. On the new files alone, the first-round filters were an independent test and the answer was mixed: the `descriptive` filter never fired (none of the 20 new flags had a branch, repository, licence or algorithm key), and the false-alarm rate was over the budget (GitLab 12 of 4,242 = 2.8 per 1,000, CircleCI 3 of 2,299). Reading them: `^`-anchored build-target regexes (6, from one U-Boot project mirrored in two repositories), a project UUID, a placeholder JWT public key, a publishable Clerk key, an Ethereum address, a Windows path and a plain download link. Second-round exact filters, written from those flags: `pattern` (`^` plus only regex characters), `public` (an Ethereum address, a Windows path, a plain link under a `*_URL`/`*_LINK`/`*_DOWNLOAD` key with no token-sized chunk), and key names with `public`, `publishable`, `uuid` or `address`. A first version of the link rule skipped every webhook URL (321 generated positives, the secret is in the path) and cut recall on generated positives from 0.951 to 0.924; it now needs a link-naming key without secret words and no chunk over 20 characters, and GitHub held-out numbers are back to F1 0.958 (was 0.959), recall 0.950 (0.951), real held-out flags 9 (9).
+
+| files | before round 2 | after round 2 | reviewed false alarms after |
+|---|---|---|---|
+| GitLab, new 1,100 | 16 flags | 7 | 3 of 4,242 (0.7 per 1,000, up to 2.1) |
+| CircleCI, new 1,164 | 4 | 1 | 0 of 2,299 (up to 1.6) |
+| GitLab, original 900 | 7 | 7 | 2 of 3,825 (0.5, up to 1.9) |
+| CircleCI, original 900 | 2 | 2 | 0 of 1,253 (up to 2.9) |
+| **GitLab, all 2,000** | | 14 | **5 of 8,067 (0.6, interval 0.2 to 1.5): pass; rate ratio 1.0 (0.4 to 2.5): pass** |
+| **CircleCI, all 2,064** | | 3 | **0 of 3,552 (up to 1.0): pass; rate ratio 0.5 (0.1 to 1.9): pass** |
+
+All 9 credential-shaped flags (passwords, database URLs, a Stripe test key and others) survived round 2, and the original files' flags did not change, so the new filters removed nothing there. Caveat: round 2 was designed on the new files, so the combined figure is not an independent estimate; a third sample would probably turn up new kinds. Mirrors repeat values (the U-Boot project counts twice).
+
 Not retrained: the budget was met, so the retrain and the provider-token step of the plan were not needed. Caveats: the filter was designed after reading the same files it is measured on, so the GitLab figure is not an independent test of it; the hand review is mine and uses the looser "credential-shaped" notion; one search-based sample, biased to mirrors and small projects; CircleCI cannot be settled without more values.
 
 ## Not done

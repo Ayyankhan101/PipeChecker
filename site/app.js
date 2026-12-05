@@ -220,7 +220,7 @@ function renderSource() {
 // ---- 2. secret check table -------------------------------------------------------------------------------------
 const WHERE = { 'env-workflow': 'env: (workflow)', 'env-job': 'env: (job)', 'env-step': 'env: (step)', with: 'with: (action input)' };
 const REASON = {
-  descriptive: 'a branch, repository, licence or algorithm name', reference: 'a reference to another setting', fingerprint: 'a hash or commit id', number: 'a number', version: 'a version',
+  pattern: 'a regular expression', public: 'a public value (address, plain link, path)', descriptive: 'a branch, repository, licence or algorithm name', reference: 'a reference to another setting', fingerprint: 'a hash or commit id', number: 'a number', version: 'a version',
   path: 'a file path', text: 'plain text', empty: 'empty', word: 'a plain word',
 };
 
