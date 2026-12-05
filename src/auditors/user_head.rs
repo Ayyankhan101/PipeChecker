@@ -24,8 +24,15 @@ const N_DENSE: usize = 14;
 pub const MIN_LABELS: usize = 50;
 pub const MIN_EACH: usize = 10;
 const FOLDS: usize = 5;
-/// Pull towards zero: the objective is `sum(loss) + LAMBDA * sum(shift^2)`.
-const LAMBDA: f32 = 2.0;
+/// The head must cut held-out log-loss by at least this share, or it is not worth carrying (and its shifts could just
+/// be fitted noise).
+const MIN_GAIN: f32 = 0.05;
+/// Shifts smaller than this are dropped from the file.
+const MIN_SHIFT: f32 = 0.1;
+/// Pull towards zero: the objective is `sum(loss) + lambda * sum(shift^2)`. Training tries each of these and keeps the
+/// one with the lowest log-loss on held-out folds of the team's own labels. A strong pull cannot override a detector
+/// that is 99% sure; a weak one needs more labels to be trusted.
+const LAMBDAS: [f32; 3] = [2.0, 0.5, 0.125];
 const ITERATIONS: usize = 600;
 const RATE: f32 = 1.0;
 
@@ -38,6 +45,9 @@ pub struct Head {
     /// Hash of the shipped network and forest the head was fitted on top of.
     pub base_hash: String,
     pub labels: usize,
+    /// The pull towards zero chosen by cross-validation (see `LAMBDAS`); 0 in heads written before it was recorded.
+    #[serde(default)]
+    pub lambda: f32,
     /// Logit shift per lower-cased key name.
     pub keys: Vec<(String, f32)>,
 }
@@ -184,7 +194,7 @@ fn log_loss(z: f32, secret: bool) -> f32 {
 }
 
 /// Fit one shift per key on top of frozen logits `base`. Each key's shift only sees that key's labels.
-fn fit(rows: &[(&Label, f32)]) -> BTreeMap<String, f32> {
+fn fit(rows: &[(&Label, f32)], lambda: f32) -> BTreeMap<String, f32> {
     let mut shifts: BTreeMap<String, f32> = BTreeMap::new();
     for (label, _) in rows {
         shifts.entry(label.key.clone()).or_insert(0.0);
@@ -193,7 +203,7 @@ fn fit(rows: &[(&Label, f32)]) -> BTreeMap<String, f32> {
     for _ in 0..ITERATIONS {
         let mut grad: BTreeMap<&str, f32> = shifts
             .iter()
-            .map(|(k, &s)| (k.as_str(), 2.0 * LAMBDA * s))
+            .map(|(k, &s)| (k.as_str(), 2.0 * lambda * s))
             .collect();
         for (label, base) in rows {
             let err = sigmoid(base + shifts[&label.key]) - if label.secret { 1.0 } else { 0.0 };
@@ -210,7 +220,7 @@ fn fit(rows: &[(&Label, f32)]) -> BTreeMap<String, f32> {
     shifts
 }
 
-fn head_from(shifts: BTreeMap<String, f32>, labels: usize) -> Head {
+fn head_from(shifts: BTreeMap<String, f32>, labels: usize, lambda: f32) -> Head {
     Head {
         version: 2,
         feature_version: FEATURE_VERSION,
@@ -218,7 +228,11 @@ fn head_from(shifts: BTreeMap<String, f32>, labels: usize) -> Head {
         n_dense: N_DENSE,
         base_hash: base_hash(),
         labels,
-        keys: shifts.into_iter().filter(|(_, s)| s.abs() > 1e-3).collect(),
+        lambda,
+        keys: shifts
+            .into_iter()
+            .filter(|(_, s)| s.abs() >= MIN_SHIFT)
+            .collect(),
     }
 }
 
@@ -250,21 +264,29 @@ pub fn train(labels: &[Label]) -> Result<(Head, Report), String> {
             fold[i] = rank % FOLDS;
         }
     }
-    let (mut ship_ll, mut head_ll, mut ship_err, mut head_err) = (0.0, 0.0, 0usize, 0usize);
-    for f in 0..FOLDS {
-        let train_rows: Vec<(&Label, f32)> = (0..labels.len())
-            .filter(|&i| fold[i] != f)
-            .map(|i| (&labels[i], base[i]))
-            .collect();
-        let head = head_from(fit(&train_rows), train_rows.len());
-        for i in (0..labels.len()).filter(|&i| fold[i] == f) {
-            let z_head = base[i] + head.shift(&labels[i].key);
-            ship_ll += log_loss(base[i], labels[i].secret);
-            head_ll += log_loss(z_head, labels[i].secret);
-            ship_err += usize::from((base[i] >= 0.0) != labels[i].secret);
-            head_err += usize::from((z_head >= 0.0) != labels[i].secret);
+    // cross-validate each pull towards zero; keep the one with the lowest held-out log-loss
+    let mut best: Option<(f32, f32, usize, usize, f32)> = None; // (head_ll, ship_ll, head_err, ship_err, lambda)
+    for lambda in LAMBDAS {
+        let (mut ship_ll, mut head_ll, mut ship_err, mut head_err) = (0.0, 0.0, 0usize, 0usize);
+        for f in 0..FOLDS {
+            let train_rows: Vec<(&Label, f32)> = (0..labels.len())
+                .filter(|&i| fold[i] != f)
+                .map(|i| (&labels[i], base[i]))
+                .collect();
+            let head = head_from(fit(&train_rows, lambda), train_rows.len(), lambda);
+            for i in (0..labels.len()).filter(|&i| fold[i] == f) {
+                let z_head = base[i] + head.shift(&labels[i].key);
+                ship_ll += log_loss(base[i], labels[i].secret);
+                head_ll += log_loss(z_head, labels[i].secret);
+                ship_err += usize::from((base[i] >= 0.0) != labels[i].secret);
+                head_err += usize::from((z_head >= 0.0) != labels[i].secret);
+            }
+        }
+        if best.is_none_or(|b| head_ll < b.0) {
+            best = Some((head_ll, ship_ll, head_err, ship_err, lambda));
         }
     }
+    let (head_ll, ship_ll, head_err, ship_err, lambda) = best.expect("LAMBDAS is not empty");
     let n = labels.len() as f32;
     let report = Report {
         labels: labels.len(),
@@ -275,16 +297,17 @@ pub fn train(labels: &[Label]) -> Result<(Head, Report), String> {
         shipped_errors: ship_err,
         head_errors: head_err,
     };
-    if !(report.head_log_loss < report.shipped_log_loss && head_err <= ship_err) {
+    if !(report.head_log_loss <= report.shipped_log_loss * (1.0 - MIN_GAIN) && head_err <= ship_err)
+    {
         return Err(format!(
-            "not written: on held-out folds of your own labels the head does not beat the shipped detector \
-             (log-loss {:.3} against {:.3}, errors {} against {})",
-            report.head_log_loss, report.shipped_log_loss, head_err, ship_err
+            "not written: on held-out folds of your own labels the head does not clearly beat the shipped detector \
+             (log-loss {:.3} against {:.3}, it must be at least {:.0}% lower; errors {} against {})",
+            report.head_log_loss, report.shipped_log_loss, MIN_GAIN * 100.0, head_err, ship_err
         ));
     }
 
     let rows: Vec<(&Label, f32)> = labels.iter().zip(base.iter().copied()).collect();
-    let head = head_from(fit(&rows), labels.len());
+    let head = head_from(fit(&rows, lambda), labels.len(), lambda);
     flips_a_builtin_decision(&head)?;
     Ok((head, report))
 }

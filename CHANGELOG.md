@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The team head (`train-feedback`) now picks its pull towards zero by cross-validation on your own verdicts (three strengths) and refuses to write a head that does not cut held-out log-loss by at least 5%. With the old fixed strength a simulated team's false alarms mostly survived (5 of 48 removed); now 40 of 48 are, with no other key changed. Checked on simulated users only (`examples/head_sim.rs`, `ml/results/head_simulation.json`).
 - The dashboard's Test-a-value panel and terminal (`/test`, `/why`), and the live page, now show what the forest added to a score: the network's, the forest's and the combined percentage, plus the five inputs that moved the forest most (and your team head's shift when one is in use). Before, they explained an ensemble score with the network's neurons alone.
 - Test fixtures that expect `DEPLOY_PASSWORD` to be flagged use a value that scores 0.95 instead of 0.204 against a 0.2 bar, so a retrain does not break them.
 - The dashboard terminal test that sometimes times out on CI now reports the page state when it does.

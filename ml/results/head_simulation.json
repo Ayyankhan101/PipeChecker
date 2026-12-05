@@ -1,0 +1,60 @@
+{
+  "scenarios": {
+    "A_team_specific_harmless_keys": {
+      "cv_log_loss_head": 0.1007537841796875,
+      "cv_log_loss_shipped": 2.1875362396240234,
+      "false_alarms_shipped": 48,
+      "false_alarms_with_head": 8,
+      "held_out_ordinary_values": 120,
+      "held_out_team_values": 48,
+      "keys_in_head": 8,
+      "labels": 216,
+      "ordinary_decisions_changed": 0,
+      "standard_test_decisions_changed": 4,
+      "standard_test_real_alarms_shipped": 4,
+      "standard_test_real_alarms_with_head": 4,
+      "standard_test_rows": 8598,
+      "team_key_shifts": {
+        "ARTIFACT_KEY": -8.211333274841309,
+        "BUILD_REF": -7.30419397354126,
+        "CACHE_KEY": -7.997363567352295,
+        "DEPLOY_ID": -7.387185573577881,
+        "RELEASE_TAG": -7.8521599769592285,
+        "TRACE_ID": -6.433113098144531
+      },
+      "trained": true
+    },
+    "B_forty_percent_random_clicks": {
+      "refused": "not written: the head would change the verdict on a built-in test value (key \"ref\", 0.06 to 0.31)",
+      "trained": false
+    },
+    "C_verdicts_agree_with_the_detector": {
+      "refused": "not written: on held-out folds of your own labels the head does not clearly beat the shipped detector (log-loss 0.051 against 0.051, it must be at least 5% lower; errors 4 against 4)",
+      "trained": false
+    },
+    "D_too_few_verdicts": {
+      "refused": "need at least 50 labels with 10 of each kind; you have 49 (0 real secrets, 49 not secrets)",
+      "trained": false
+    },
+    "E_other_keys_unchanged": {
+      "DEPLOY_PASSWORD_shift": 0.0,
+      "DEPLOY_TOKEN_shift": 0.0,
+      "credential_flagged_after": true,
+      "credential_flagged_before": true
+    }
+  },
+  "team_keys": [
+    "BUILD_REF",
+    "DEPLOY_ID",
+    "RELEASE_TAG",
+    "ARTIFACT_KEY",
+    "TRACE_ID",
+    "CACHE_KEY"
+  ],
+  "team_value_shipped_score_quartiles": [
+    0.980966329574585,
+    0.9938702583312988,
+    0.9974688291549683
+  ],
+  "what": "Simulated teams, not real people. See examples/head_sim.rs."
+}
