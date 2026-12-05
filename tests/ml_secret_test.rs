@@ -19,7 +19,7 @@ jobs:
       - uses: docker/login-action@v3
         with:
           username: ci-bot
-          password: Zx9Qm2LkP7vR4tYw8NcB3hJf
+          password: K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge
       - run: echo hi
         env:
           STRIPE_KEY: __STRIPE__

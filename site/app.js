@@ -298,7 +298,12 @@ function renderLab() {
       return r;
     }),
   );
-  $('#sum').textContent = `Sum of the 64 votes ${fmt(t.z - t.bias)} + bias ${fmt(t.bias)} = ${fmt(t.z)} before the squash; 1 / (1 + e^(${fmt(-t.z)})) = ${fmt(t.score)}. ${t.pieces} hashed pieces of the input fired.`;
+  $('#sum').textContent = `Sum of the 64 votes ${fmt(t.z - t.bias)} + bias ${fmt(t.bias)} = ${fmt(t.z)} before the squash: the network alone says ${fmt(t.networkScore)}. ${t.pieces} hashed pieces of the input fired.`;
+  const forestSays = 1 / (1 + Math.exp(-t.forestZ));
+  $('#forest').replaceChildren(
+    h('div', {}, `The 200-tree forest says ${fmt(forestSays)} (logit ${fmt(t.forestZ)}). The verdict averages the two logits: (${fmt(t.z)} + ${fmt(t.forestZ)}) / 2 = ${fmt((t.z + t.forestZ) / 2)}, squashed to ${fmt(t.score)}. What moved the forest most:`),
+    ...t.forestTop.map((x) => h('div', {}, `${x.push >= 0 ? '▲ towards secret' : '▼ towards harmless'}: ${x.input} (${x.push >= 0 ? '+' : ''}${fmt(x.push)})`)),
+  );
   $('#seen').replaceChildren(
     h('dt', {}, 'words in the name'), h('dd', {}, t.keyWords.join(', ') || '(none)'),
     h('dt', {}, 'shape of the value'), h('dd', {}, t.shape || '(empty)'),

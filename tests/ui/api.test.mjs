@@ -127,6 +127,8 @@ describe('auditing', () => {
     const r = await call('POST', '/api/brain', { body: { key: 'DEPLOY_PASSWORD', value: FLAGGED, place: 'env-job' } });
     assert.equal(r.status, 200);
     assert.equal(r.json.trace.neurons.length, 64);
+    assert.equal(r.json.trace.forest_top.length, 5, 'the forest says why too, not only the network');
+    assert.ok(Math.abs(r.json.trace.score - 1 / (1 + Math.exp(-(r.json.trace.z + r.json.trace.forest_z) / 2 - r.json.trace.user_shift))) < 1e-6);
     assert.equal((await call('POST', '/api/brain', { body: { value: 'x' } })).status, 400);
   });
 });

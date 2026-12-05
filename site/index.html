@@ -68,10 +68,11 @@
         <div class="meter" id="meter"><i id="meterFill"></i><b class="tick" style="left:20%"></b><b class="tick" style="left:50%"></b></div>
         <p id="verdict" class="verdict"></p>
       </div>
-      <p class="muted small">The real tool runs exact filters first (empty, reference, number, version, path, plain text, hash). This box is the network alone, so a value those filters would skip can still score high here.</p>
+      <p class="muted small">The real tool runs exact filters first (empty, reference, number, version, path, plain text, hash). This box is the network and the forest together, so a value those filters would skip can still score high here.</p>
       <div class="head"><b>The 64 neurons</b><span class="muted">each bar is one neuron's vote: <i class="dot orange"></i> towards secret, <i class="dot blue"></i> towards harmless</span></div>
       <svg id="neurons" role="img" aria-label="Votes of the 64 neurons"></svg>
       <p id="sum" class="muted small"></p>
+      <div id="forest" class="muted small"></div>
       <div class="grid2 tight">
         <div><div class="head"><b>What it saw</b></div><dl id="seen" class="seen"></dl></div>
         <div><div class="head"><b>Why this score?</b><button id="whyBtn" class="btn small" type="button">Remove each piece and rescore</button></div><div id="whyBox" class="why muted small">Press the button: the value is rescored with each character removed, and the characters that moved the score are coloured.</div></div>
