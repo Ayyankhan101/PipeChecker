@@ -477,7 +477,7 @@ pub fn clearly_not_secret(key: &str, value: &str) -> bool {
 
 /// Why the exact rules rule `value` out as a credential, as a short machine-readable code, or `None` when the value
 /// has to be judged by the learned scorer. Codes: `empty`, `reference`, `word`, `number`, `version`, `path`, `text`,
-/// `fingerprint`.
+/// `descriptive`, `fingerprint`.
 pub fn exact_skip_reason(key: &str, value: &str) -> Option<&'static str> {
     let v = value.trim();
     if v.is_empty() {
@@ -509,7 +509,55 @@ pub fn exact_skip_reason(key: &str, value: &str) -> Option<&'static str> {
     if !credential_header && (v.chars().any(char::is_whitespace) || v.starts_with('-')) {
         return Some("text");
     }
+    if is_descriptive_key(key) && looks_like_a_name(v) {
+        return Some("descriptive");
+    }
     is_digest_under_digest_key(key, v).then_some("fingerprint")
+}
+
+/// A value made of short chunks joined by `-`, `_`, `/`, `.` or `:`, like `MOODLE_405_STABLE`, `BSD-3-Clause` or
+/// `owner/repo`. A provider token is one long chunk (`ghp_` plus 36 characters), so it is never taken for a name.
+fn looks_like_a_name(v: &str) -> bool {
+    v.len() <= 64
+        && v.split(['-', '_', '/', '.', ':'])
+            .all(|chunk| chunk.len() <= 20 && chunk.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// A key that names a descriptive setting, such as `MOODLE_BRANCH`, `GITHUB_REPOSITORY`, `LICENSE_FILE` or
+/// `X_AMZ_ALGORITHM`: its value is a branch, a repository, a licence id or an algorithm name, never a credential. Found
+/// by reading the false alarms on 1,800 GitLab CI and CircleCI files (ml/README.md, M1b). A key that also names a secret
+/// (`LICENSE_KEY`, `BRANCH_TOKEN`) is not skipped.
+fn is_descriptive_key(key: &str) -> bool {
+    const DESCRIPTIVE: [&str; 7] = [
+        "branch",
+        "license",
+        "licence",
+        "algorithm",
+        "repository",
+        "platform",
+        "architecture",
+    ];
+    const SECRETISH: [&str; 13] = [
+        "token",
+        "secret",
+        "password",
+        "passwd",
+        "pwd",
+        "passphrase",
+        "key",
+        "credential",
+        "credentials",
+        "auth",
+        "cert",
+        "private",
+        "salt",
+    ];
+    let lower = key.to_ascii_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.iter().any(|w| DESCRIPTIVE.contains(w)) && !words.iter().any(|w| SECRETISH.contains(w))
 }
 
 /// A git object id or checksum (all hex, 32/40/56/64/96/128 chars) under a key that names a hash, such as
@@ -688,6 +736,43 @@ fn check_pull_request_target(pipeline: &Pipeline, issues: &mut Vec<Issue>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn descriptive_keys_hold_names_not_credentials() {
+        for (key, value) in [
+            ("MOODLE_BRANCH", "MOODLE_405_STABLE"),
+            ("GITHUB_REPOSITORY", "adorsys/XS2A-Sandbox"),
+            ("LICENSE_FILE", "BSD-3-Clause"),
+            ("X_AMZ_ALGORITHM", "AWS4-HMAC-SHA256"),
+            ("target_platform", "linux-amd64-musl"),
+        ] {
+            assert_eq!(exact_skip_reason(key, value), Some("descriptive"), "{key}");
+        }
+        // a provider token is still judged by the model, whatever the key is called
+        for (key, value) in [
+            ("REPOSITORY", "ghp_aB3dE9xYz1aB3dE9xYz1aB3dE9xYz1aB3dE9"),
+            (
+                "GITHUB_REPOSITORY",
+                "AIzaSyD4Lm2Kp7vR4tYw8NcB3hJfQ8dL5RsT9xA",
+            ),
+        ] {
+            assert_ne!(exact_skip_reason(key, value), Some("descriptive"), "{key}");
+        }
+        // a key that also names a secret is judged by the model as before
+        for key in [
+            "LICENSE_KEY",
+            "BRANCH_TOKEN",
+            "REPOSITORY_PASSWORD",
+            "PLATFORM_API_KEY",
+            "DEPLOY_PASSWORD",
+        ] {
+            assert_ne!(
+                exact_skip_reason(key, "Qw8Lm3Zx7Kp2Vr9TnB4cHj6Y"),
+                Some("descriptive"),
+                "{key}"
+            );
+        }
+    }
+
     use super::*;
     use crate::models::Provider;
 

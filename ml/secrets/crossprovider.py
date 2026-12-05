@@ -38,6 +38,7 @@ from scipy.stats import beta
 REPO = pathlib.Path(__file__).resolve().parents[2]
 OTHER = REPO / "ml" / "data" / "other"
 OUT = REPO / "ml" / "results" / "secret_crossprovider.json"
+FALSE_ALARM_BUDGET_PER_1000 = 2  # M1b gate, written in docs/ML_ROADMAP.md before this measurement was repeated
 REVIEW = REPO / "ml" / "results" / "secret_crossprovider_review.json"
 BIN = REPO / "target" / "release" / "examples" / "values_report"
 POLICIES = json.loads((REPO / "ml" / "results" / "secret_policies.json").read_text())["real"]
@@ -153,6 +154,16 @@ def main():
         for provider, rv in json.loads(REVIEW.read_text()).items():
             if provider in result["providers"]:
                 result["providers"][provider]["hand_review"] = rv
+                # M1b gate: reviewed FALSE alarms per 1,000 values against an absolute budget, with an exact interval
+                n, k = result["providers"][provider]["values"], rv["not_secret"]
+                lo = float(beta.ppf(0.025, k, n - k + 1)) if k else 0.0
+                hi = float(beta.ppf(0.975, k + 1, n - k)) if k < n else 1.0
+                budget = FALSE_ALARM_BUDGET_PER_1000 / 1000
+                result["providers"][provider]["false_alarms"] = dict(
+                    reviewed_false_alarms=k, values=n, per_1000=round(1000 * k / n, 2), ci95_per_1000=[round(1000 * lo, 2), round(1000 * hi, 2)],
+                    budget_per_1000=FALSE_ALARM_BUDGET_PER_1000,
+                    gate="pass" if hi <= budget else ("fail" if lo > budget else "inconclusive"),
+                    point_estimate_within_budget=bool(k / n <= budget))
     OUT.write_text(json.dumps(result, indent=1) + "\n")
     (OTHER / "flagged_for_review.jsonl").write_text("".join(json.dumps(f) + "\n" for f in flagged))
     for provider, s in result["providers"].items():
@@ -160,6 +171,10 @@ def main():
               f"{s['parsed']}/{s['files']} files; old rule {s['old_rule_flags']} ({s['old_rule_per_1000']}/1000), "
               f"model {s['model_flags']} ({s['model_per_1000']}/1000) vs GitHub held-out {s['github_held_out_per_1000']}"
               f"/1000: ratio {s['rate_ratio']} (95% {s['rate_ratio_ci95']}), gate within {TOLERANCE}x: {s['gate']}")
+        fa = s.get("false_alarms")
+        if fa:
+            print(f"   reviewed false alarms: {fa['reviewed_false_alarms']} of {fa['values']} ({fa['per_1000']}/1000, 95% {fa['ci95_per_1000']}) against a budget of "
+                  f"{fa['budget_per_1000']}/1000: {fa['gate']} (point estimate within budget: {fa['point_estimate_within_budget']})")
         d = s["without_largest_contributor"]
         print(f"   without the file with the most flags ({d['file_flags']}): {d['model_flags']} of {d['values']} "
               f"({d['model_per_1000']}/1000), ratio {d['rate_ratio']} (95% {d['rate_ratio_ci95']}): {d['gate']}; "

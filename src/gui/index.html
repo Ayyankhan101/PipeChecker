@@ -378,7 +378,7 @@ function right(){const r=S.res[S.sel],box=$('#rp');box.replaceChildren();
     const vv=h('div','v'),old=h('i',v.place==='with'?'':v.heuristic?'bad':'ok');old.innerHTML=(v.place==='with'?'':ic(v.heuristic?'x':'check')+' ')+'Old rule: '+(v.place==='with'?'does not check this':v.heuristic?'alarm':'quiet');
     const br=h('i',v.flagged?'bad':'ok');br.innerHTML=ic(v.flagged?'x':'check')+' Brain: '+(v.flagged?'alarm':'quiet')+(v.score!=null?' '+Math.round(v.score*100)+'%':'');vv.append(old,br);row.append(vv);
     const why=reason(v);if(why)row.append(h('small','',why));row.append(fbRow(v));row.onclick=()=>{S.vi=k;right();focus(find(v));hot(v.job||'__start')};box.append(row)})}
-const SKIP={reference:'a reference to another setting',number:'a plain number',version:'a version number',path:'a file path',fingerprint:'a hash or commit id',empty:'empty',word:'a plain word',text:'ordinary text or a command-line option'};
+const SKIP={descriptive:'a branch, repository, licence or algorithm name',reference:'a reference to another setting',number:'a plain number',version:'a version number',path:'a file path',fingerprint:'a hash or commit id',empty:'empty',word:'a plain word',text:'ordinary text or a command-line option'};
 function reason(v){if(v.path==='skipped')return 'Skipped: it is '+(SKIP[v.skip_reason]||v.skip_reason)+', never a password.';
   if(v.path==='confirmed')return 'The name sounds secret, so the brain only needs '+Math.round((S.proof?S.proof.evidence.thresholds.confirm:.2)*100)+'% to raise the alarm.';
   if(v.path==='sure')return 'The name looks harmless, but the value looks like a key: the brain is sure on its own.';
