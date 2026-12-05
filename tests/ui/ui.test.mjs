@@ -58,15 +58,18 @@ const type = async (page, text) => {
   await page.fill('#tIn', text);
   await page.press('#tIn', 'Enter');
 };
-// run a terminal line and wait until a line matching `re` appears after it
+// run a terminal line and wait until a line matching `re` appears after it.
+// "After it" is decided by marking the lines that exist now, not by counting them: a command started earlier can finish
+// while this one runs, and its "running..." line is then removed, which shifts every index and hid the new output
+// (the cause of an intermittent timeout on CI runners; the page state printed on failure showed it).
 const say = async (page, text, re) => {
-  const before = (await termLines(page)).length;
+  await page.evaluate(() => document.querySelectorAll('#tb .tl').forEach((x) => (x.dataset.old = '1')));
   await type(page, text);
+  const fresh = (p) => p.$$eval('#tb .tl:not([data-old])', (e) => e.map((x) => `${x.className.replace('tl ', '')}|${x.textContent}`));
   if (re) {
     try {
-      await page.waitForFunction(([n, src]) => [...document.querySelectorAll('#tb .tl')].slice(n).some((x) => new RegExp(src).test(x.textContent)), [before, re.source]);
+      await page.waitForFunction((src) => [...document.querySelectorAll('#tb .tl:not([data-old])')].some((x) => new RegExp(src).test(x.textContent)), re.source);
     } catch (e) {
-      // This wait has timed out on CI runners and never locally. Say what the page looked like, so the next failure is diagnosable.
       const state = await page.evaluate(() => ({
         input: document.querySelector('#tIn').value,
         focused: document.activeElement && (document.activeElement.id || document.activeElement.tagName),
@@ -75,10 +78,10 @@ const say = async (page, text, re) => {
         lines: [...document.querySelectorAll('#tb .tl')].length,
       }));
       const tail = (await termLines(page)).slice(-8).join('\n');
-      throw new Error(`no line matching ${re} after ${JSON.stringify(text)} (had ${before} lines); page state ${JSON.stringify(state)}; last lines:\n${tail}\n${e.message}`);
+      throw new Error(`no new line matching ${re} after ${JSON.stringify(text)}; page state ${JSON.stringify(state)}; last lines:\n${tail}\n${e.message}`);
     }
   }
-  return (await termLines(page)).slice(before);
+  return fresh(page);
 };
 
 // ---- layout --------------------------------------------------------------------------------------------------
