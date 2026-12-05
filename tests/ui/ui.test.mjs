@@ -77,8 +77,8 @@ const say = async (page, text, re) => {
         termHeight: Math.round(document.querySelector('#term').getBoundingClientRect().height),
         lines: [...document.querySelectorAll('#tb .tl')].length,
       }));
-      const tail = (await termLines(page)).slice(-8).join('\n');
-      throw new Error(`no new line matching ${re} after ${JSON.stringify(text)}; page state ${JSON.stringify(state)}; last lines:\n${tail}\n${e.message}`);
+      const tail = (await termLines(page)).map((l, i) => `${i}: ${l.slice(0, 110)}`).join('\n');
+      throw new Error(`no new line matching ${re} after ${JSON.stringify(text)}; page state ${JSON.stringify(state)}; all lines:\n${tail}\n${e.message}`);
     }
   }
   return fresh(page);
