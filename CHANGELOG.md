@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-05
+
+This release finishes the GitLab CI and CircleCI work for the secret check (PC006): second-round exact filters found on a sample of 4,064 real files, and a measurement that now passes its false-alarm budget for both providers.
+
 ### Changed
 - PC006 skips more values that are not credentials, found by reading false alarms on 2,000 GitLab CI and 2,064 CircleCI files: regular expressions anchored with `^`; an Ethereum address, a Windows path, or a plain link under a `*_URL`/`*_LINK`/`*_DOWNLOAD` key with no token-sized chunk (a webhook URL is still judged by the model); and values under keys that say they are public (`NEXT_PUBLIC_*`, `*_PUBLISHABLE_KEY`, `JWT_PUBLIC_KEY`) or name a UUID or address. New skip codes `pattern` and `public`. GitHub held-out results are unchanged within a row (F1 0.958 against 0.959). On the larger GitLab and CircleCI sample the model now flags 14 and 3 values, 5 and 0 of them false alarms (0.6 and 0 per 1,000).
 - `ml/scrape_other.py` can fetch a larger sample (80 more search words), and `ml/secrets/crossprovider.py` takes `--only new|original`.
