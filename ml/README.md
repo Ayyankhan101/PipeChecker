@@ -483,6 +483,21 @@ The gate was written before the data was looked at (`docs/ML_ROADMAP.md`, notes 
 
 Caveats: positives are author actions with about a quarter noise; one organisation or bot can contribute many near-identical files (bootstrap is by repository, but a few repositories have many units); the search is keyword-based and biased to commits that say "injection"; the corpus alarm check counts expressions in scripts, not exploitable ones. Reproduce: `python3 ml/script_risk/mine.py search`, `commits`, `label`, then `python3 ml/script_risk/analyze.py` (data lands in the gitignored `ml/data/script_risk/`).
 
+## Does the `needs:` graph add signal for how long a workflow takes? (`graph_spike.py`, ML roadmap graph stage)
+
+The graph study (rounds 1 and 2) found structure helped only on a rule that is already exact, so the spike asked a relational question with a label no PipeChecker rule produced: the real wall-clock time of a workflow (median minutes over first-attempt runs of at least 30 s, at least 20 runs; same definition as `runtime.py`). Wall-clock time of a job DAG depends on chains of `needs:` and on parallelism, so graph structure ought to matter if it matters anywhere. The gate was fixed before running: on held-out repositories (GroupKFold), adding graph features to the best per-job feature set must cut the mean absolute error of log duration by at least 5% **and** the bootstrap-over-repositories 95% interval must exclude zero. Only then would a graph neural network and Rust inference be built (a network sees nothing that hand-made graph features cannot, on this much data).
+
+1,444 workflows in 186 repositories. Per-job features: step counts, script size, matrix size, runner OS, 20 command keywords, summed and maxed over jobs. Graph features: longest `needs:` chain, widest level, edges, roots, maximum fan-in, and the heaviest path by steps, script size and matrix size. Gradient-boosted trees, 3 seeds averaged.
+
+| features | MAE of log duration | within 2x |
+|---|---|---|
+| constant (median) | 1.385 | 0.30 |
+| per-job, no graph | 1.258 | 0.37 |
+| per-job + graph | 1.255 | 0.37 |
+| graph only | 1.293 | 0.35 |
+
+Adding the graph cuts the error by 0.2% (95% interval -0.9% to +1.3%): **gate failed, stop**. No graph network, no Rust graph inference. Graph features alone nearly match per-job features, which says they mostly re-encode size, not order. Caveats: the target is barely predictable from the config (typical error 3.5x; the repository's runner and test suite dominate), which limits how small a gain this test can see, but the upper end of the interval, +1.3%, is well below the 5% bar; hand-made graph features are not a network, but the same argument applies; one target was tried. Results: `ml/results/graph_spike.json`.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
