@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
@@ -33,5 +34,24 @@ if (args[0] === '--pack') {
   assert.equal(report.downloads[0].candidates[0].job, 'build-linux');
   const workflow = fileURLToPath(new URL('fixtures/github/valid.yml', import.meta.url));
   assert.ok(Array.isArray(JSON.parse(run(workflow, '--format', 'json')).issues));
-  console.log(`pipechecker v${version}: artifact tracing and existing audit passed`);
+  const temp = mkdtempSync(join(tmpdir(), 'pipechecker-timing-release-'));
+  try {
+    const history = join(temp, 'runs.json');
+    const runs = Array.from({ length: 25 }, (_, i) => ({
+      workflow_path: '.github/workflows/build.yml',
+      event: 'push',
+      run_id: i + 1,
+      completed_at_unix_seconds: 1_770_000_000 + i * 300,
+      attempt: 1,
+      status: 'success',
+      duration_seconds: i < 20 ? 150 : 180,
+    }));
+    writeFileSync(history, JSON.stringify({ version: 1, runs }));
+    const timing = JSON.parse(run('timing', '--history', history, '--format', 'json'));
+    assert.equal(timing.groups[0].state, 'slowdown');
+    assert.equal(timing.groups[0].recent_median_seconds, 180);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  console.log(`pipechecker v${version}: artifact tracing, timing, and existing audit passed`);
 }

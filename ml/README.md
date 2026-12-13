@@ -336,6 +336,28 @@ whitespace gave the best real-value result. Higher synthetic scores do not guara
 values are reported by repository split. (3) Positives are generated from public formats (gitleaks, MIT licence), not
 leaked secrets.
 
+## Can run history predict sustained slowdowns? (`timing_evaluate.py`)
+
+The timing pilot uses the preceding 25 comparable runs to look for a sustained change. The offline benchmark labels an episode from future runs and splits by repository. Each tuned method emitted 322 alerts on the development set. The frozen thresholds yielded different alert volumes in the test set.
+
+| Method | Test alerts per 100 windows | Episodes detected out of 89 | Alert precision |
+| --- | ---: | ---: | ---: |
+| Tuned rolling median | 1.80 | 31 | 34.3% |
+| Tuned exponentially weighted change | 1.28 | 20 | 33.8% |
+| Logistic regression | 0.70 | 10 | 28.6% |
+| Boosted trees | 1.15 | 18 | 31.9% |
+| Fixed rolling-median pilot | 1.93 | 32 | 31.9% |
+
+The cached histories covered 3,301 workflow files. The test split had 6,003 eligible decisions and 89 labelled episodes from 23 repositories with positives. The cache orders runs by creation time, lacks stable run IDs, and has unknown mirror provenance. The results are exploratory. A model release decision needs verified chronology, at least 200 held-out episodes across 40 repositories, and comparable test alert volume. The opt-in command uses the fixed rolling median. [Timing pilot](../docs/TIMING.md)
+
+To reproduce the comparison from the existing legacy cache with scikit-learn 1.9.0:
+
+```sh
+OMP_NUM_THREADS=1 uv run --with 'scikit-learn==1.9.0' python ml/timing_evaluate.py ml/data/runs.jsonl
+```
+
+`python3 ml/collect_runs.py ml/data/v3.jsonl --timing` writes a separate research cache with run IDs and a completion-time proxy, `updated_at`.
+
 ## Can a model suggest a job's `permissions:`? (`permissions/analyze.py`, ML roadmap stage M3)
 
 PC014 used to say "add permissions" and stop. The question: from what a job does (its actions, their inputs, shell
