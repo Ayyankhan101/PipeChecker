@@ -173,6 +173,29 @@ fn accepts_single_literal_and_keeps_ordinary_audit_output() {
 }
 
 #[test]
+fn reads_literal_input_whitespace_and_quoted_archive_boolean_like_the_actions() {
+    let trace = report(
+        r#"
+on: push
+jobs:
+  build:
+    steps:
+      - uses: actions/upload-artifact@v7
+        with: {name: ' package ', path: package.zip, archive: ' True '}
+  test:
+    needs: build
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: ' package'}
+"#,
+    );
+    let row = &trace["downloads"][0];
+    assert_eq!(row["status"], "exact");
+    assert_eq!(row["requested_name"], "package");
+    assert_eq!(row["candidates"][0]["declared_name"], "package");
+}
+
+#[test]
 fn research_labels_exact_names_without_exposing_them_as_features() {
     let cases = pipechecker::artifact_trace::research_cases(
         r#"

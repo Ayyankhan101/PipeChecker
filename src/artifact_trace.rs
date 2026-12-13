@@ -186,7 +186,8 @@ fn input<'a>(step: &'a Step, key: &str) -> Option<&'a Value> {
 }
 
 fn literal_name(name: &str) -> Option<&str> {
-    (!name.trim().is_empty() && !name.contains("${{") && !name.chars().any(char::is_control))
+    let name = name.trim();
+    (!name.is_empty() && !name.contains("${{") && !name.chars().any(char::is_control))
         .then_some(name)
 }
 
@@ -195,7 +196,11 @@ fn upload_inputs(step: &Step) -> Option<(&str, &str)> {
         return None;
     }
     if let Some(archive) = input(step, "archive") {
-        if archive.as_bool() != Some(true) && archive.as_str() != Some("true") {
+        let string_true = matches!(
+            archive.as_str().map(str::trim),
+            Some("true" | "True" | "TRUE")
+        );
+        if archive.as_bool() != Some(true) && !string_true {
             return None;
         }
     }
