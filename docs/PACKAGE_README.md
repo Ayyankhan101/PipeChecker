@@ -28,6 +28,8 @@ pipechecker hack                 # animated terminal UI
 
 Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations on the pull request). Exit code: `0` clean, `1` an error was found, `2` the tool could not do what you asked.
 
+Use `pipechecker artifact-trace .github/workflows/ci.yml` to find the job that declares an artifact upload or see suggested producers when the names differ. [Interactive demo](https://ayyankhan101.github.io/PipeChecker/artifact-trace.html) · [Artifact tracing guide](https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ARTIFACT_TRACE.md)
+
 ## What it checks
 
 28 rules, PC001 to PC029 (PC024 is retired): pipeline structure, the `needs:` job graph (missing and circular dependencies), hardcoded secrets (PC006, learned), unpinned actions and images, time limits, permissions, caches, artifacts and cost. GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
