@@ -47,3 +47,5 @@ Use a literal upload name or the action's default `artifact` when the input is o
 ## Handoff evidence
 
 Record the worktree, commit IDs, Rust verification results, offline CLI example, research command and aggregate metrics. Show what would have to be reverted and leave the release decision with the maintainer.
+
+The plan is recorded in `b67ff54` and the working deterministic command in `483622e`. [Experiment results](../../../ml/README.md#can-a-small-neural-network-rank-artifact-producers-artifact_rankerpy) record the held-out comparison. The masked benchmark tied the lexical baseline and lacked independently verified ambiguous handoffs. The implementation therefore follows the deterministic fallback in Step 3.

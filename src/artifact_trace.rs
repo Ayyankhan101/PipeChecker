@@ -365,6 +365,66 @@ pub fn trace(content: &str) -> Result<Report> {
     })
 }
 
+#[derive(Default)]
+pub struct ResearchBatch {
+    pub downloads: usize,
+    pub supported: usize,
+    pub unique_matches: usize,
+    pub cases: Vec<ResearchCase>,
+}
+
+#[derive(Serialize)]
+pub struct ResearchCase {
+    pub features: Vec<[f64; 3]>,
+    pub positive: usize,
+}
+
+pub fn research_cases(content: &str) -> Result<ResearchBatch> {
+    let pipeline = workflow(content)?;
+    let workflow = Workflow::new(&pipeline);
+    let mut batch = ResearchBatch::default();
+    for download in workflow.downloads() {
+        batch.downloads += 1;
+        let Ok(requested) = download.named() else {
+            continue;
+        };
+        batch.supported += 1;
+        let uploads = workflow.uploads(&download);
+        let exact_jobs: BTreeSet<_> = uploads
+            .iter()
+            .filter(|upload| literal_name(upload.name) == Some(requested))
+            .map(|upload| upload.job.id.as_str())
+            .collect();
+        if exact_jobs.len() != 1 {
+            continue;
+        }
+        batch.unique_matches += 1;
+        let mut candidates = ranked_uploads(requested, &uploads, false);
+        if candidates.len() < 2 {
+            continue;
+        }
+        candidates
+            .sort_by_key(|(upload, _)| (upload.distance, upload.job.id.as_str(), upload.step));
+        let positive = candidates
+            .iter()
+            .position(|(upload, _)| exact_jobs.contains(upload.job.id.as_str()));
+        if let Some(positive) = positive {
+            let features = candidates
+                .into_iter()
+                .map(|(upload, evidence)| {
+                    [
+                        evidence.job,
+                        evidence.path,
+                        1.0 / (1.0 + upload.distance as f64),
+                    ]
+                })
+                .collect();
+            batch.cases.push(ResearchCase { features, positive });
+        }
+    }
+    Ok(batch)
+}
+
 impl fmt::Display for Report {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.downloads.is_empty() {

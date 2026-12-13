@@ -171,3 +171,34 @@ fn accepts_single_literal_and_keeps_ordinary_audit_output() {
         assert!(output.stdout.is_empty());
     }
 }
+
+#[test]
+fn research_labels_exact_names_without_exposing_them_as_features() {
+    let cases = pipechecker::artifact_trace::research_cases(
+        r#"
+on: push
+jobs:
+  build-a:
+    steps:
+      - uses: actions/upload-artifact@v4
+        with: {name: banana, path: one.bin}
+  build-b:
+    steps:
+      - uses: actions/upload-artifact@v4
+        with: {name: mango, path: two.bin}
+  consumer:
+    needs: [build-a, build-b]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: mango}
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        (cases.downloads, cases.supported, cases.unique_matches),
+        (1, 1, 1)
+    );
+    assert_eq!(cases.cases.len(), 1);
+    assert_eq!(cases.cases[0].positive, 1);
+    assert_eq!(cases.cases[0].features, [[0.0, 0.0, 0.5], [0.0, 0.0, 0.5]]);
+}
