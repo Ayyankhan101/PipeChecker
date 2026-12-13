@@ -7,10 +7,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const binary = process.env.PIPECHECKER_BIN ?? join(root, 'target', 'debug', `pipechecker${process.platform === 'win32' ? '.exe' : ''}`);
 const fixtures = [
-  { label: 'Name mismatch', request: 'app-linux-zip', needs: ['build-linux', 'build-windows'] },
-  { label: 'Exact match', request: 'app-linux', needs: ['build-linux', 'build-windows'] },
-  { label: 'Missing dependency', request: 'app-linux', needs: ['build-windows'] },
-  { label: 'Separate run', request: 'app-linux', needs: ['build-linux', 'build-windows'], runId: 42 },
+  { label: 'Name mismatch', request: 'app-linux-zip', needs: ['build-linux', 'build-windows'], status: 'possible_intent' },
+  { label: 'Exact match', request: 'app-linux', needs: ['build-linux', 'build-windows'], status: 'exact' },
+  { label: 'Missing dependency', request: 'app-linux', needs: ['build-windows'], status: 'unresolved' },
+  { label: 'Separate run', request: 'app-linux', needs: ['build-linux', 'build-windows'], runId: 42, status: 'unsupported' },
 ];
 const producers = [
   { id: 'build-linux', artifact: 'app-linux', runner: 'ubuntu-latest' },
@@ -40,8 +40,9 @@ try {
     const file = join(scratch, 'workflow.yml');
     await writeFile(file, JSON.stringify(workflow(fixture), null, 2));
     const report = JSON.parse(execFileSync(binary, ['artifact-trace', file, '--format', 'json'], { encoding: 'utf8' }));
-    if (report.version !== 1 || report.downloads.length !== 1) {
-      throw new Error(`Unexpected artifact trace for ${fixture.label}`);
+    const status = report.downloads[0]?.status;
+    if (report.version !== 1 || report.downloads.length !== 1 || status !== fixture.status) {
+      throw new Error(`Unexpected artifact trace for ${fixture.label}: ${status}`);
     }
     examples.push({ label: fixture.label, needs: fixture.needs, request: fixture.request, report });
   }

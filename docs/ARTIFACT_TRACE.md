@@ -30,3 +30,5 @@ node examples/artifact_trace_demo.mjs
 ```
 
 Open `target/artifact-trace-demo.html`. Switch workflow examples, select a producer to highlight its dependency in the graph, or expand **View CLI JSON** to inspect the report behind the display. The optional arguments are an output path and an evaluator report JSON path.
+
+The Pages build runs the same generator and links the result from **Artifacts** on the home page. The artifact guide, the demo, and package releases have separate entry points. A Pages deployment builds the feature preview from the repository branch. A version tag also starts publishing binary and registry packages.

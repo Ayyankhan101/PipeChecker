@@ -12,6 +12,7 @@ import { chromium } from 'playwright';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const dist = join(root, 'site', 'dist');
+const mount = '/PipeChecker/';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 let server, base, browser;
@@ -19,7 +20,12 @@ before(async () => {
   const built = spawnSync(process.execPath, [join(root, 'site', 'build.mjs')], { encoding: 'utf8' });
   assert.equal(built.status, 0, built.stderr || built.stdout);
   server = createServer((req, res) => {
-    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '') || 'index.html';
+    const pathname = new URL(req.url, 'http://x').pathname;
+    if (!pathname.startsWith(mount)) {
+      res.writeHead(404).end('not found');
+      return;
+    }
+    const path = normalize(decodeURIComponent(`/${pathname.slice(mount.length)}`)).replace(/^\/+/, '') || 'index.html';
     try {
       const body = readFileSync(join(dist, path));
       res.writeHead(200, { 'Content-Type': MIME[extname(path)] ?? 'application/octet-stream' }).end(body);
@@ -28,7 +34,7 @@ before(async () => {
     }
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  base = `http://127.0.0.1:${server.address().port}/`;
+  base = `http://127.0.0.1:${server.address().port}${mount}`;
   browser = await chromium.launch();
 });
 after(async () => {
@@ -36,9 +42,9 @@ after(async () => {
   server?.close();
 });
 
-async function open() {
+async function open(viewport = { width: 1200, height: 900 }) {
   const errors = [];
-  const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, colorScheme: 'light' });
+  const ctx = await browser.newContext({ viewport, colorScheme: 'light' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
@@ -161,5 +167,68 @@ describe('live page', () => {
     await page.hover('#chartCal circle >> nth=9');
     assert.match(await page.textContent('#tip'), /really were secrets/);
     await close();
+  });
+});
+
+describe('artifact tracing on Pages', () => {
+  it('follows the launch link and displays the real CLI results for every example', async () => {
+    const { page, errors, close } = await open();
+    try {
+      await page.getByRole('link', { name: 'Artifacts' }).click();
+      await page.waitForURL(`${base}artifact-trace.html`);
+      await page.getByRole('button', { name: 'Name mismatch' }).waitFor();
+      const result = page.locator('.status');
+      const candidates = page.getByRole('list', { name: 'Ranked producer jobs' }).locator('button');
+      const job = (id) => page.locator(`.producers [data-job="${id}"]`);
+
+      assert.equal(await result.getAttribute('data-status'), 'possible_intent');
+      assert.match(await candidates.first().textContent(), /build-linux.*artifact name.*producer job.*upload path/);
+      await job('build-windows').click();
+      assert.equal(await job('build-windows').getAttribute('aria-pressed'), 'true');
+      assert.equal(await candidates.nth(1).getAttribute('aria-pressed'), 'true');
+
+      await page.getByRole('button', { name: 'Exact match' }).click();
+      assert.equal(await result.getAttribute('data-status'), 'exact');
+      assert.equal(await candidates.count(), 1);
+      assert.equal(await job('build-linux').getAttribute('aria-pressed'), 'true');
+
+      await page.getByRole('button', { name: 'Missing dependency' }).click();
+      assert.equal(await result.getAttribute('data-status'), 'unresolved');
+      assert.equal(await candidates.count(), 0);
+      assert.equal(await job('build-linux').getAttribute('data-detached'), 'true');
+      assert.equal(await page.locator('#selection-key').isVisible(), false);
+
+      await page.getByRole('button', { name: 'Separate run' }).click();
+      assert.equal(await result.getAttribute('data-status'), 'unsupported');
+      await page.getByText('View CLI JSON', { exact: true }).click();
+      assert.equal(await page.locator('#raw-output').isVisible(), true);
+      const raw = JSON.parse(await page.locator('#raw-output').textContent());
+      assert.equal(raw.version, 1);
+      assert.equal(raw.downloads[0].status, 'unsupported');
+      assert.deepEqual(raw.downloads[0].candidates, []);
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
+    }
+  });
+
+  it('fits a phone viewport and charts the exact stored benchmark totals', async () => {
+    const { page, errors, close } = await open({ width: 390, height: 844 });
+    try {
+      await page.getByRole('link', { name: 'Artifacts' }).click();
+      await page.getByRole('heading', { name: 'Did the neural ranker help?' }).waitFor();
+      await page.waitForFunction(() => document.querySelectorAll('.metric').length === 2);
+      const { lexical_evidence_only: score } = JSON.parse(readFileSync(join(root, 'ml/results/artifact_ranker.json'), 'utf8'));
+      assert.deepEqual(await page.locator('.metric p span:last-child').allTextContents(),
+        [score.top1.lexical, score.top1.mlp].map((ratio) => `${Math.round(ratio * score.queries)} / ${score.queries}`));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector('canvas');
+        return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((alpha, index) => index % 4 === 3 && alpha > 0);
+      });
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
+    }
   });
 });

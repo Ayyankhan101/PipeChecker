@@ -6,10 +6,11 @@
 // site/samples and records what /api/audit says (findings, jobs, the secret check with the model's scores). The
 // weights and the evidence numbers are copied from the repo, never kept as a second copy, so the page cannot drift
 // from the binary.
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '../tests/ui/harness.mjs';
+import { bin, startServer } from '../tests/ui/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -50,4 +51,8 @@ for (const f of ['index.html', 'style.css', 'app.js', 'model.js']) copyFileSync(
 copyFileSync(join(root, 'src/ml/secret_model.json'), join(dist, 'secret_model.json'));
 copyFileSync(join(root, 'src/ml/secret_trees.json'), join(dist, 'secret_trees.json'));
 copyFileSync(join(root, 'src/gui/proof.json'), join(dist, 'proof.json'));
+execFileSync(process.execPath, [join(root, 'examples', 'artifact_trace_demo.mjs'), join(dist, 'artifact-trace.html')], {
+  env: { ...process.env, PIPECHECKER_BIN: bin },
+  stdio: 'inherit',
+});
 console.log(`site/dist built with pipechecker ${version}: ${samples.length} samples`);
