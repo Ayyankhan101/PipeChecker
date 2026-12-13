@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artifact tracing · PipeChecker</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --navy: #101b32;
+      --blue: #253d83;
+      --paper: #eef2fa;
+      --white: #fff;
+      --quiet: #50607b;
+      --line: #dce3ee;
+      --mint: #78e7c7;
+      --amber: #ffca84;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+      --body: 'Avenir Next', Avenir, 'Segoe UI', system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--navy); font: 16px/1.55 var(--body); }
+    button, a, summary { -webkit-tap-highlight-color: transparent; }
+    button { font: inherit; }
+    :focus-visible { outline: 3px solid #597ffd; outline-offset: 3px; }
+    a { color: var(--blue); text-underline-offset: 4px; }
+    code { font-family: var(--mono); overflow-wrap: anywhere; }
+    header { border-bottom: 1px solid var(--line); background: #f8faff; }
+    .frame { width: min(1180px, calc(100% - 56px)); margin-inline: auto; }
+    .masthead { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 62px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -.03em; }
+    .brand i { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 7px; background: var(--blue); color: white; font: 700 15px var(--mono); }
+    .masthead a { font-size: .84rem; font-weight: 700; }
+    .intro { padding: 48px 0 25px; }
+    .intro code { color: var(--blue); font-size: .81rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(2.33rem, 5vw, 4.25rem); font-weight: 750; line-height: 1.04; letter-spacing: -.065em; margin: 7px 0 11px; }
+    .intro p { color: var(--quiet); max-width: 61ch; }
+    .controls { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 13px; }
+    .controls button { cursor: pointer; padding: 8px 14px; font-size: .85rem; font-weight: 700; border: 1px solid #cbd6e8; border-radius: 100px; color: var(--blue); background: transparent; }
+    .controls button:hover { background: #dfe7fa; }
+    .controls button[aria-pressed="true"] { color: var(--white); background: var(--blue); border-color: var(--blue); }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; }
+    .board { background: var(--navy); color: #f6f8ff; border-radius: 19px; min-width: 0; overflow: hidden; }
+    .board-top, .board-bottom { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 19px 22px; }
+    .board-top { border-bottom: 1px solid #2b3953; }
+    .board-top h2, .findings h2 { font-size: 1rem; letter-spacing: -.02em; }
+    .board-top span { color: #bdc9df; font-size: .75rem; }
+    .board-bottom { border-top: 1px solid #2b3953; color: #bdc9df; font-size: .75rem; }
+    .board-bottom span { display: flex; align-items: center; gap: 8px; }
+    .board-bottom span[hidden] { display: none; }
+    .line-key { width: 20px; border-top: 2px solid #8fa4c7; }
+    .line-key.selected { border-color: var(--mint); }
+    .board[data-status="possible_intent"] .line-key.selected { border-color: var(--amber); }
+    .plot { position: relative; isolation: isolate; padding: 28px 22px; display: grid; align-items: center; min-height: 252px; background: radial-gradient(circle, #4c62884f 1px, transparent 1.4px) 9px 12px/17px 17px; }
+    .plot canvas { position: absolute; width: 100%; height: 100%; inset: 0; z-index: -1; pointer-events: none; }
+    .nodes { display: grid; grid-template-columns: minmax(0, 1fr) clamp(52px, 9vw, 128px) minmax(0, 1fr); align-items: center; }
+    .producers { grid-column: 1; display: grid; gap: 14px; }
+    .consumer { grid-column: 3; }
+    .node { min-width: 0; display: block; width: 100%; padding: 11px 12px 13px; color: #f2f6ff; background: #182741; text-align: left; border-radius: 10px; border: 1px solid #607598; box-shadow: 0 4px 15px #0b13263d; }
+    button.node { cursor: pointer; }
+    button.node:hover { background: #223854; }
+    .node .role { display: flex; gap: 5px; align-items: center; justify-content: space-between; color: #c1cee4; font: .7rem var(--body); font-weight: 650; }
+    .node .rank { font: .68rem var(--mono); color: var(--mint); }
+    .board[data-status="possible_intent"] .node .rank { color: var(--amber); }
+    .node .job { display: block; font: 700 .86rem var(--mono); margin: 6px 0 3px; }
+    .node .artifact { display: block; font: .74rem var(--mono); color: #c1cee4; }
+    .node[data-selected="true"] { border-color: var(--mint); box-shadow: 0 0 0 2px #78e7c734; }
+    .board[data-status="possible_intent"] .node[data-selected="true"] { border-color: var(--amber); box-shadow: 0 0 0 2px #ffca8434; }
+    .node[data-detached="true"] { border-style: dashed; }
+    .findings, .evaluation { background: var(--white); border-radius: 19px; border: 1px solid var(--line); }
+    .findings { padding: 20px; min-width: 0; }
+    .finding-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 7px 14px; }
+    .status { background: #e9eef6; color: #344963; padding: 4px 9px; border-radius: 6px; font-size: .72rem; font-weight: 800; }
+    .status[data-status="exact"] { background: #ddf8ef; color: #19574c; }
+    .status[data-status="possible_intent"] { background: #fff1da; color: #71470e; }
+    .request { font-size: .81rem; color: var(--quiet); margin: 11px 0 5px; }
+    .request code { color: var(--navy); }
+    #detail { color: var(--quiet); font-size: .89rem; }
+    .matches { display: grid; gap: 7px; padding: 0; list-style: none; margin: 13px 0; }
+    .match { width: 100%; min-width: 0; text-align: left; background: #fafcff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; cursor: pointer; }
+    .match:hover { border-color: #9fadd0; }
+    .match[aria-pressed="true"] { background: #eef2fd; border-color: #7d94c7; }
+    .match-top { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; font-size: .8rem; }
+    .match-top code { font-weight: 700; }
+    .match-top span { color: var(--quiet); font-size: .73rem; }
+    .artifact-name { display: block; color: var(--blue); font-size: .75rem; margin: 2px 0 4px; }
+    .match small { color: var(--quiet); font-size: .72rem; }
+    details { font-size: .81rem; }
+    details summary { color: var(--blue); cursor: pointer; font-weight: 720; }
+    pre { background: #f0f4fb; margin: 9px 0 0; padding: 12px; border-radius: 9px; overflow: auto; max-height: 210px; font: .74rem/1.5 var(--mono); }
+    .evaluation { display: grid; grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr); gap: 26px; margin: 19px 0 36px; padding: 24px; }
+    .evaluation h2 { font-size: clamp(1.45rem, 3vw, 2.1rem); letter-spacing: -.05em; line-height: 1.14; margin: 0 0 8px; }
+    .evaluation p { color: var(--quiet); font-size: .86rem; max-width: 54ch; }
+    .chart { display: grid; align-content: center; gap: 10px; }
+    .metric p { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-weight: 700; max-width: none; color: var(--navy); }
+    .metric p span:last-child { font: .79rem var(--mono); white-space: nowrap; }
+    .track { height: 8px; border-radius: 5px; background: #e4eaf4; margin-top: 5px; overflow: hidden; }
+    .bar { display: block; height: 100%; border-radius: inherit; background: #386566; }
+    .metric:nth-child(2) .bar { background: #694f9e; }
+    .chart .chart-note { color: var(--quiet); font-size: .76rem; }
+    @media (max-width: 830px) {
+      .workspace { grid-template-columns: 1fr; }
+      .nodes { grid-template-columns: minmax(0, 1fr) clamp(65px, 15vw, 140px) minmax(0, 1fr); }
+    }
+    @media (max-width: 475px) {
+      .frame { width: calc(100% - 28px); }
+      .intro { padding-top: 33px; }
+      .board-top, .board-bottom, .plot, .findings, .evaluation { padding-inline: 14px; }
+      .nodes { grid-template-columns: minmax(0, 1fr); gap: 52px; }
+      .producers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .consumer { grid-column: 1; width: min(70%, 230px); justify-self: center; }
+      .board-bottom { gap: 8px; }
+      .evaluation { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <header><div class="frame masthead">
+    <span class="brand"><i aria-hidden="true">↳</i> PipeChecker</span>
+    <a href="#benchmark">Neural benchmark ↓</a>
+  </div></header>
+  <main class="frame">
+    <div class="intro">
+      <code>artifact-trace</code>
+      <h1>Follow the artifact.</h1>
+      <p>Explore how PipeChecker traces an artifact download back through a GitHub Actions workflow.</p>
+    </div>
+    <div class="controls" role="group" aria-label="Workflow example"></div>
+    <div class="workspace">
+      <section class="board" aria-labelledby="workflow-heading">
+        <div class="board-top"><h2 id="workflow-heading">Workflow graph</h2><span>Synthetic example</span></div>
+        <div class="plot">
+          <canvas aria-hidden="true"></canvas>
+          <div class="nodes"><div class="producers"></div><div class="consumer"></div></div>
+        </div>
+        <div class="board-bottom"><span><i class="line-key"></i> Declared dependency</span><span id="selection-key" hidden><i class="line-key selected"></i> Selected candidate</span></div>
+      </section>
+      <section class="findings" aria-labelledby="findings-heading">
+        <div class="finding-head"><h2 id="findings-heading">Download trace</h2><span class="status"></span></div>
+        <div aria-live="polite"><p class="request"></p><p id="detail"></p></div>
+        <ol class="matches" aria-label="Ranked producer jobs"></ol>
+        <details><summary>View CLI JSON</summary><pre><code id="raw-output"></code></pre></details>
+      </section>
+    </div>
+    <section class="evaluation" id="benchmark" aria-labelledby="benchmark-heading">
+      <div>
+        <h2 id="benchmark-heading">Did the neural ranker help?</h2>
+        <p id="benchmark-note"></p>
+      </div>
+      <div class="chart" aria-label="First-choice accuracy on held-out examples"></div>
+    </section>
+  </main>
+  <script type="application/json" id="artifact-trace-data">__ARTIFACT_TRACE_DATA__</script>
+  <script type="module">
+    const data = JSON.parse(document.getElementById('artifact-trace-data').textContent);
+    const select = (selector) => document.querySelector(selector);
+    const controls = select('.controls');
+    const board = select('.board');
+    const plot = select('.plot');
+    const canvas = select('canvas');
+    const pen = canvas.getContext('2d');
+    const producers = select('.producers');
+    const consumer = select('.consumer');
+    const matches = select('.matches');
+    let current;
+    let selectedJob;
+
+    function element(tag, className, content) {
+      const item = document.createElement(tag);
+      if (className) item.className = className;
+      if (content !== undefined) item.textContent = content;
+      return item;
+    }
+
+    function draw() {
+      if (!current || !pen) return;
+      const frame = plot.getBoundingClientRect();
+      const scale = window.devicePixelRatio || 1;
+      canvas.width = frame.width * scale;
+      canvas.height = frame.height * scale;
+      pen.scale(scale, scale);
+      const target = consumer.firstElementChild.getBoundingClientRect();
+      for (const node of producers.children) {
+        if (!current.needs.includes(node.dataset.job)) continue;
+        const source = node.getBoundingClientRect();
+        const horizontal = source.right < target.left;
+        const startX = (horizontal ? source.right : source.left + source.width / 2) - frame.left;
+        const startY = (horizontal ? source.top + source.height / 2 : source.bottom) - frame.top;
+        const endX = (horizontal ? target.left : target.left + target.width / 2) - frame.left;
+        const endY = (horizontal ? target.top + target.height / 2 : target.top) - frame.top;
+        const midX = (startX + endX) / 2;
+        const midY = (startY + endY) / 2;
+        const active = selectedJob === node.dataset.job;
+        pen.strokeStyle = active ? (board.dataset.status === 'possible_intent' ? '#ffca84' : '#78e7c7') : '#8fa4c7';
+        pen.lineWidth = active ? 2.6 : 1.5;
+        pen.beginPath();
+        pen.moveTo(startX, startY);
+        if (horizontal) pen.bezierCurveTo(midX, startY, midX, endY, endX, endY);
+        else pen.bezierCurveTo(startX, midY, endX, midY, endX, endY);
+        pen.stroke();
+        pen.beginPath();
+        if (horizontal) pen.moveTo(endX - 7, endY - 4);
+        else pen.moveTo(endX - 4, endY - 7);
+        pen.lineTo(endX, endY);
+        if (horizontal) pen.lineTo(endX - 7, endY + 4);
+        else pen.lineTo(endX + 4, endY - 7);
+        pen.stroke();
+      }
+    }
+
+    function highlight(job) {
+      selectedJob = job;
+      for (const item of plot.querySelectorAll('button.node')) {
+        item.dataset.selected = String(item.dataset.job === job);
+        item.setAttribute('aria-pressed', item.dataset.selected);
+      }
+      for (const item of matches.querySelectorAll('button')) {
+        item.setAttribute('aria-pressed', String(item.dataset.job === job));
+      }
+      select('#selection-key').hidden = !job;
+      requestAnimationFrame(draw);
+    }
+
+    function node(job, artifact, role, rank = -1) {
+      const box = element(rank >= 0 ? 'button' : 'div', 'node');
+      box.dataset.job = job;
+      const label = element('span', 'role', role);
+      if (rank >= 0) {
+        box.type = 'button';
+        box.addEventListener('click', () => highlight(job));
+        label.append(element('span', 'rank', `#${rank + 1}`));
+      }
+      box.append(label, element('code', 'job', job), element('code', 'artifact', artifact));
+      return box;
+    }
+
+    function render(example) {
+      current = example;
+      const trace = example.report.downloads[0];
+      const status = {
+        exact: 'Exact declaration', ambiguous_exact: 'Multiple declarations', possible_intent: 'Possible intent',
+        unresolved: 'Unresolved', unsupported: 'Outside trace scope',
+      }[trace.status];
+      board.dataset.status = trace.status;
+      const badge = select('.status');
+      badge.dataset.status = trace.status;
+      badge.textContent = status;
+      select('.request').replaceChildren(document.createTextNode('Requested '), element('code', '', example.request));
+      const hints = {
+        exact: 'An upstream step declares this name. Conditions and runtime still determine whether it uploads.',
+        possible_intent: 'The names differ. Check the likely intended uploads before changing the workflow.',
+        unresolved: 'The matching upload sits outside the download’s dependency path. Check the test job’s needs list.',
+        unsupported: 'This download specifies another run, so the tracer cannot resolve it from this workflow.',
+      };
+      select('#detail').textContent = hints[trace.status] ?? trace.detail;
+      select('#raw-output').textContent = JSON.stringify(example.report, null, 2);
+
+      producers.replaceChildren(...data.producers.map((producer) => {
+        const connected = example.needs.includes(producer.id);
+        const rank = trace.candidates.findIndex((candidate) => candidate.job === producer.id);
+        const item = node(producer.id, producer.artifact, connected ? 'Upstream upload' : 'Outside dependency path', rank);
+        item.dataset.detached = String(!connected);
+        return item;
+      }));
+      consumer.replaceChildren(node(trace.job, example.request, 'Download request'));
+      matches.replaceChildren(...trace.candidates.map((candidate, index) => {
+        const button = element('button', 'match');
+        button.type = 'button';
+        button.dataset.job = candidate.job;
+        const top = element('span', 'match-top');
+        top.append(element('code', '', `${index + 1}. ${candidate.job}`), element('span', '', `Step ${candidate.step}`));
+        button.append(top);
+        if (candidate.declared_name) button.append(element('code', 'artifact-name', candidate.declared_name));
+        button.append(element('small', '', candidate.evidence.join(' · ')));
+        button.addEventListener('click', () => highlight(candidate.job));
+        const item = element('li');
+        item.append(button);
+        return item;
+      }));
+      for (const button of controls.children) button.setAttribute('aria-pressed', String(button.textContent === example.label));
+      highlight(trace.candidates[0]?.job);
+    }
+
+    for (const example of data.examples) {
+      const button = element('button', '', example.label);
+      button.type = 'button';
+      button.addEventListener('click', () => render(example));
+      controls.append(button);
+    }
+    new ResizeObserver(draw).observe(plot);
+    render(data.examples[0]);
+
+    const benchmark = data.benchmark.lexical_evidence_only;
+    const number = (score, total) => `${Math.round(score * total)} / ${total}`;
+    const chart = select('.chart');
+    for (const [title, score] of [['Word matching', benchmark.top1.lexical], ['Neural ranker', benchmark.top1.mlp]]) {
+      const metric = element('div', 'metric');
+      const label = element('p');
+      label.append(element('span', '', title), element('span', '', number(score, benchmark.queries)));
+      const track = element('div', 'track');
+      track.setAttribute('aria-hidden', 'true');
+      const bar = element('span', 'bar');
+      bar.style.width = `${score * 100}%`;
+      track.append(bar);
+      metric.append(label, track);
+      chart.append(metric);
+    }
+    const harder = benchmark.four_plus;
+    if (harder.top3) {
+      chart.append(element('p', 'chart-note', `Top three with four or more candidates: ${number(harder.top3.lexical, harder.queries)} for word matching and ${number(harder.top3.mlp, harder.queries)} for the neural ranker.`));
+    }
+    const outcome = benchmark.top1.gain === 0 ? 'Both approaches tied on first choice. ' : '';
+    select('#benchmark-note').textContent = `${outcome}Both skipped ${benchmark.abstentions} cases without enough word overlap. The ${benchmark.queries} held-out examples from ${benchmark.repositories} repositories used masked declarations as a proxy for missing artifacts. The tracer uses word matching.`;
+  </script>
+</body>
+</html>

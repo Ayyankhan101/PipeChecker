@@ -19,3 +19,14 @@ In the example, `test` requests `app-linux-zip`. The `build-linux` job declares 
 An eligible upload is declared in a job reachable through `needs:` or earlier in the same job. Jobs and steps are reported using the job ID and one-based step number. A declaration may resolve differently at runtime because of conditions, matrix expansion, or missing files. The command handles direct calls to the two official artifact actions and skips downloads using expressions, alternate source parameters, patterns, or artifact IDs. It also skips unarchived or dynamic archive modes where the artifact name can come from a file basename. [Download action inputs](https://github.com/actions/download-artifact/blob/main/action.yml) · [Upload action inputs](https://github.com/actions/upload-artifact/blob/main/action.yml)
 
 The command reads one local workflow and returns `0` after a successful report, including unresolved requests. Invalid or unreadable input returns `2`.
+
+## Browser demo
+
+Build the CLI and generate an offline demo from four synthetic workflows. The generator embeds the actual CLI JSON and the aggregate neural-ranker benchmark in one page. It prints the browser URL.
+
+```sh
+cargo build --locked
+node examples/artifact_trace_demo.mjs
+```
+
+Open `target/artifact-trace-demo.html`. Switch workflow examples, select a producer to highlight its dependency in the graph, or expand **View CLI JSON** to inspect the report behind the display. The optional arguments are an output path and an evaluator report JSON path.
