@@ -188,6 +188,23 @@ or inconsistently), not by confident disagreement.
   then decide whether it should become an exact rule (for the artifact rule it can, with a graph traversal).
 - Do not ship the network as a second opinion at lint time: at the confident tail its disagreements are mostly its own errors.
 
+## Can a small neural network rank artifact producers? (`artifact_ranker.py`)
+
+The artifact tracer uses exact declarations and word matching. This experiment trains a 16-unit network to rank eligible jobs with three inputs: word overlap with the job, word overlap with the upload path, and dependency distance. The target is the unique job that declares the exact upload name. The exporter hides the upload name for every candidate, then keeps queries with at least two candidate jobs. Repository groups stay on one side of the train/holdout split. Duplicate YAML files are removed before the split, and an unseen-feature subset helps check the effect of recurring numeric patterns.
+
+The local cache had 3,413 workflow files. The exporter retained 277 queries, of which 49 from six repositories were held out. Both methods ranked the declared producer first on all 49 when allowed to rank every job. After requiring visible word overlap, both ranked it first on 47 of 49 and abstained on two. On the 30 filtered queries with at least four candidates, both put the label in the top three. Those 30 queries came from two repositories. The methods also tied on the subset with feature combinations unseen during training.
+
+These labels come from unambiguous declarations with one input hidden, and mirror provenance is unknown. The experiment measures a proxy for ambiguity. The release gate requires at least 100 independently verified ambiguous handoffs with four or more candidates across 30 holdout repositories, plus a measurable ranking gain. The CLI uses the deterministic tracer. [User guide](../docs/ARTIFACT_TRACE.md) · [Plan and release gate](../docs/superpowers/plans/2026-12-13-artifact-trace.md)
+
+```sh
+bench_dir=$(mktemp -d)
+cargo run --locked --example dump_artifact_pairs -- ml/data/raw > "$bench_dir/artifact-pairs.jsonl"
+OMP_NUM_THREADS=1 uv run --with 'scikit-learn==1.9.0' python ml/artifact_ranker.py "$bench_dir/artifact-pairs.jsonl"
+uv run --with 'scikit-learn==1.9.0' python -m unittest discover -s ml -p test_artifact_ranker.py
+```
+
+The exporter sends only repository identifiers, numeric features, and producer indices to the evaluator. Neither command exports learned weights.
+
 ## Anomaly detection (`anomaly.py`): a mostly negative result
 
 Question: can an unsupervised model (no labels) flag unusual workflows that no rule covers? Models fit on training

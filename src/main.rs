@@ -613,6 +613,13 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Commands {
+    #[command(about = "Trace named artifact downloads in a GitHub Actions workflow")]
+    ArtifactTrace {
+        #[arg(value_name = "WORKFLOW")]
+        file: std::path::PathBuf,
+        #[arg(long, value_enum, default_value = "text", help = "Output format")]
+        format: ArtifactTraceFormat,
+    },
     /// Animated hacker-style terminal dashboard: watch the scan, the job graph and the neural core live
     Hack {
         /// Workflow file to scan (default: workflows found in this folder, then built-in demos)
@@ -646,6 +653,12 @@ enum Commands {
         #[arg(long, value_name = "DIR")]
         library: Option<String>,
     },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum ArtifactTraceFormat {
+    Text,
+    Json,
 }
 
 impl Cli {
@@ -784,6 +797,20 @@ fn main() {
     let cli = Cli::parse();
 
     // Handle subcommands first
+    if let Some(Commands::ArtifactTrace { file, format }) = &cli.command {
+        let content = std::fs::read_to_string(file)
+            .unwrap_or_else(|e| usage_error(format!("{}: {e}", file.display())));
+        let report = pipechecker::artifact_trace::trace(&content)
+            .unwrap_or_else(|e| usage_error(format!("{}: {e}", file.display())));
+        match format {
+            ArtifactTraceFormat::Text => print!("{report}"),
+            ArtifactTraceFormat::Json => println!(
+                "{}",
+                serde_json::to_string_pretty(&report).unwrap_or_else(|e| usage_error(e))
+            ),
+        }
+        return;
+    }
     if let Some(Commands::Hack { file }) = &cli.command {
         if let Err(e) = pipechecker::hack::run(file.as_deref()) {
             eprintln!("hack mode error: {e}");

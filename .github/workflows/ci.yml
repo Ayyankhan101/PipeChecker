@@ -3,10 +3,10 @@ name: CI
 on:
   push:
     branches: [develop]
-    paths-ignore: ['**/*.md', 'docs/**', 'ml/**', 'LICENSE-*']
+    paths: ['**', '!**/*.md', '!docs/**', '!ml/**', '!LICENSE-*', 'ml/results/artifact_ranker.json']
   pull_request:
     branches: [develop, main]
-    paths-ignore: ['**/*.md', 'docs/**', 'ml/**', 'LICENSE-*']
+    paths: ['**', '!**/*.md', '!docs/**', '!ml/**', '!LICENSE-*', 'ml/results/artifact_ranker.json']
 
 env:
   RUST_BACKTRACE: 1
