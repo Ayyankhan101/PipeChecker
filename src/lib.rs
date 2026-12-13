@@ -35,6 +35,8 @@ mod suppress;
 // program. They are public only because the binary lives in the same package, so they are not
 // documented and carry no stability promise.
 #[doc(hidden)]
+pub mod artifact_trace;
+#[doc(hidden)]
 pub mod graph_dump;
 #[doc(hidden)]
 pub mod gui;

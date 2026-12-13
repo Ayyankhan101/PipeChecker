@@ -1,0 +1,26 @@
+{
+  "task": "exploratory masked declarations; mirror provenance unknown",
+  "seed": 42,
+  "bootstrap": 2000,
+  "train": { "queries": 228, "repositories": 22 },
+  "lexical_evidence_only": {
+    "queries": 49,
+    "repositories": 6,
+    "top1": {
+      "lexical": 0.9591836734693877,
+      "mlp": 0.9591836734693877,
+      "gain": 0.0,
+      "ci95": [0.0, 0.0]
+    },
+    "four_plus": {
+      "queries": 30,
+      "repositories": 2,
+      "top3": { "lexical": 1.0, "mlp": 1.0, "gain": 0.0, "ci95": [0.0, 0.0] }
+    },
+    "abstentions": 2,
+    "candidates": 180,
+    "retained": 162,
+    "candidate_coverage": 0.9,
+    "positives_retained": 47
+  }
+}
