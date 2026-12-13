@@ -43,6 +43,8 @@ Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; inf
 
 Use `pipechecker artifact-trace WORKFLOW.yml` to investigate where a GitHub Actions workflow declares the upload for a named artifact. [Artifact tracing guide](docs/ARTIFACT_TRACE.md)
 
+Try `pipechecker timing --history runs-v1.json` to surface sustained slowdowns in GitHub Actions. [Timing pilot and input format](docs/TIMING.md)
+
 ## See it
 
 The dashboard (`pipechecker gui`) draws every pipeline's jobs as a graph, lists the problems with a fix for each, and shows, for every value that could be a password, the old rule's verdict next to the neural network's.

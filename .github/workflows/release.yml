@@ -30,9 +30,14 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
       - name: Build
         shell: bash
         run: |
+          set -euo pipefail
           asset() {
             case "$1" in
               x86_64-unknown-linux-gnu)  echo pipechecker-linux-x64 ;;
@@ -40,15 +45,29 @@ jobs:
               x86_64-apple-darwin)       echo pipechecker-darwin-x64 ;;
               aarch64-apple-darwin)      echo pipechecker-darwin-arm64 ;;
               x86_64-pc-windows-msvc)    echo pipechecker-x64.exe ;;
+              *) return 1 ;;
             esac
           }
-          ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          host=$(rustc -vV | awk '$1 == "host:" { print $2 }')
+          smoked=false
           mkdir dist
           for t in ${{ matrix.targets }}; do
             rustup target add "$t"
             cargo build --release --locked --target "$t"
-            cp "target/$t/release/pipechecker$ext" "dist/$(asset "$t")"
+            output="dist/$(asset "$t")"
+            cp "target/$t/release/pipechecker$ext" "$output"
+            case "$t" in
+              aarch64-apple-darwin) test "$(lipo -archs "$output")" = arm64 ;;
+              x86_64-apple-darwin) test "$(lipo -archs "$output")" = x86_64 ;;
+            esac
+            if [ "$t" = "$host" ]; then
+              node tests/release_smoke.mjs "$output" "${GITHUB_REF_NAME#v}"
+              smoked=true
+            fi
           done
+          test "$smoked" = true
           ls -l dist
 
       - uses: actions/upload-artifact@v7
@@ -57,8 +76,38 @@ jobs:
           path: dist/*
           retention-days: 7
 
-  release:
+  verify-assets:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bin-*
+          merge-multiple: true
+          path: npm
+      - name: Verify npm package contents before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x npm/pipechecker-*
+          cp docs/PACKAGE_README.md README.md
+          npm pack --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/pipechecker-pack.json"
+          node tests/release_smoke.mjs --pack "$RUNNER_TEMP/pipechecker-pack.json" "${GITHUB_REF_NAME#v}"
+          tar -xzf "$RUNNER_TEMP/pipechecker-${GITHUB_REF_NAME#v}.tgz" -C "$RUNNER_TEMP"
+          node tests/release_smoke.mjs "$RUNNER_TEMP/package/bin/pipechecker.js" "${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-npm-package
+          path: ${{ runner.temp }}/pipechecker-*.tgz
+          if-no-files-found: error
+
+  release:
+    needs: verify-assets
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -80,39 +129,28 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   publish-npm:
-    needs: build
+    needs: verify-assets
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
-      # the package ships every platform binary at npm/<name>, where bin/pipechecker.js looks for it
       - uses: actions/download-artifact@v8
         with:
-          pattern: bin-*
-          merge-multiple: true
-          path: npm
-
-      # npm does not render Mermaid and may not resolve the README's light/dark images, so the package page gets
-      # the short README (absolute links, no diagrams). Only the runner's copy changes; the repo's README does not.
-      - name: Use the short README for npm
-        run: cp docs/PACKAGE_README.md README.md
+          name: verified-npm-package
+          path: ${{ runner.temp }}/npm
 
       - name: Publish to npm
         run: |
-          chmod +x npm/pipechecker-*
-          ls -l npm
-          npm publish
+          npm publish "$RUNNER_TEMP/npm/pipechecker-${GITHUB_REF_NAME#v}.tgz"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   publish-crates:
-    needs: build
+    needs: verify-assets
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

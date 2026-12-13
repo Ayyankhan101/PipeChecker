@@ -1,6 +1,7 @@
 mod baseline;
 mod gitdiff;
 mod report;
+mod timing;
 
 use baseline::Baseline;
 use clap::Parser;
@@ -620,6 +621,17 @@ enum Commands {
         #[arg(long, value_enum, default_value = "text", help = "Output format")]
         format: ArtifactTraceFormat,
     },
+    #[command(about = "Report sustained slowdowns from local GitHub Actions run history (pilot)")]
+    Timing {
+        #[arg(
+            long,
+            value_name = "PATH",
+            help = "Version 1 JSON file of completed workflow runs"
+        )]
+        history: std::path::PathBuf,
+        #[arg(long, value_enum, default_value = "text", help = "Output format")]
+        format: timing::OutputFormat,
+    },
     /// Animated hacker-style terminal dashboard: watch the scan, the job graph and the neural core live
     Hack {
         /// Workflow file to scan (default: workflows found in this folder, then built-in demos)
@@ -797,6 +809,10 @@ fn main() {
     let cli = Cli::parse();
 
     // Handle subcommands first
+    if let Some(Commands::Timing { history, format }) = &cli.command {
+        timing::run(history, *format).unwrap_or_else(|e| usage_error(e));
+        return;
+    }
     if let Some(Commands::ArtifactTrace { file, format }) = &cli.command {
         let content = std::fs::read_to_string(file)
             .unwrap_or_else(|e| usage_error(format!("{}: {e}", file.display())));
