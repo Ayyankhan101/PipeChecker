@@ -2,6 +2,8 @@
 
 Run `pipechecker timing --history runs-v1.json` to look for sustained slowdowns in completed GitHub Actions runs. The command reads one local history file for one repository and works offline. Use `--format json` for a machine-readable report. Exit code `0` means the report ran successfully. Invalid or unreadable history returns `2`.
 
+You can also run `timing --history runs-v1.json` in the terminal inside `pipechecker gui`. Keep the history file inside the selected folder.
+
 ## History file
 
 Use one record per completed attempt. Record completion time as Unix seconds in UTC and elapsed duration in seconds. The workflow path is relative to the repository root and uses `/` separators. Use the original run ID and event name. For `status`, provide the run conclusion, such as `success`, `failure`, or `cancelled`.

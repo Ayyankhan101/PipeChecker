@@ -63,7 +63,7 @@ The dashboard (`pipechecker gui`) draws every pipeline's jobs as a graph, lists 
   </picture>
 </p>
 
-**Try it in the browser:** the [live page](https://ayyankhan101.github.io/PipeChecker/) lets you click through real findings on sample pipelines, type a value and watch the 64-neuron detector score it, and hover the evidence charts. It runs the shipped weights through a JavaScript port of the feature code, and a test checks the port against the Rust scores. (The screenshots above are generated from synthetic workflows, not third-party files.)
+**Try it in the browser:** the [live page](https://ayyankhan101.github.io/PipeChecker/) shows CLI findings on sample pipelines and lets you score a value with the browser port of the network and forest. The [artifact demo](https://ayyankhan101.github.io/PipeChecker/artifact-trace.html) shows four traces, including a name mismatch, and lets you inspect the CLI JSON for each one. The demos and screenshots use synthetic workflows.
 
 ## Three ways to look at it
 
@@ -72,6 +72,8 @@ The dashboard (`pipechecker gui`) draws every pipeline's jobs as a graph, lists 
 | **Terminal report** | `pipechecker` | Findings with line numbers and a suggested fix |
 | **Hacker TUI** | `pipechecker hack` | Animated scan: beam over the source, job graph, check tiles, the neural core firing |
 | **Web dashboard** | `pipechecker gui` | Pick a folder: every pipeline with its problems, the jobs as an animated graph, a terminal that runs the real command, and for every value that could be a password the old rule next to the neural network |
+
+Use the CLI or the local dashboard's terminal for artifact tracing and the timing pilot. In the dashboard's terminal, type `artifact-trace WORKFLOW.yml` or `timing --history runs-v1.json` with files inside the selected folder. The animated TUI shows audit findings, the job graph and the secret detector.
 
 `pipechecker hack` needs a terminal of at least 100x34. Keys: `space` pause, `←/→` next file, `r` replay, `s` skip, `+/-` speed, `[ ]` choose which value the neural core shows, `q` quit. With no file it scans the workflows in the current folder, then six built-in demos.
 
@@ -202,7 +204,7 @@ The positives are generated from community credential formats, not leaked secret
 
 ## Where ML goes next
 
-One model ships today. The rest of [`ml/`](ml/README.md) is a record of experiments that were measured and, mostly, not shipped: a graph network used as a second opinion, job-time prediction and fix-rate ranking all failed their own tests. That is why the next stages are gated: each has to beat a plain non-ML baseline on held-out repositories, using labels PipeChecker did not produce itself, or it does not ship.
+PC006 combines a 64-neuron network with a 200-tree forest. The experiments in [`ml/`](ml/README.md) compare learned approaches against simpler baselines on held-out repositories. The artifact ranker and word matching each ranked the declared producer first in 47 of 49 held-out cases when visible word overlap was required. The shipped artifact tracer uses exact declarations and word matching.
 
 <p align="center">
   <picture>
@@ -211,7 +213,7 @@ One model ships today. The rest of [`ml/`](ml/README.md) is a record of experime
   </picture>
 </p>
 
-The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. On 900 files of each it flagged 4 of 1,253 CircleCI values and 33 of 3,825 GitLab values, about 2 and 5 times the rate on GitHub values it never trained on, with intervals too wide to pass or fail the planned 3x gate (half the GitLab flags come from one file). The write-up says what the flags were, and a gap it exposed in the exact filters (key fingerprints) is fixed; the model was not retrained. The `permissions:` suggester was tried next: a learned model did not clear its gate against a plain table (0.483 against 0.449 exact match, 0.05 needed), so PC014 now names the permissions a job needs at least from a lookup table, and says it is not ML. Still ideas: a tree-plus-network ensemble for the secret check, each only if it beats a plain baseline.
+The v0.6.4 PC006 review found five false alarms among 8,067 values in GitLab CI and zero among 3,552 values in CircleCI after the exact filters were applied. Findings decided by the learned detector include `ml_score` in JSON and `rank` in SARIF. The [ML roadmap](docs/ML_ROADMAP.md) records the results and release criteria for each experiment.
 
 ## What it checks
 

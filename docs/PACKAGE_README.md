@@ -2,7 +2,7 @@
 
 **Catch CI/CD pipeline mistakes on your laptop, before you push.** PipeChecker reads GitHub Actions, GitLab CI and CircleCI files, finds broken job graphs, missing time limits, risky permissions and hardcoded secrets, and tells you how to fix them. Its secret check is backed by a small neural network trained on real workflows.
 
-This is the short page shown on crates.io. The full README, with charts, screenshots and diagrams, is on GitHub: <https://github.com/Ayyankhan101/PipeChecker#readme>. A live page where you can click through findings and score a value with the model is at <https://ayyankhan101.github.io/PipeChecker/>.
+The [GitHub README](https://github.com/Ayyankhan101/PipeChecker#readme) has charts, screenshots and diagrams. The [live demos](https://ayyankhan101.github.io/PipeChecker/) show sample findings, let you score a value with the network and forest, and include interactive artifact traces.
 
 ## Install
 
@@ -31,6 +31,8 @@ Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations 
 Use `pipechecker artifact-trace .github/workflows/ci.yml` to find the job that declares an artifact upload or see suggested producers when the names differ. [Interactive demo](https://ayyankhan101.github.io/PipeChecker/artifact-trace.html) · [Artifact tracing guide](https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ARTIFACT_TRACE.md)
 
 `pipechecker timing --history runs-v1.json` is an opt-in pilot for sustained slowdowns. [Timing guide](https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/TIMING.md)
+
+Both commands also run in the terminal inside `pipechecker gui` with files in the selected folder. The animated `pipechecker hack` view shows audit findings and the secret detector.
 
 ## What it checks
 
