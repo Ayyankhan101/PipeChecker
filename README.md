@@ -41,6 +41,8 @@ Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations 
 
 Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; info never fails a run), `2` the tool could not do what you asked (broken config, no base branch for `--diff`, unreadable baseline).
 
+Use `pipechecker artifact-trace WORKFLOW.yml` to investigate where a GitHub Actions workflow declares the upload for a named artifact. [Artifact tracing guide](docs/ARTIFACT_TRACE.md)
+
 ## See it
 
 The dashboard (`pipechecker gui`) draws every pipeline's jobs as a graph, lists the problems with a fix for each, and shows, for every value that could be a password, the old rule's verdict next to the neural network's.

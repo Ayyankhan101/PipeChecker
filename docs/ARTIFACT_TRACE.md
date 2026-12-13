@@ -1,0 +1,21 @@
+# Trace a GitHub Actions artifact
+
+Run `pipechecker artifact-trace .github/workflows/build.yml` when you want to see which step in the workflow could supply a named download. Use `--format json` to read the same report programmatically.
+
+```sh
+pipechecker artifact-trace tests/fixtures/github/artifact_trace.yml
+```
+
+In the example, `test` requests `app-linux-zip`. The `build-linux` job declares `app-linux`, so the report puts it first as a possible intended upload. Check the names before changing the workflow.
+
+| Status | Meaning |
+| --- | --- |
+| `exact` | One eligible upload declares the requested name. |
+| `ambiguous_exact` | Several eligible upload steps declare the name. The report lists each matching step. |
+| `possible_intent` | The names differ. Up to three jobs share words with the request in their job names, upload names, or upload paths. |
+| `unresolved` | No eligible upload declares the requested name or has matching words. |
+| `unsupported` | The download uses something other than a single literal name in the same workflow run. |
+
+An eligible upload is declared in a job reachable through `needs:` or earlier in the same job. Jobs and steps are reported using the job ID and one-based step number. A declaration may resolve differently at runtime because of conditions, matrix expansion, or missing files. The command handles direct calls to the two official artifact actions and skips downloads using expressions, alternate source parameters, patterns, or artifact IDs. It also skips unarchived or dynamic archive modes where the artifact name can come from a file basename. [Download action inputs](https://github.com/actions/download-artifact/blob/main/action.yml) · [Upload action inputs](https://github.com/actions/upload-artifact/blob/main/action.yml)
+
+The command reads one local workflow and returns `0` after a successful report, including unresolved requests. Invalid or unreadable input returns `2`.
