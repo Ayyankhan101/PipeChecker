@@ -4,7 +4,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
     Frame,
 };
 
@@ -90,6 +90,72 @@ pub fn draw(f: &mut Frame, app: &App) {
         draw_findings(f, stack[0], app);
         draw_detail(f, stack[1], app);
     }
+    if app.fix.is_some() {
+        draw_fix(f, body, app);
+    }
+}
+
+/// The fix preview: a box over the panes with each changed line before and after, and the question.
+fn draw_fix(f: &mut Frame, area: Rect, app: &App) {
+    let Some(p) = &app.fix else {
+        return;
+    };
+    let w = area.width.saturating_sub(4).clamp(1, 110);
+    let h = area.height.saturating_sub(2).max(1);
+    let popup = Rect {
+        x: area.x + (area.width.saturating_sub(w)) / 2,
+        y: area.y + (area.height.saturating_sub(h)) / 2,
+        width: w,
+        height: h,
+    };
+    f.render_widget(Clear, popup);
+    let title = format!(
+        "Fix preview: {} change(s) in {}",
+        p.fixes,
+        p.path.rsplit(['/', '\\']).next().unwrap_or(&p.path)
+    );
+    let outer = block(&title, true);
+    let inner = outer.inner(popup);
+    f.render_widget(outer, popup);
+    if inner.height < 2 {
+        return;
+    }
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(1)])
+        .split(inner);
+    let mut lines: Vec<Line> = Vec::new();
+    for e in &p.edits {
+        lines.push(Line::from(Span::styled(
+            format!("L{:<4}- {}", e.line, e.old.trim_end()),
+            Style::default().fg(Color::Red),
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("{:<5} + {}", "", e.new.trim_end()),
+            Style::default().fg(Color::Green),
+        )));
+    }
+    if !p.warnings.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "left alone:",
+            Style::default().add_modifier(Modifier::BOLD),
+        )));
+        for w in &p.warnings {
+            lines.push(Line::from(Span::styled(
+                format!("  {w}"),
+                Style::default().fg(Color::Yellow),
+            )));
+        }
+    }
+    f.render_widget(
+        Paragraph::new(lines).scroll((p.scroll.min(u16::MAX as usize) as u16, 0)),
+        rows[0],
+    );
+    f.render_widget(
+        Paragraph::new("y write it (a backup is kept) · n cancel · ↑↓ scroll")
+            .style(Style::default().fg(Color::Green)),
+        rows[1],
+    );
 }
 
 fn draw_header(f: &mut Frame, area: Rect, app: &App) {
@@ -132,7 +198,7 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             Color::DarkGray,
         ),
         (None, false) => (
-            " ↑↓ move · enter/tab switch pane · 1 2 3 filter severity · 0 all · / search · r rescan · q quit"
+            " ↑↓ move · enter/tab pane · 1 2 3 0 filter · / search · f fix · r rescan · q quit"
                 .to_string(),
             Color::DarkGray,
         ),

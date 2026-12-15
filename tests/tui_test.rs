@@ -118,3 +118,39 @@ fn a_folder_lists_the_same_files_as_the_cli() {
     assert_eq!(shown, expected);
     assert!(shown.len() >= 10);
 }
+
+#[test]
+fn the_fix_the_browser_writes_is_what_pipechecker_fix_writes() {
+    use crossterm::event::KeyCode;
+
+    let dir = std::env::temp_dir().join(format!("pipechecker-tui-parity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    container: node:latest\n    steps:\n      - uses: actions/checkout\n      - uses: some/unknown\n      - uses: actions/setup-node\n        with:\n          node-version: 24\n      - run: echo hi\n";
+    let by_cli = dir.join("cli.yml");
+    let by_tui = dir.join("tui.yml");
+    std::fs::write(&by_cli, source).unwrap();
+    std::fs::write(&by_tui, source).unwrap();
+
+    let status = Command::new(BIN)
+        .args(["--fix", by_cli.to_str().unwrap()])
+        .output()
+        .unwrap()
+        .status;
+    assert!(status.success());
+
+    let mut app = App::open(Some(by_tui.to_str().unwrap())).unwrap();
+    app.key(KeyCode::Char('f'));
+    assert!(app.fix.is_some());
+    app.key(KeyCode::Char('y'));
+
+    let cli = std::fs::read(&by_cli).unwrap();
+    assert_ne!(
+        cli,
+        source.as_bytes(),
+        "the CLI should have fixed something"
+    );
+    assert_eq!(std::fs::read(&by_tui).unwrap(), cli);
+    assert!(String::from_utf8(cli).unwrap().contains("some/unknown"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

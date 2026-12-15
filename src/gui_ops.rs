@@ -258,7 +258,8 @@ pub fn run_cli(base: &Path, args: &[String]) -> Result<Value, String> {
     run_cli_with(&exe, base, args)
 }
 
-fn backup(base: &Path, file: &Path) -> Option<String> {
+/// Copy `file` into `base/.pipechecker-backups/` before it is overwritten; returns the copy's path below `base`.
+pub(crate) fn backup(base: &Path, file: &Path) -> Option<String> {
     let dir = base.join(".pipechecker-backups");
     std::fs::create_dir_all(&dir).ok()?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
