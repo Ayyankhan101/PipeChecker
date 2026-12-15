@@ -109,7 +109,12 @@ fn a_folder_lists_the_same_files_as_the_cli() {
         .map(|r| r["file"].as_str().unwrap().to_string())
         .collect();
     let app = App::open(Some("tests/fixtures/github")).unwrap();
-    let shown: Vec<String> = app.files.iter().map(|f| f.path.clone()).collect();
+    // The CLI prints forward slashes on every platform; the browser keeps the path as the system built it.
+    let shown: Vec<String> = app
+        .files
+        .iter()
+        .map(|f| f.path.replace('\\', "/"))
+        .collect();
     assert_eq!(shown, expected);
     assert!(shown.len() >= 10);
 }

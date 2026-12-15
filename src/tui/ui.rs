@@ -126,8 +126,8 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
 
 fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
     let (text, color) = match (&app.notice, app.searching) {
-        (Some(notice), _) => (format!(" {notice}"), Color::Yellow),
-        (None, true) => (
+        (Some(notice), false) => (format!(" {notice}"), Color::Yellow),
+        (_, true) => (
             format!(" /{}█   enter keep · esc clear", app.query),
             Color::DarkGray,
         ),

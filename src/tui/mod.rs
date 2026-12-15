@@ -188,7 +188,14 @@ impl App {
     pub fn reload(&mut self, why: &str) {
         self.notice = Some(match self.rescan() {
             Ok(()) => format!("{why}: {} file(s)", self.files.len()),
-            Err(e) => format!("rescan failed: {e}"),
+            Err(e) => {
+                // Without this the next check would find the same change and fail again, every second. Wait for
+                // the next real change, or for `r`.
+                for file in &mut self.files {
+                    file.modified = modified_at(&file.path);
+                }
+                format!("rescan failed: {e}")
+            }
         });
     }
 
@@ -668,5 +675,47 @@ mod tests {
         assert!(app.notice.as_deref().unwrap().starts_with("rescan failed"));
         assert_eq!(app.files[0].issues.len(), before);
         assert!(frame(&app, 100, 20).contains("rescan failed"));
+    }
+
+    #[test]
+    fn a_failed_reload_is_not_retried_until_something_changes_again() {
+        let dir = Folder::new("retry");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        std::fs::remove_file(dir.path("a.yml")).unwrap();
+        assert!(app.changed());
+        app.reload("files changed on disk, rescanned");
+        assert!(app.notice.as_deref().unwrap().starts_with("rescan failed"));
+        assert!(!app.changed());
+        dir.write("a.yml", NO_TIMEOUT);
+        assert!(app.changed());
+    }
+
+    #[test]
+    fn a_rescan_that_finds_no_files_leaves_an_empty_browser_that_still_works() {
+        let dir = Folder::new("empty");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path(""))).unwrap();
+        std::fs::remove_file(dir.path("a.yml")).unwrap();
+        app.rescan().unwrap();
+        assert!(app.files.is_empty());
+        for (w, h) in [(120, 40), (80, 24), (40, 10)] {
+            let _ = frame(&app, w, h);
+        }
+        for key in ['j', 'G', 'l', '1', 'r', 'k'] {
+            assert!(app.key(KeyCode::Char(key)));
+        }
+        assert!(app.selected_issue().is_none());
+    }
+
+    #[test]
+    fn a_notice_does_not_hide_the_search_being_typed() {
+        let mut app = sample();
+        app.key(KeyCode::Char('/'));
+        app.key(KeyCode::Char('p'));
+        app.notice = Some("files changed on disk, rescanned: 2 file(s)".into());
+        let screen = frame(&app, 120, 20);
+        assert!(screen.contains("/p"));
+        assert!(!screen.contains("rescanned"));
     }
 }
