@@ -125,16 +125,19 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
-    let text = if app.searching {
-        format!(" /{}█   enter keep · esc clear", app.query)
-    } else {
-        " ↑↓ move · enter/tab switch pane · 1 2 3 filter severity · 0 all · / search · q quit"
-            .to_string()
+    let (text, color) = match (&app.notice, app.searching) {
+        (Some(notice), _) => (format!(" {notice}"), Color::Yellow),
+        (None, true) => (
+            format!(" /{}█   enter keep · esc clear", app.query),
+            Color::DarkGray,
+        ),
+        (None, false) => (
+            " ↑↓ move · enter/tab switch pane · 1 2 3 filter severity · 0 all · / search · r rescan · q quit"
+                .to_string(),
+            Color::DarkGray,
+        ),
     };
-    f.render_widget(
-        Paragraph::new(text).style(Style::default().fg(Color::DarkGray)),
-        area,
-    );
+    f.render_widget(Paragraph::new(text).style(Style::default().fg(color)), area);
 }
 
 /// The folder every listed file shares, with its trailing slash (empty for a single file), so the list can drop it.

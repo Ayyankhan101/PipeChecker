@@ -2,13 +2,14 @@
 //!
 //! The model in this file has no terminal in it: it audits files with the same options the command line uses,
 //! holds the selection and the filters, and answers `key` presses. `ui` draws it, so every screen can be tested
-//! with a fake terminal. This first stage only reads: nothing here writes a workflow file.
+//! with a fake terminal. It only reads: nothing here writes a workflow file. `r` audits everything again, and the
+//! run loop does the same when a listed file changes on disk, keeping the cursor on the same finding.
 
 mod ui;
 
 use std::io::{self, IsTerminal};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind},
@@ -27,6 +28,8 @@ pub struct FileEntry {
     pub issues: Vec<Issue>,
     /// Set when the file could not be read or parsed; `issues` is empty then.
     pub error: Option<String>,
+    /// When the file was last modified as of the audit; `changed` compares it with the disk.
+    pub modified: Option<SystemTime>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +47,9 @@ pub struct App {
     pub severity: Option<Severity>,
     pub query: String,
     pub searching: bool,
+    /// One line for the footer, cleared by the next key press.
+    pub notice: Option<String>,
+    target: Option<String>,
 }
 
 fn rank(severity: &Severity) -> u8 {
@@ -60,6 +66,8 @@ fn line_of(issue: &Issue) -> usize {
 
 /// Audit one file the way `pipechecker FILE` does: the file's own comments, then the config file's rule levels.
 fn load_entry(path: &str, options: AuditOptions, config: &Config) -> FileEntry {
+    // Read the time first, so an edit made during the audit is noticed as a change afterwards.
+    let modified = modified_at(path);
     let source = std::fs::read_to_string(path).unwrap_or_default();
     match audit_file(path, options) {
         Ok(mut result) => {
@@ -72,6 +80,7 @@ fn load_entry(path: &str, options: AuditOptions, config: &Config) -> FileEntry {
                 source,
                 issues: result.issues,
                 error: None,
+                modified,
             }
         }
         Err(e) => FileEntry {
@@ -79,32 +88,52 @@ fn load_entry(path: &str, options: AuditOptions, config: &Config) -> FileEntry {
             source,
             issues: Vec::new(),
             error: Some(e.to_string()),
+            modified,
         },
     }
+}
+
+fn modified_at(path: &str) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// What identifies a finding across a rescan: its line moves when the file is edited, the rest rarely does.
+fn fingerprint(issue: &Issue) -> (Option<&'static str>, Option<String>, String) {
+    (
+        issue.rule_code,
+        issue.location.as_ref().and_then(|l| l.job.clone()),
+        issue.message.clone(),
+    )
+}
+
+/// Audit every file `target` names: one workflow file, a folder to search, or (None) the current folder.
+fn scan(target: Option<&str>) -> Result<Vec<FileEntry>, String> {
+    let config = crate::config::try_load()?;
+    let options = AuditOptions {
+        check_docker_images: true,
+        strict_mode: false,
+        rules: Some(config.rules),
+    };
+    let paths: Vec<String> = match target {
+        Some(t) if Path::new(t).is_file() => vec![t.to_string()],
+        Some(t) if Path::new(t).is_dir() => files_in_folder(Path::new(t)),
+        Some(t) => return Err(format!("{t}: no such file or folder")),
+        None => files_in_folder(Path::new(".")),
+    };
+    let multi = paths.len() > 1;
+    Ok(paths
+        .iter()
+        .filter(|p| !(multi && config.should_ignore(p)))
+        .map(|p| load_entry(p, options, &config))
+        .collect())
 }
 
 impl App {
     /// Build the browser for `target`: one workflow file, a folder to search, or (None) the current folder.
     pub fn open(target: Option<&str>) -> Result<App, String> {
-        let config = crate::config::try_load()?;
-        let options = AuditOptions {
-            check_docker_images: true,
-            strict_mode: false,
-            rules: Some(config.rules),
-        };
-        let paths: Vec<String> = match target {
-            Some(t) if Path::new(t).is_file() => vec![t.to_string()],
-            Some(t) if Path::new(t).is_dir() => files_in_folder(Path::new(t)),
-            Some(t) => return Err(format!("{t}: no such file or folder")),
-            None => files_in_folder(Path::new(".")),
-        };
-        let multi = paths.len() > 1;
-        let files = paths
-            .iter()
-            .filter(|p| !(multi && config.should_ignore(p)))
-            .map(|p| load_entry(p, options, &config))
-            .collect();
-        Ok(App::from_files(files))
+        let mut app = App::from_files(scan(target)?);
+        app.target = target.map(str::to_string);
+        Ok(app)
     }
 
     pub fn from_files(files: Vec<FileEntry>) -> App {
@@ -116,7 +145,51 @@ impl App {
             severity: None,
             query: String::new(),
             searching: false,
+            notice: None,
+            target: None,
         }
+    }
+
+    /// True when a listed file was edited, replaced or removed since it was audited. Files that appear later are
+    /// not noticed here; `r` finds them.
+    pub fn changed(&self) -> bool {
+        self.files
+            .iter()
+            .any(|f| modified_at(&f.path) != f.modified)
+    }
+
+    /// Audit everything again. The cursor stays on the same file and, when it is still reported, the same finding;
+    /// the pane, the severity filter and the search are kept. On failure the old results stay on screen.
+    pub fn rescan(&mut self) -> Result<(), String> {
+        let files = scan(self.target.as_deref())?;
+        let path = self.current_file().map(|f| f.path.clone());
+        let finding = self.selected_issue().map(fingerprint);
+        let old_sel = self.finding_sel;
+        self.files = files;
+        self.file_sel = path
+            .and_then(|p| self.files.iter().position(|f| f.path == p))
+            .unwrap_or(self.file_sel)
+            .min(self.files.len().saturating_sub(1));
+        let shown = self.visible();
+        let same = finding.and_then(|want| {
+            let file = self.current_file()?;
+            shown
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| fingerprint(&file.issues[**n]) == want)
+                .map(|(pos, _)| pos)
+                .min_by_key(|pos| pos.abs_diff(old_sel))
+        });
+        self.finding_sel = same.unwrap_or(old_sel).min(shown.len().saturating_sub(1));
+        Ok(())
+    }
+
+    /// Rescan and say why in the footer.
+    pub fn reload(&mut self, why: &str) {
+        self.notice = Some(match self.rescan() {
+            Ok(()) => format!("{why}: {} file(s)", self.files.len()),
+            Err(e) => format!("rescan failed: {e}"),
+        });
     }
 
     pub fn current_file(&self) -> Option<&FileEntry> {
@@ -199,6 +272,7 @@ impl App {
 
     /// Handle a key; returns false to quit.
     pub fn key(&mut self, code: KeyCode) -> bool {
+        self.notice = None;
         if self.searching {
             match code {
                 KeyCode::Enter => self.searching = false,
@@ -240,6 +314,7 @@ impl App {
             KeyCode::Char('3') => self.set_severity(Some(Severity::Info)),
             KeyCode::Char('0') => self.set_severity(None),
             KeyCode::Char('/') => self.searching = true,
+            KeyCode::Char('r') => self.reload("rescanned"),
             _ => {}
         }
         true
@@ -281,7 +356,14 @@ pub fn run(target: Option<&str>) -> io::Result<()> {
     let mut app = app;
     let _guard = RawGuard::enter()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    let mut last_check = Instant::now();
     loop {
+        if last_check.elapsed() >= Duration::from_secs(1) {
+            last_check = Instant::now();
+            if app.changed() {
+                app.reload("files changed on disk, rescanned");
+            }
+        }
         terminal.draw(|f| ui::draw(f, &app))?;
         if event::poll(Duration::from_millis(250))? {
             if let Event::Key(k) = event::read()? {
@@ -320,6 +402,7 @@ mod tests {
             source: (1..=30).map(|n| format!("line {n}\n")).collect(),
             issues,
             error: None,
+            modified: None,
         }
     }
 
@@ -449,5 +532,141 @@ mod tests {
         assert!(wide.contains("PC006"));
         let narrow = frame(&a, 80, 24);
         assert!(narrow.contains("hardcoded token"));
+    }
+
+    /// A folder of real workflow files that is removed when dropped.
+    struct Folder(std::path::PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let dir =
+                std::env::temp_dir().join(format!("pipechecker-tui-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Folder(dir)
+        }
+
+        fn path(&self, file: &str) -> String {
+            self.0.join(file).to_string_lossy().into_owned()
+        }
+
+        fn write(&self, file: &str, body: &str) {
+            std::fs::write(self.path(file), body).unwrap();
+        }
+
+        /// Make the file look edited, whatever the clock's resolution.
+        fn touch(&self, file: &str) {
+            let f = std::fs::OpenOptions::new()
+                .write(true)
+                .open(self.path(file))
+                .unwrap();
+            let later = modified_at(&self.path(file)).unwrap() + Duration::from_secs(10);
+            f.set_modified(later).unwrap();
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const CLEAN: &str = "on:\n  push: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n";
+    const NO_TIMEOUT: &str = "on:\n  push: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n";
+    const TWO_JOBS: &str = "on:\n  push: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo bye\n";
+
+    #[test]
+    fn changed_notices_an_edit_and_a_removal_but_not_a_quiet_file() {
+        let dir = Folder::new("changed");
+        dir.write("a.yml", CLEAN);
+        dir.write("b.yml", CLEAN);
+        let app = App::open(Some(&dir.path(""))).unwrap();
+        assert_eq!(app.files.len(), 2);
+        assert!(!app.changed());
+        dir.touch("b.yml");
+        assert!(app.changed());
+        let app = App::open(Some(&dir.path(""))).unwrap();
+        assert!(!app.changed());
+        std::fs::remove_file(dir.path("a.yml")).unwrap();
+        assert!(app.changed());
+    }
+
+    #[test]
+    fn rescan_picks_up_an_edit_and_keeps_the_cursor_on_the_same_finding() {
+        let dir = Folder::new("edit");
+        dir.write("a.yml", TWO_JOBS);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Enter);
+        let found: Vec<String> = app.files[0]
+            .issues
+            .iter()
+            .map(|i| i.message.clone())
+            .collect();
+        assert!(found.len() >= 2, "{found:?}");
+        // Pick the last finding, then add a job above it: every line moves and a new finding sorts before it.
+        app.key(KeyCode::Char('G'));
+        let picked = app.selected_issue().unwrap().message.clone();
+        let extra = "  aaa:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo new\n";
+        dir.write(
+            "a.yml",
+            &TWO_JOBS.replacen("jobs:\n", &format!("jobs:\n{extra}"), 1),
+        );
+        dir.touch("a.yml");
+        assert!(app.changed());
+        app.rescan().unwrap();
+        assert!(app.files[0].issues.len() > found.len());
+        assert_eq!(app.selected_issue().unwrap().message, picked);
+        assert_eq!(app.pane, Pane::Findings);
+        assert!(!app.changed());
+    }
+
+    #[test]
+    fn rescan_shows_the_fix_and_clamps_the_cursor() {
+        let dir = Folder::new("fixed");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Char('G'));
+        assert!(app.selected_issue().is_some());
+        dir.write("a.yml", CLEAN);
+        dir.touch("a.yml");
+        app.key(KeyCode::Char('r'));
+        assert!(app.notice.as_deref().unwrap().starts_with("rescanned"));
+        assert!(app.files[0]
+            .issues
+            .iter()
+            .all(|i| i.rule_code != Some("PC011")));
+        assert!(app.finding_sel < app.visible().len().max(1));
+        app.key(KeyCode::Down);
+        assert!(app.notice.is_none());
+    }
+
+    #[test]
+    fn rescan_keeps_the_file_filter_and_search_and_finds_new_files() {
+        let dir = Folder::new("new");
+        dir.write("a.yml", NO_TIMEOUT);
+        dir.write("c.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path(""))).unwrap();
+        app.key(KeyCode::Char('G'));
+        assert_eq!(app.current_file().unwrap().path, dir.path("c.yml"));
+        app.key(KeyCode::Char('3'));
+        dir.write("b.yml", NO_TIMEOUT);
+        app.rescan().unwrap();
+        assert_eq!(app.files.len(), 3);
+        assert_eq!(app.current_file().unwrap().path, dir.path("c.yml"));
+        assert_eq!(app.severity, Some(Severity::Info));
+    }
+
+    #[test]
+    fn a_failed_rescan_keeps_the_old_results_and_says_so() {
+        let dir = Folder::new("gone");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        let before = app.files[0].issues.len();
+        std::fs::remove_dir_all(&dir.0).unwrap();
+        app.key(KeyCode::Char('r'));
+        assert!(app.notice.as_deref().unwrap().starts_with("rescan failed"));
+        assert_eq!(app.files[0].issues.len(), before);
+        assert!(frame(&app, 100, 20).contains("rescan failed"));
     }
 }
