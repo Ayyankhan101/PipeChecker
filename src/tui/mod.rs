@@ -328,7 +328,8 @@ impl App {
 
     fn fix_key(&mut self, code: KeyCode) {
         match code {
-            KeyCode::Char('y') | KeyCode::Enter => self.apply_fix(),
+            // Only `y` writes. Enter means "switch pane" everywhere else, so it must not write here.
+            KeyCode::Char('y') => self.apply_fix(),
             KeyCode::Char('n') | KeyCode::Esc | KeyCode::Char('q') => {
                 self.fix = None;
                 self.notice = Some("fix cancelled: nothing written".into());
@@ -1033,5 +1034,35 @@ mod tests {
         app.key(KeyCode::Char('f'));
         assert!(app.fix.is_none());
         assert_eq!(app.query, "f");
+    }
+
+    #[test]
+    fn enter_does_not_write_the_fix() {
+        let dir = Folder::new("enter");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Enter);
+        assert!(app.fix.is_some(), "the question is still open");
+        assert_eq!(
+            std::fs::read(dir.path("a.yml")).unwrap(),
+            UNPINNED.as_bytes()
+        );
+        assert!(!dir.0.join(".pipechecker-backups").exists());
+    }
+
+    #[test]
+    fn the_preview_and_the_written_file_agree_for_a_crlf_file() {
+        let dir = Folder::new("crlf");
+        let crlf = UNPINNED.replace('\n', "\r\n");
+        dir.write("a.yml", &crlf);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        assert_eq!(app.fix.as_ref().unwrap().edits.len(), 1);
+        app.key(KeyCode::Char('y'));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("a.yml")).unwrap(),
+            crlf.replace("actions/checkout", "actions/checkout@v7")
+        );
     }
 }
