@@ -134,15 +134,37 @@ impl Baseline {
 
     /// Remove the findings the baseline already knows about; returns how many were removed.
     pub fn filter(&mut self, file: &str, issues: &mut Vec<Issue>) -> usize {
-        let before = issues.len();
+        self.split(file, issues).len()
+    }
+
+    /// Like [`Baseline::filter`], and hands back the findings it removed, in their order.
+    pub fn split(&mut self, file: &str, issues: &mut Vec<Issue>) -> Vec<Issue> {
+        let mut known = Vec::new();
         issues.retain(|issue| match self.counts.get_mut(&key(file, issue)) {
             Some(left) if *left > 0 => {
                 *left -= 1;
+                known.push(issue.clone());
                 false
             }
             _ => true,
         });
-        before - issues.len()
+        known
+    }
+
+    /// The exact reverse of [`Baseline::add`]: forget one recording of this finding. `false` when there was none.
+    pub fn remove(&mut self, file: &str, issue: &Issue) -> bool {
+        let k = key(file, issue);
+        match self.counts.get_mut(&k) {
+            Some(n) if *n > 1 => {
+                *n -= 1;
+                true
+            }
+            Some(_) => {
+                self.counts.remove(&k);
+                true
+            }
+            None => false,
+        }
     }
 }
 
@@ -283,5 +305,56 @@ mod tests {
         fs::write(&path, "{\"version\": 2, \"findings\": []}").unwrap();
         assert!(Baseline::read(&path).unwrap_err().contains("version 2"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remove_is_the_exact_reverse_of_add() {
+        let dir = std::env::temp_dir().join(format!("pc_baseline_rm_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (one, two) = (dir.join("one.json"), dir.join("two.json"));
+        let (one, two) = (
+            one.to_string_lossy().into_owned(),
+            two.to_string_lossy().into_owned(),
+        );
+        let f = issue("PC011", "no timeout");
+        let mut b = Baseline::default();
+        b.add("a.yml", &issue("PC014", "other"));
+        b.write(&one).unwrap();
+        // add then remove leaves exactly what was there, down to the bytes on disk
+        b.add("a.yml", &f);
+        b.add("a.yml", &f);
+        assert_eq!(b.total(), 3);
+        assert!(b.remove("a.yml", &f));
+        assert_eq!(b.total(), 2, "one of two recordings is forgotten");
+        let mut now = vec![f.clone(), f.clone()];
+        assert_eq!(b.filter("a.yml", &mut now), 1, "only one is hidden now");
+        let mut b = Baseline::read(&one).unwrap();
+        b.add("a.yml", &f);
+        assert!(b.remove("a.yml", &f));
+        b.write(&two).unwrap();
+        assert_eq!(
+            fs::read_to_string(&one).unwrap(),
+            fs::read_to_string(&two).unwrap()
+        );
+        // nothing recorded, nothing to remove; other files and codes are untouched
+        assert!(!b.remove("a.yml", &f));
+        assert!(!b.remove("b.yml", &issue("PC014", "other")));
+        assert_eq!(b.total(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn split_hands_back_what_filter_would_remove() {
+        let known = [issue("PC011", "no timeout")];
+        let mut b = baseline_of("a.yml", &known);
+        let mut now = vec![
+            issue("PC014", "x"),
+            issue("PC011", "no timeout"),
+            issue("PC011", "no timeout"),
+        ];
+        let hidden = b.split("a.yml", &mut now);
+        assert_eq!(hidden.len(), 1);
+        assert_eq!(hidden[0].rule_code, Some("PC011"));
+        assert_eq!(now.len(), 2, "the second equal finding is new");
     }
 }

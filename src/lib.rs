@@ -68,9 +68,28 @@ pub fn audit_file(path: &str, options: AuditOptions) -> Result<AuditResult> {
     audit_content(&content, options)
 }
 
+/// Like [`audit_file`], and also returns the findings that `# pipechecker: ignore` comments in the file silenced,
+/// which `audit_file` leaves out. The findings browser shows them on request.
+#[doc(hidden)]
+#[must_use = "audit results should be handled"]
+pub fn audit_file_with_suppressed(
+    path: &str,
+    options: AuditOptions,
+) -> Result<(AuditResult, Vec<Issue>)> {
+    let content = std::fs::read_to_string(path)?;
+    audit_content_and_suppressed(&content, options)
+}
+
 /// Audit pipeline configuration content
 #[must_use = "audit results should be handled"]
 pub fn audit_content(content: &str, options: AuditOptions) -> Result<AuditResult> {
+    audit_content_and_suppressed(content, options).map(|(result, _)| result)
+}
+
+fn audit_content_and_suppressed(
+    content: &str,
+    options: AuditOptions,
+) -> Result<(AuditResult, Vec<Issue>)> {
     let start = Instant::now();
 
     let provider = parsers::detect_provider(content)?;
@@ -204,17 +223,20 @@ pub fn audit_content(content: &str, options: AuditOptions) -> Result<AuditResult
     }
 
     // comments in the file itself ("# pipechecker: ignore PC011") get the last word
-    suppress::apply(content, &mut issues);
+    let silenced = suppress::split(content, &mut issues);
 
     let summary = generate_summary(&issues);
     let elapsed = start.elapsed();
 
-    Ok(AuditResult {
-        provider,
-        issues,
-        summary,
-        elapsed,
-    })
+    Ok((
+        AuditResult {
+            provider,
+            issues,
+            summary,
+            elapsed,
+        },
+        silenced,
+    ))
 }
 
 /// Like [`audit_file`], plus the opt-in run-history check (PC025) against recent runs of this workflow.

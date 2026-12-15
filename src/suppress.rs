@@ -146,8 +146,13 @@ pub fn add_comment(source: &str, issue: &Issue) -> Result<Suppression, String> {
 
 /// Drop every finding the file's own comments silence.
 pub(crate) fn apply(source: &str, issues: &mut Vec<Issue>) {
+    let _ = split(source, issues);
+}
+
+/// Like [`apply`], and hands back the findings the comments silenced, in their order.
+pub(crate) fn split(source: &str, issues: &mut Vec<Issue>) -> Vec<Issue> {
     if !source.contains("pipechecker:") {
-        return;
+        return Vec::new();
     }
     let lines: Vec<&str> = source.lines().collect();
     let mut per_line: Vec<Vec<String>> = vec![Vec::new(); lines.len()];
@@ -163,9 +168,9 @@ pub(crate) fn apply(source: &str, issues: &mut Vec<Issue>) {
         }
     }
     if whole_file.is_empty() && per_line.iter().all(Vec::is_empty) {
-        return;
+        return Vec::new();
     }
-    issues.retain(|issue| {
+    let keeps = |issue: &Issue| {
         let Some(code) = issue.rule_code else {
             return true;
         };
@@ -187,7 +192,10 @@ pub(crate) fn apply(source: &str, issues: &mut Vec<Issue>) {
                 .any(|c| c == code)
         };
         !(on_issue_line && silenced_at(loc.line) || header.is_some_and(silenced_at))
-    });
+    };
+    let (kept, silenced) = std::mem::take(issues).into_iter().partition(keeps);
+    *issues = kept;
+    silenced
 }
 
 #[cfg(test)]
@@ -358,5 +366,28 @@ mod tests {
         let mut v = vec![issue("PC011", "build", 3)];
         apply("jobs:\n  build:\n", &mut v);
         assert_eq!(v.len(), 1);
+    }
+
+    #[test]
+    fn split_hands_back_what_apply_removes() {
+        let src = "jobs:\n  # pipechecker: ignore PC011\n  build:\n    steps: []\n  other:\n    steps: []\n";
+        let make = || {
+            vec![
+                issue("PC011", "build", 3),
+                issue("PC011", "other", 5),
+                issue("PC014", "build", 3),
+            ]
+        };
+        let (mut applied, mut split) = (make(), make());
+        apply(src, &mut applied);
+        let silenced = super::split(src, &mut split);
+        assert_eq!(applied.len(), split.len());
+        assert_eq!(silenced.len(), 1);
+        assert_eq!(silenced[0].rule_code, Some("PC011"));
+        assert_eq!(
+            silenced[0].location.as_ref().unwrap().job.as_deref(),
+            Some("build")
+        );
+        assert!(super::split("jobs: {}\n", &mut make()).is_empty());
     }
 }

@@ -128,6 +128,10 @@ const KEYS: &[(&str, &str)] = &[
         "explain this finding; on a secret, what the network and the forest each made of it",
     ),
     (
+        "H",
+        "show / hide what comments, the baseline and off rules keep out; b on a baselined one takes it out again",
+    ),
+    (
         "r",
         "scan again (the browser also reloads when a listed file changes)",
     ),
@@ -235,6 +239,10 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
         Kind::Baseline => (
             format!("Baseline preview: record a finding of {file}"),
             "y record it · n cancel · ↑↓ scroll",
+        ),
+        Kind::Unbaseline => (
+            format!("Baseline preview: take a finding of {file} out again"),
+            "y take it out · n cancel · ↑↓ scroll",
         ),
         Kind::Restore => (
             format!("Restore preview: put an earlier copy of {file} back"),
@@ -411,11 +419,14 @@ fn draw_findings(f: &mut Frame, area: Rect, app: &App) {
         return;
     }
     let visible = app.visible();
+    let rows = app.rows(file);
     if visible.is_empty() {
-        let note = if file.issues.is_empty() {
-            "no findings"
+        let note = if rows.is_empty() && !file.hidden.is_empty() {
+            format!("no findings ({} hidden: H shows them)", file.hidden.len())
+        } else if rows.is_empty() {
+            "no findings".to_string()
         } else {
-            "no findings match the filter"
+            "no findings match the filter".to_string()
         };
         f.render_widget(Paragraph::new(note).block(block("Findings", focused)), area);
         return;
@@ -423,19 +434,40 @@ fn draw_findings(f: &mut Frame, area: Rect, app: &App) {
     let items: Vec<ListItem> = visible
         .iter()
         .map(|&n| {
-            let issue = &file.issues[n];
+            let (issue, why) = rows[n];
             let code = issue.rule_code.unwrap_or("-----");
-            let line = Line::from(vec![
-                Span::styled(
-                    label(&issue.severity),
-                    Style::default().fg(color(&issue.severity)),
-                ),
-                Span::raw(format!(" {code} L{:<4} {}", line_of(issue), issue.message)),
-            ]);
-            ListItem::new(line)
+            let mut spans = vec![Span::styled(
+                label(&issue.severity),
+                Style::default().fg(color(&issue.severity)),
+            )];
+            // before the message, which a narrow pane cuts off; the column keeps the rows lined up
+            if app.show_hidden {
+                spans.push(Span::styled(
+                    format!(
+                        " {:<10}",
+                        why.map_or(String::new(), |w| format!("[{}]", w.label()))
+                    ),
+                    Style::default().fg(Color::Magenta),
+                ));
+            }
+            spans.push(Span::raw(format!(
+                " {code} L{:<4} {}",
+                line_of(issue),
+                issue.message
+            )));
+            ListItem::new(Line::from(spans))
         })
         .collect();
-    let title = format!("Findings {}/{}", visible.len(), file.issues.len());
+    let title = if app.show_hidden {
+        format!(
+            "Findings {}/{} (incl. {} hidden)",
+            visible.len(),
+            rows.len(),
+            file.hidden.len()
+        )
+    } else {
+        format!("Findings {}/{}", visible.len(), file.issues.len())
+    };
     let mut state = ListState::default().with_selected(Some(app.finding_sel));
     let list = List::new(items)
         .block(block(&title, focused))
