@@ -496,6 +496,14 @@ Caveats: the dataset has no repository field for the synthetic rows, so bootstra
 
 Results: `ml/results/secret_ensemble.json`, `ml/results/secret_ensemble_policies.json`. Reproduce: `python3 ml/secrets/ensemble.py && python3 ml/secrets/export_forest.py && cargo build --release --example secret_eval && python3 ml/secrets/evaluate_ensemble.py && python3 ml/secrets/export_golden.py`. On macOS import torch before lightgbm (the other order segfaults, two OpenMP runtimes).
 
+### Smaller PC006 payloads (`secrets/benchmark_light.py`)
+
+Question: can a smaller model match the shipped network and forest on the same dataset? The script scores the shipped pair against forest-only, shorter forests, smaller networks, logistic regression and an 80-tree boosted forest. For each candidate it picks thresholds on the validation split only: the best F1 with at most 3 flags per 1,000 real values. A candidate counts as eligible if validation F1 is within 0.005 and recall within 0.01 of the shipped pair, and the payload is smaller. Validation F1 and size are the only selection criteria.
+
+Result (`ml/results/secret_light.json`): the shipped 200-tree forest alone is eligible and is selected, at 323 KB against 1,198 KB. Validation F1 is 0.967 against 0.957, and test F1 is 0.969 against 0.959. It is not a safe swap, though. On the unseen-provider split its recall is 0.880 against 0.931 for the shipped pair, and on the test split it flags 9 of 2,875 real values against 4. The 100-tree forest alone (167 KB) shows the same pattern, with unseen recall 0.869. The validation-based selection does not look at the unseen-provider split, which is why it picks a candidate that loses there. Treat this as a size and accuracy trade-off, not an improvement. Real-value flag counts are small, and this is one dataset and one seed. The shipped model is unchanged.
+
+Reproduce: `python3 ml/secrets/benchmark_light.py --output ml/results/secret_light.json` after `cargo build --release --example secret_eval`. Use `--export-dir` to write the selected payloads. The script loads LightGBM after scikit-learn on purpose; the reverse order segfaults the MLP fit on macOS.
+
 ## Can fix commits teach a script-risk model to beat PC029? (`script_risk/`, ML roadmap stage M4)
 
 The gate was written before the data was looked at (`docs/ML_ROADMAP.md`, notes on gates). Baseline: the exact rule PC029 (`${{ github.event… }}` text contexts in `run:`). The local corpus holds about 2 positives in 3,413 workflows, so labels came from public fix commits found through the GitHub search and commits APIs (generic search terms, public repositories, raw file contents; nothing about this project went into a request).
