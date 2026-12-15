@@ -48,6 +48,8 @@ pub mod gui_proof;
 pub mod gui_report;
 #[doc(hidden)]
 pub mod hack;
+#[doc(hidden)]
+pub mod tui;
 
 pub use auditors::runtime::{RunHistory, RunRecord};
 pub use config::load as load_config;

@@ -637,6 +637,11 @@ enum Commands {
         /// Workflow file to scan (default: workflows found in this folder, then built-in demos)
         file: Option<String>,
     },
+    /// Browse findings in the terminal: files, findings and the source around each one
+    Tui {
+        /// Workflow file or folder to browse (default: workflows found in this folder)
+        path: Option<String>,
+    },
     /// Fit a team head for the secret detector from your dashboard verdicts (see docs/ML_SECRET_DETECTOR.md)
     TrainFeedback {
         /// Verdicts saved by the dashboard (default: ~/.pipechecker/feedback.jsonl)
@@ -830,6 +835,13 @@ fn main() {
     if let Some(Commands::Hack { file }) = &cli.command {
         if let Err(e) = pipechecker::hack::run(file.as_deref()) {
             eprintln!("hack mode error: {e}");
+            process::exit(1);
+        }
+        return;
+    }
+    if let Some(Commands::Tui { path }) = &cli.command {
+        if let Err(e) = pipechecker::tui::run(path.as_deref()) {
+            eprintln!("tui error: {e}");
             process::exit(1);
         }
         return;

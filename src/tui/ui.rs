@@ -1,0 +1,296 @@
+//! Drawing for `pipechecker tui`. Every frame is a pure function of the `App`, so it renders on a fake terminal in tests.
+
+use ratatui::{
+    layout::{Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap},
+    Frame,
+};
+
+use super::{line_of, App, FileEntry, Pane};
+use crate::{Issue, Severity};
+
+const WIDE: u16 = 100;
+const MIN_W: u16 = 30;
+const MIN_H: u16 = 8;
+
+fn color(severity: &Severity) -> Color {
+    match severity {
+        Severity::Error => Color::Red,
+        Severity::Warning => Color::Yellow,
+        Severity::Info => Color::Cyan,
+    }
+}
+
+fn label(severity: &Severity) -> &'static str {
+    match severity {
+        Severity::Error => "ERR ",
+        Severity::Warning => "WARN",
+        Severity::Info => "INFO",
+    }
+}
+
+fn counts(file: &FileEntry) -> (usize, usize, usize) {
+    let n = |s: Severity| file.issues.iter().filter(|i| i.severity == s).count();
+    (n(Severity::Error), n(Severity::Warning), n(Severity::Info))
+}
+
+fn block(title: &str, focused: bool) -> Block<'static> {
+    let style = if focused {
+        Style::default().fg(Color::Green)
+    } else {
+        Style::default().fg(Color::DarkGray)
+    };
+    Block::default()
+        .borders(Borders::ALL)
+        .border_style(style)
+        .title(format!(" {title} "))
+}
+
+pub fn draw(f: &mut Frame, app: &App) {
+    let area = f.size();
+    if area.width < MIN_W || area.height < MIN_H {
+        f.render_widget(
+            Paragraph::new(format!("terminal too small (need {MIN_W}x{MIN_H})")),
+            area,
+        );
+        return;
+    }
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Min(3),
+            Constraint::Length(1),
+        ])
+        .split(area);
+    draw_header(f, rows[0], app);
+    draw_footer(f, rows[2], app);
+    let body = rows[1];
+    if area.width >= WIDE {
+        let cols = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Percentage(25),
+                Constraint::Percentage(38),
+                Constraint::Percentage(37),
+            ])
+            .split(body);
+        draw_files(f, cols[0], app);
+        draw_findings(f, cols[1], app);
+        draw_detail(f, cols[2], app);
+    } else if app.pane == Pane::Files {
+        draw_files(f, body, app);
+    } else {
+        let stack = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
+            .split(body);
+        draw_findings(f, stack[0], app);
+        draw_detail(f, stack[1], app);
+    }
+}
+
+fn draw_header(f: &mut Frame, area: Rect, app: &App) {
+    let mut spans = vec![Span::styled(
+        " PipeChecker ",
+        Style::default()
+            .add_modifier(Modifier::BOLD)
+            .fg(Color::Green),
+    )];
+    if let Some(file) = app.current_file() {
+        let (e, w, i) = counts(file);
+        spans.push(Span::raw(format!("{} ", file.path)));
+        spans.push(Span::styled(
+            format!("{e} errors "),
+            Style::default().fg(Color::Red),
+        ));
+        spans.push(Span::styled(
+            format!("{w} warnings "),
+            Style::default().fg(Color::Yellow),
+        ));
+        spans.push(Span::styled(
+            format!("{i} info"),
+            Style::default().fg(Color::Cyan),
+        ));
+    }
+    if let Some(s) = &app.severity {
+        spans.push(Span::raw(format!("  [only {}]", label(s).trim())));
+    }
+    if !app.query.is_empty() {
+        spans.push(Span::raw(format!("  [search: {}]", app.query)));
+    }
+    f.render_widget(Paragraph::new(Line::from(spans)), area);
+}
+
+fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
+    let text = if app.searching {
+        format!(" /{}█   enter keep · esc clear", app.query)
+    } else {
+        " ↑↓ move · enter/tab switch pane · 1 2 3 filter severity · 0 all · / search · q quit"
+            .to_string()
+    };
+    f.render_widget(
+        Paragraph::new(text).style(Style::default().fg(Color::DarkGray)),
+        area,
+    );
+}
+
+/// The folder every listed file shares, with its trailing slash (empty for a single file), so the list can drop it.
+fn shared_folder(files: &[FileEntry]) -> &str {
+    let Some(first) = files.first() else {
+        return "";
+    };
+    let end = first.path.rfind('/').map_or(0, |n| n + 1);
+    let folder = &first.path[..end];
+    if files.iter().all(|f| f.path.starts_with(folder)) {
+        folder
+    } else {
+        ""
+    }
+}
+
+fn draw_files(f: &mut Frame, area: Rect, app: &App) {
+    let folder = shared_folder(&app.files);
+    let items: Vec<ListItem> = app
+        .files
+        .iter()
+        .map(|file| {
+            let tail = if file.error.is_some() {
+                " ✗".to_string()
+            } else {
+                let (e, w, i) = counts(file);
+                format!(" {e}E {w}W {i}I")
+            };
+            ListItem::new(format!("{}{tail}", &file.path[folder.len()..]))
+        })
+        .collect();
+    let mut state = ListState::default().with_selected(Some(app.file_sel));
+    let list = List::new(items)
+        .block(block(
+            if folder.is_empty() {
+                "Files"
+            } else {
+                folder.trim_end_matches('/')
+            },
+            app.pane == Pane::Files,
+        ))
+        .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
+    f.render_stateful_widget(list, area, &mut state);
+}
+
+fn draw_findings(f: &mut Frame, area: Rect, app: &App) {
+    let focused = app.pane == Pane::Findings;
+    let Some(file) = app.current_file() else {
+        f.render_widget(block("Findings", focused), area);
+        return;
+    };
+    if let Some(error) = &file.error {
+        f.render_widget(
+            Paragraph::new(format!("could not audit this file:\n{error}"))
+                .wrap(Wrap { trim: false })
+                .block(block("Findings", focused)),
+            area,
+        );
+        return;
+    }
+    let visible = app.visible();
+    if visible.is_empty() {
+        let note = if file.issues.is_empty() {
+            "no findings"
+        } else {
+            "no findings match the filter"
+        };
+        f.render_widget(Paragraph::new(note).block(block("Findings", focused)), area);
+        return;
+    }
+    let items: Vec<ListItem> = visible
+        .iter()
+        .map(|&n| {
+            let issue = &file.issues[n];
+            let code = issue.rule_code.unwrap_or("-----");
+            let line = Line::from(vec![
+                Span::styled(
+                    label(&issue.severity),
+                    Style::default().fg(color(&issue.severity)),
+                ),
+                Span::raw(format!(" {code} L{:<4} {}", line_of(issue), issue.message)),
+            ]);
+            ListItem::new(line)
+        })
+        .collect();
+    let title = format!("Findings {}/{}", visible.len(), file.issues.len());
+    let mut state = ListState::default().with_selected(Some(app.finding_sel));
+    let list = List::new(items)
+        .block(block(&title, focused))
+        .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
+    f.render_stateful_widget(list, area, &mut state);
+}
+
+fn detail_lines(app: &App, issue: &Issue, height: usize) -> Vec<Line<'static>> {
+    let mut lines = vec![Line::from(vec![
+        Span::styled(
+            format!("{} ", label(&issue.severity)),
+            Style::default()
+                .fg(color(&issue.severity))
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            issue.rule_code.unwrap_or("").to_string(),
+            Style::default().add_modifier(Modifier::BOLD),
+        ),
+    ])];
+    lines.push(Line::raw(issue.message.clone()));
+    if let Some(loc) = &issue.location {
+        let job = loc
+            .job
+            .as_deref()
+            .map_or(String::new(), |j| format!(" · job {j}"));
+        lines.push(Line::styled(
+            format!("line {}{job}", loc.line),
+            Style::default().fg(Color::DarkGray),
+        ));
+    }
+    if let Some(score) = issue.ml_score {
+        lines.push(Line::styled(
+            format!("detector score {score:.2}"),
+            Style::default().fg(Color::DarkGray),
+        ));
+    }
+    if let Some(hint) = &issue.suggestion {
+        lines.push(Line::raw(""));
+        lines.push(Line::styled(
+            format!("fix: {hint}"),
+            Style::default().fg(Color::Green),
+        ));
+    }
+    let room = height.saturating_sub(lines.len() + 3);
+    let context = app.context((room / 2).clamp(1, 6));
+    if !context.is_empty() {
+        lines.push(Line::raw(""));
+        for (n, text, own) in context {
+            let style = if own {
+                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::Gray)
+            };
+            lines.push(Line::styled(format!("{n:>4} │ {text}"), style));
+        }
+    }
+    lines
+}
+
+fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
+    let outer = block("Detail", false);
+    let inner = outer.inner(area);
+    f.render_widget(outer, area);
+    match app.selected_issue() {
+        Some(issue) => f.render_widget(
+            Paragraph::new(detail_lines(app, issue, inner.height as usize))
+                .wrap(Wrap { trim: false }),
+            inner,
+        ),
+        None => f.render_widget(Paragraph::new("select a finding"), inner),
+    }
+}
