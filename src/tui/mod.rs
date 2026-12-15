@@ -1008,10 +1008,8 @@ impl App {
                 let when = preview
                     .choices
                     .get(preview.pick)
-                    .map_or(String::new(), |c| format!(" ({})", ago(c.taken)));
-                format!(
-                    "restored {name} from an earlier copy{when}; the file as it was is kept too"
-                )
+                    .map_or(String::new(), |c| format!(" taken {}", ago(c.taken)));
+                format!("restored {name} to the copy{when}")
             }
             _ => format!("added a comment to {name}"),
         };
