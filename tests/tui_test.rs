@@ -37,15 +37,14 @@ fn browser_lists_the_same_findings_as_the_cli_for_every_fixture() {
         let app = App::open(Some(&path)).unwrap();
         let file = &app.files[0];
         assert!(file.error.is_none(), "{path}: {:?}", file.error);
-        // Compared by rule and line. A cycle finding (PC005) starts at a different job on each run, so its line
-        // varies even on the command line itself; it is compared by rule only.
+        // Compared by rule and line.
         let mut browser: Vec<(String, u64)> = file
             .issues
             .iter()
             .map(|i| {
                 let rule = i.rule_code.unwrap_or("");
                 let line = i.location.as_ref().map_or(0, |l| l.line as u64);
-                (rule.to_string(), if rule == "PC005" { 0 } else { line })
+                (rule.to_string(), line)
             })
             .collect();
         let mut expected: Vec<(String, u64)> = cli
@@ -53,7 +52,7 @@ fn browser_lists_the_same_findings_as_the_cli_for_every_fixture() {
             .map(|i| {
                 let rule = i["rule_code"].as_str().unwrap_or("");
                 let line = i["location"]["line"].as_u64().unwrap_or(0);
-                (rule.to_string(), if rule == "PC005" { 0 } else { line })
+                (rule.to_string(), line)
             })
             .collect();
         browser.sort();
