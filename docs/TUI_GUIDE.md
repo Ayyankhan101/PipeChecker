@@ -42,6 +42,10 @@ Nothing is written when you press `f`, `s`, `b` or `v`. Each opens a preview of 
 - **`b` baseline.** Adds the finding to the baseline file (`.pipechecker-baseline.json` unless you passed `--baseline`), creating it if needed and keeping what is already in it. The workflow file is not touched. The browser then hides what the baseline records and shows `[baseline hides N]` in the header. The plain command line only hides baselined findings when you pass `--baseline FILE`, so without that flag it still reports them.
 - **`v` verdict.** Shows the first characters of the value, its name and the detector's score, and asks whether it is a real secret (`y`) or harmless (`h`). The verdict is saved to `~/.pipechecker/feedback.jsonl` (private to you) as the model's input features, never as the value, and `pipechecker train-feedback` can use it. If two flagged values in one job share a name, the browser cannot tell them apart and points you to the dashboard (`pipechecker gui`).
 
+### Editors
+
+`e` uses `$VISUAL`, else `$EDITOR` (flags are allowed, for example `code -w`). It opens the file at the finding's line with `+LINE FILE` (vi, vim, nvim, nano, emacs and most others), `--goto FILE:LINE` (VS Code and its forks) or `FILE:LINE` (Sublime Text, Zed, Helix). The browser steps aside while the editor runs and rescans when it exits. On Windows only programs `Command` can start directly work (a `.cmd` shim such as `code.cmd` needs its full name), and `+LINE` is not understood by Notepad.
+
 ### Auto-reload
 
 The browser checks the listed files once a second and rescans when one changed, keeping the cursor on the same finding. New files, and edits to `.pipechecker.yml` or the baseline, need `r`.

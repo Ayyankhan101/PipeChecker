@@ -915,28 +915,48 @@ fn restore_terminal() {
     let _ = execute!(io::stdout(), LeaveAlternateScreen);
 }
 
-/// Restores the terminal when dropped, so an error or a panic never leaves it in raw mode.
-struct RawGuard;
+/// While alive, a panic gives the terminal back before its message prints (on the alternate screen the message
+/// would vanish with the screen).
+struct HookGuard;
 
-impl RawGuard {
-    fn enter() -> io::Result<RawGuard> {
-        enable_raw_mode()?;
-        execute!(io::stdout(), EnterAlternateScreen)?;
-        // A panic message printed on the alternate screen vanishes with it: restore first, then let it print.
+impl HookGuard {
+    fn install() -> HookGuard {
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             restore_terminal();
             previous(info);
         }));
-        Ok(RawGuard)
+        HookGuard
+    }
+}
+
+impl Drop for HookGuard {
+    fn drop(&mut self) {
+        // take_hook panics when called while panicking, and a panic inside a destructor during unwinding aborts
+        if !std::thread::panicking() {
+            let _ = std::panic::take_hook();
+        }
+    }
+}
+
+/// Restores the terminal when dropped, so an error or a panic never leaves it in raw mode.
+struct RawGuard {
+    _hook: HookGuard,
+}
+
+impl RawGuard {
+    fn enter() -> io::Result<RawGuard> {
+        enable_raw_mode()?;
+        execute!(io::stdout(), EnterAlternateScreen)?;
+        Ok(RawGuard {
+            _hook: HookGuard::install(),
+        })
     }
 }
 
 impl Drop for RawGuard {
     fn drop(&mut self) {
         restore_terminal();
-        // the hook only exists to cover this guard's lifetime
-        let _ = std::panic::take_hook();
     }
 }
 
@@ -1910,10 +1930,10 @@ mod tests {
         assert_eq!(job.program, "vim");
         assert_eq!(job.args, ["+9", "a.yml"]);
         assert!(app.take_edit().is_none(), "asked for once");
-        // from the files pane it opens at the top of the file
+        // from the files pane it opens at the file's first finding
         let mut app = sample().with_editor("vim");
         app.key(KeyCode::Char('e'));
-        assert_eq!(app.take_edit().unwrap().args.len(), 2);
+        assert_eq!(app.take_edit().unwrap().args, ["+5", "a.yml"]);
     }
 
     #[test]
@@ -1976,6 +1996,16 @@ mod tests {
         app.key(KeyCode::Char('?'));
         let shown = frame(&app, 80, 24);
         assert!(shown.contains("Keys") && shown.contains("preview a fix"));
+    }
+
+    #[test]
+    fn a_panic_with_the_hook_installed_unwinds_instead_of_aborting() {
+        // The hook is process-wide, so this only checks that installing and dropping it around a panic is survivable.
+        let outcome = std::panic::catch_unwind(|| {
+            let _hook = HookGuard::install();
+            panic!("boom");
+        });
+        assert!(outcome.is_err());
     }
 
     #[test]
