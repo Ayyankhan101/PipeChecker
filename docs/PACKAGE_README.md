@@ -23,6 +23,7 @@ pipechecker --fix                # apply safe fixes (--fix-dry-run to preview)
 pipechecker --explain PC006      # what a rule means and how to fix it
 pipechecker --ci                 # strict, quiet, JSON: for pipelines
 pipechecker gui                  # web dashboard on 127.0.0.1
+pipechecker tui                  # browse findings; fix, silence or baseline them
 pipechecker hack                 # animated terminal UI
 ```
 

@@ -24,12 +24,15 @@ use std::path::Path;
 use std::time::Instant;
 
 pub mod auditors;
+#[doc(hidden)]
+pub mod baseline;
 pub mod config;
 pub mod error;
 pub mod fix;
 pub mod models;
 pub mod parsers;
-mod suppress;
+#[doc(hidden)]
+pub mod suppress;
 
 // The dashboard, the animated terminal screen and the ML data export are part of the command-line
 // program. They are public only because the binary lives in the same package, so they are not
@@ -48,6 +51,8 @@ pub mod gui_proof;
 pub mod gui_report;
 #[doc(hidden)]
 pub mod hack;
+#[doc(hidden)]
+pub mod tui;
 
 pub use auditors::runtime::{RunHistory, RunRecord};
 pub use config::load as load_config;
@@ -327,6 +332,27 @@ pub fn discover_workflows(base: &Path, options: &DiscoveryOptions) -> Vec<String
     }
     files.sort();
     files
+}
+
+/// The workflow files in a project folder, or else the YAML files directly in a folder such as
+/// `.github/workflows`. The command line and the terminal browser share this, so both look at the same files.
+pub fn files_in_folder(dir: &Path) -> Vec<String> {
+    let mut found = discover_workflows(dir, &DiscoveryOptions::default());
+    if found.is_empty() {
+        if let Ok(entries) = fs::read_dir(dir) {
+            found = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.is_file()
+                        && matches!(p.extension().and_then(|e| e.to_str()), Some("yml" | "yaml"))
+                })
+                .filter_map(|p| p.to_str().map(str::to_string))
+                .collect();
+            found.sort();
+        }
+    }
+    found
 }
 
 /// Find the line number of a key or pattern in raw YAML content

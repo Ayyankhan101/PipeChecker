@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-16
+
+This release adds `pipechecker tui`, a terminal browser for findings that can also fix, silence and record them, and fixes three ways `--fix` could damage a file.
+
+### Added
+- `pipechecker tui [FILE or FOLDER]` browses files, findings and the source around each finding, with severity filters and search. It audits with the same options as the command line and shows the same findings. It rescans on `r` and on its own when a listed file changes, keeping the cursor on the same finding. `?` lists the keys; see [docs/TUI_GUIDE.md](docs/TUI_GUIDE.md).
+- In the browser, `f` previews a fix as a diff, `s` previews the `# pipechecker: ignore PCnnn` comment that silences a finding, `b` previews recording a finding in the baseline file, and `v` keeps your verdict on a hardcoded-secret finding for `train-feedback`. Each shows exactly what it will do first and writes nothing until you answer (`y`; for `v`, `y` or `h`). Fixes and comments are written after a copy of the old file in `.pipechecker-backups/`, and nothing is written if the file changed since the preview. `e` opens the file at the finding in `$VISUAL` or `$EDITOR`.
+- `pipechecker tui --baseline FILE` hides the findings a baseline records; without it the browser uses `.pipechecker-baseline.json` in the current folder when that file exists. (The plain command line still never loads a baseline unless you pass `--baseline`.)
+
+### Fixed
+- `--fix` deleted every step whose action it does not know (for example `uses: some/unknown`) whenever it changed any other line. Those steps are now kept, with the existing warning.
+- `--fix` rewrote files with Windows (CRLF) line endings using LF, and dropped a blank line at the end of a file. Every line now keeps its own ending.
+- Findings came out in a different order from run to run, because the GitHub Actions parser kept jobs in a hash map; the job-cycle finding (PC005) also started at a different job each time, so a baselined cycle could come back as new. Jobs are now sorted by ID and a cycle starts at its smallest job ID.
+- Baseline files treat an absolute path under the current folder and the relative path as the same file, so a baseline matches however the file is named. Baselines written by 0.6.4 keep working.
+
 ## [0.6.4] - 2026-12-13
 
 This release adds artifact tracing for GitHub Actions and completes the GitLab CI and CircleCI false-alarm work for the secret check (PC006).

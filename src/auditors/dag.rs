@@ -53,7 +53,12 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         if is_cycle {
             // SCC is a cycle, let's find a specific path within it
             let mut path = Vec::new();
-            let current = scc[0];
+            // Start at the smallest job ID and always follow the smallest dependency, so the message, job and
+            // line do not depend on the order the parser or the graph happened to list jobs in.
+            let current = *scc
+                .iter()
+                .min_by_key(|n| &graph[**n])
+                .expect("a strongly connected component is never empty");
             let scc_set: std::collections::HashSet<_> = scc.iter().cloned().collect();
 
             path.push(graph[current].clone());
@@ -67,7 +72,8 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                 for _ in 0..scc.len() {
                     if let Some(edge) = graph
                         .neighbors(temp_current)
-                        .find(|neighbor| scc_set.contains(neighbor))
+                        .filter(|neighbor| scc_set.contains(neighbor))
+                        .min_by_key(|n| &graph[*n])
                     {
                         path.push(graph[edge].clone());
                         temp_current = edge;
@@ -97,6 +103,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
             ));
         }
     }
+    issues.sort_by(|a, b| a.message.cmp(&b.message));
     Ok(issues)
 }
 
@@ -141,5 +148,43 @@ jobs:
         assert!(issues
             .iter()
             .any(|i| i.message.contains("Circular dependency detected")));
+    }
+
+    #[test]
+    fn cycle_report_does_not_depend_on_job_order() {
+        let job = |id: &str, needs: &str| {
+            format!("  {id}:\n    needs: {needs}\n    runs-on: ubuntu-latest\n    steps: []\n")
+        };
+        let jobs = [
+            job("job-b", "job-c"),
+            job("job-c", "job-a"),
+            job("job-a", "job-b"),
+        ];
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for order in orders {
+            let body: String = order.iter().map(|&n| jobs[n].as_str()).collect();
+            let pipeline = github::parse(&format!("on:\n  push: {{}}\njobs:\n{body}")).unwrap();
+            let issues = audit(&pipeline).unwrap();
+            assert_eq!(issues.len(), 1);
+            let location = issues[0].location.as_ref().unwrap();
+            // The line follows the job's place in the file, so only message and job must agree.
+            assert!(location.line > 0);
+            seen.insert((issues[0].message.clone(), location.job.clone()));
+        }
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        let (message, job) = seen.into_iter().next().unwrap();
+        assert_eq!(
+            message,
+            "Circular dependency detected: job-a -> job-b -> job-c -> job-a"
+        );
+        assert_eq!(job.as_deref(), Some("job-a"));
     }
 }

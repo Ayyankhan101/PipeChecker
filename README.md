@@ -65,13 +65,16 @@ The dashboard (`pipechecker gui`) draws every pipeline's jobs as a graph, lists 
 
 **Try it in the browser:** the [live page](https://ayyankhan101.github.io/PipeChecker/) lets you click through real findings on sample pipelines, type a value and watch the 64-neuron detector score it, and hover the evidence charts. It runs the shipped weights through a JavaScript port of the feature code, and a test checks the port against the Rust scores. (The screenshots above are generated from synthetic workflows, not third-party files.)
 
-## Three ways to look at it
+## Four ways to look at it
 
 | | Command | What you get |
 |---|---|---|
 | **Terminal report** | `pipechecker` | Findings with line numbers and a suggested fix |
+| **Findings browser** | `pipechecker tui` | Files, findings and the source around each one in your terminal. `f` previews a fix, `s` silences a finding with a comment, `b` records it in a baseline, `v` keeps your verdict on a secret finding, `e` opens your editor at the line. Each shows what it will do and writes only after you answer it |
 | **Hacker TUI** | `pipechecker hack` | Animated scan: beam over the source, job graph, check tiles, the neural core firing |
 | **Web dashboard** | `pipechecker gui` | Pick a folder: every pipeline with its problems, the jobs as an animated graph, a terminal that runs the real command, and for every value that could be a password the old rule next to the neural network |
+
+`pipechecker tui` needs a terminal of at least 30x8 (it uses three columns from 100 wide). `?` lists the keys. See the [guide](docs/TUI_GUIDE.md).
 
 `pipechecker hack` needs a terminal of at least 100x34. Keys: `space` pause, `←/→` next file, `r` replay, `s` skip, `+/-` speed, `[ ]` choose which value the neural core shows, `q` quit. With no file it scans the workflows in the current folder, then six built-in demos.
 

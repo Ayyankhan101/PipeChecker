@@ -1,10 +1,9 @@
-mod baseline;
 mod gitdiff;
 mod report;
 mod timing;
 
-use baseline::Baseline;
 use clap::Parser;
+use pipechecker::baseline::Baseline;
 use pipechecker::{
     audit_file, audit_file_with_history, config, discover_workflows, rule_codes, AuditOptions,
     Config, DiscoveryOptions, RunHistory,
@@ -166,23 +165,10 @@ struct Plan {
 
 /// The workflow files in a project folder, or the YAML files directly in a folder such as `.github/workflows`.
 fn files_in_folder(dir: &str) -> Vec<Target> {
-    let root = Path::new(dir);
-    let mut found = discover_workflows(root, &DiscoveryOptions::default());
-    if found.is_empty() {
-        if let Ok(entries) = fs::read_dir(root) {
-            found = entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.is_file()
-                        && matches!(p.extension().and_then(|e| e.to_str()), Some("yml" | "yaml"))
-                })
-                .filter_map(|p| p.to_str().map(str::to_string))
-                .collect();
-            found.sort();
-        }
-    }
-    found.iter().map(|f| Target::at(f)).collect()
+    pipechecker::files_in_folder(Path::new(dir))
+        .iter()
+        .map(|f| Target::at(f))
+        .collect()
 }
 
 fn plan(cli: &Cli) -> Plan {
@@ -637,6 +623,14 @@ enum Commands {
         /// Workflow file to scan (default: workflows found in this folder, then built-in demos)
         file: Option<String>,
     },
+    /// Browse findings in the terminal: files, findings and the source around each one
+    Tui {
+        /// Workflow file or folder to browse (default: workflows found in this folder)
+        path: Option<String>,
+        /// Baseline file whose findings stay hidden, and where `b` records new ones (default: .pipechecker-baseline.json if it exists)
+        #[arg(long, value_name = "FILE")]
+        baseline: Option<String>,
+    },
     /// Fit a team head for the secret detector from your dashboard verdicts (see docs/ML_SECRET_DETECTOR.md)
     TrainFeedback {
         /// Verdicts saved by the dashboard (default: ~/.pipechecker/feedback.jsonl)
@@ -720,6 +714,17 @@ fn audit_options(cli: &Cli, config: &Config) -> AuditOptions {
         strict_mode: cli.effective_strict(),
         rules: Some(config.rules),
     }
+}
+
+/// What the reports hold right now, as a baseline.
+fn record_baseline(reports: &[FileReport]) -> Baseline {
+    let mut baseline = Baseline::default();
+    for r in reports {
+        for issue in &r.result.issues {
+            baseline.add(&r.file, issue);
+        }
+    }
+    baseline
 }
 
 /// Audit every target and apply, in this order: the rule-code levels from the config file, then the
@@ -830,6 +835,14 @@ fn main() {
     if let Some(Commands::Hack { file }) = &cli.command {
         if let Err(e) = pipechecker::hack::run(file.as_deref()) {
             eprintln!("hack mode error: {e}");
+            process::exit(1);
+        }
+        return;
+    }
+    if let Some(Commands::Tui { path, baseline }) = &cli.command {
+        let baseline = baseline.as_deref().or(cli.baseline.as_deref());
+        if let Err(e) = pipechecker::tui::run(path.as_deref(), baseline) {
+            eprintln!("tui error: {e}");
             process::exit(1);
         }
         return;
@@ -986,7 +999,7 @@ fn main() {
         audit_targets(&plan, &config, options, baseline.as_mut(), cli.verbose);
 
     if let Some(path) = &cli.write_baseline {
-        let recorded = Baseline::record(&reports);
+        let recorded = record_baseline(&reports);
         recorded.write(path).unwrap_or_else(|e| usage_error(e));
         eprintln!(
             "Baseline written to {path}: {} finding(s) in {} file(s). From now on, run with --baseline {path} to fail only on new findings.",

@@ -130,27 +130,44 @@ const KNOWN_DOCKER_IMAGES: &[(&str, &str)] = &[
 /// Returns the number of fixes applied and a description of each change.
 pub fn fix_file(path: &str, dry_run: bool) -> std::io::Result<FixResult> {
     let content = fs::read_to_string(path)?;
-    let has_trailing_newline = content.ends_with('\n');
     let result = fix_content(&content);
 
     if !dry_run && result.fixed > 0 {
-        // Exclude warning messages from being written back to the file.
-        let mut cleaned: String = result
-            .changes
-            .iter()
-            .filter(|line| !line.trim_start().starts_with("⚠️"))
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n");
-
-        if has_trailing_newline && !cleaned.ends_with('\n') {
-            cleaned.push('\n');
-        }
-
-        fs::write(path, cleaned)?;
+        fs::write(path, fixed_text(&content, &result))?;
     }
 
     Ok(result)
+}
+
+/// The file's new text for a fix of `content`: what `fix_file` writes, without the warning lines.
+/// Every line keeps the ending it had (`\n`, `\r\n` or none), so only the lines that were fixed change.
+/// The terminal browser previews and writes exactly this.
+pub fn fixed_text(content: &str, result: &FixResult) -> String {
+    let lines: Vec<&String> = result
+        .changes
+        .iter()
+        .filter(|line| !line.trim_start().starts_with("⚠️"))
+        .collect();
+    let segments: Vec<&str> = content.split_inclusive('\n').collect();
+    // `fix_content` returns one line for each line of `content`, so these always match. If they ever did not,
+    // writing a zipped result would cut the file short; leave it as it was instead.
+    if lines.len() != segments.len() {
+        debug_assert_eq!(lines.len(), segments.len());
+        return content.to_string();
+    }
+    let mut out = String::with_capacity(content.len() + 16);
+    for (segment, line) in segments.iter().zip(lines) {
+        let ending = if segment.ends_with("\r\n") {
+            "\r\n"
+        } else if segment.ends_with('\n') {
+            "\n"
+        } else {
+            ""
+        };
+        out.push_str(line);
+        out.push_str(ending);
+    }
+    out
 }
 
 /// Attempt to auto-fix workflow content
@@ -192,6 +209,8 @@ pub fn fix_content(content: &str) -> FixResult {
                         "  ⚠️  Unknown action (no auto-fix available): {}",
                         uses_value
                     ));
+                    // The line itself stays: only the warning is dropped when the file is written.
+                    changes.push(line.to_string());
                     continue;
                 }
             }
@@ -329,5 +348,62 @@ jobs:
 "#;
         let result = fix_content(input);
         assert_eq!(result.fixed, 0);
+    }
+
+    #[test]
+    fn an_unknown_action_line_survives_a_fix_that_changes_other_lines() {
+        let input = "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout\n      - uses: some/unknown\n      - run: echo hi\n";
+        let result = fix_content(input);
+        assert_eq!(result.fixed, 1);
+        assert!(result.changes.iter().any(|c| c.contains("Unknown action")));
+        let text = fixed_text(input, &result);
+        assert_eq!(
+            text,
+            "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n      - uses: some/unknown\n      - run: echo hi\n"
+        );
+    }
+
+    #[test]
+    fn fixed_text_is_what_fix_file_writes() {
+        let dir =
+            std::env::temp_dir().join(format!("pipechecker_fixed_text_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ci.yml");
+        let input = "on: push\njobs:\n  a:\n    container: node:latest\n    steps:\n      - uses: actions/checkout\n      - uses: some/unknown\n";
+        std::fs::write(&path, input).unwrap();
+        let expected = fixed_text(input, &fix_content(input));
+        fix_file(path.to_str().unwrap(), false).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), expected);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_crlf_file_keeps_its_line_endings_and_only_the_fixed_line_changes() {
+        let input = "on: push\r\njobs:\r\n  b:\r\n    runs-on: ubuntu-latest\r\n    steps:\r\n      - uses: actions/checkout\r\n      - run: echo hi\r\n";
+        let result = fix_content(input);
+        assert_eq!(result.fixed, 1);
+        assert_eq!(
+            fixed_text(input, &result),
+            input.replace("actions/checkout", "actions/checkout@v7")
+        );
+    }
+
+    #[test]
+    fn blank_lines_at_the_end_and_a_missing_final_newline_are_kept() {
+        let blank = "steps:\n  - uses: actions/checkout\n\n";
+        assert_eq!(
+            fixed_text(blank, &fix_content(blank)),
+            "steps:\n  - uses: actions/checkout@v7\n\n"
+        );
+        let bare = "steps:\n  - uses: actions/checkout";
+        assert_eq!(
+            fixed_text(bare, &fix_content(bare)),
+            "steps:\n  - uses: actions/checkout@v7"
+        );
+        let mixed = "a: 1\r\nb: 2\n  - uses: actions/checkout\r\n";
+        assert_eq!(
+            fixed_text(mixed, &fix_content(mixed)),
+            "a: 1\r\nb: 2\n  - uses: actions/checkout@v7\r\n"
+        );
     }
 }

@@ -6,11 +6,11 @@
 //! when the model is retrained). The same finding twice in a job counts twice: a baseline of one never
 //! hides a second one.
 
-use crate::report::FileReport;
-use pipechecker::Issue;
+use crate::Issue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
 
 #[derive(Serialize, Deserialize)]
 struct Entry {
@@ -37,7 +37,24 @@ pub struct Baseline {
 /// `.github\workflows\ci.yml` and `./.github/workflows/ci.yml` are the same file on every machine.
 fn normal_path(file: &str) -> String {
     let f = file.replace('\\', "/");
-    f.strip_prefix("./").unwrap_or(&f).to_string()
+    let f = f.strip_prefix("./").unwrap_or(&f);
+    // The same file named by an absolute path and by a relative one must be one key, whichever way it was recorded.
+    if Path::new(f).is_absolute() {
+        if let Ok(cwd) = std::env::current_dir() {
+            let cwd = cwd.to_string_lossy().replace('\\', "/");
+            if let Some(rest) = f.strip_prefix(&cwd).and_then(|r| r.strip_prefix('/')) {
+                return rest.to_string();
+            }
+            // through a symlink (macOS /tmp -> /private/tmp): compare real paths
+            if let Ok(real) = Path::new(f).canonicalize() {
+                let real = real.to_string_lossy().replace('\\', "/");
+                if let Some(rest) = real.strip_prefix(&cwd).and_then(|r| r.strip_prefix('/')) {
+                    return rest.to_string();
+                }
+            }
+        }
+    }
+    f.to_string()
 }
 
 /// The message without the learned detector's score, which changes when the model is retrained.
@@ -62,15 +79,9 @@ fn key(file: &str, issue: &Issue) -> Key {
 }
 
 impl Baseline {
-    /// What the reports hold right now.
-    pub fn record(reports: &[FileReport]) -> Baseline {
-        let mut counts = HashMap::new();
-        for r in reports {
-            for issue in &r.result.issues {
-                *counts.entry(key(&r.file, issue)).or_insert(0) += 1;
-            }
-        }
-        Baseline { counts }
+    /// Record one more finding in `file`. Findings with the same identity add up.
+    pub fn add(&mut self, file: &str, issue: &Issue) {
+        *self.counts.entry(key(file, issue)).or_insert(0) += 1;
     }
 
     pub fn read(path: &str) -> Result<Baseline, String> {
@@ -138,7 +149,7 @@ impl Baseline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pipechecker::Severity;
+    use crate::Severity;
 
     fn issue(code: &'static str, message: &str) -> Issue {
         Issue::for_job_with_code(Severity::Warning, message, "build", 3, 1, None, code)
@@ -207,6 +218,53 @@ mod tests {
                 &issue("PC006", "env 'Y' may contain a hardcoded secret")
             )
         );
+    }
+
+    #[test]
+    fn an_absolute_path_under_the_current_folder_is_the_same_file_as_the_relative_one() {
+        let cwd = std::env::current_dir().unwrap();
+        let abs = cwd.join("src/lib.rs");
+        let abs = abs.to_string_lossy().to_string();
+        assert_eq!(normal_path(&abs), "src/lib.rs");
+        assert_eq!(normal_path("./src/lib.rs"), "src/lib.rs");
+        assert_eq!(normal_path("src\\lib.rs"), "src/lib.rs");
+        // outside the current folder it stays as given
+        assert_eq!(normal_path("/elsewhere/x.yml"), "/elsewhere/x.yml");
+    }
+
+    #[test]
+    fn add_counts_findings_and_a_second_one_needs_its_own_entry() {
+        let mut b = Baseline::default();
+        b.add("a.yml", &issue("PC011", "no timeout"));
+        let mut now = vec![issue("PC011", "no timeout"), issue("PC011", "no timeout")];
+        assert_eq!(b.filter("a.yml", &mut now), 1);
+        let mut b = Baseline::default();
+        b.add("a.yml", &issue("PC011", "no timeout"));
+        b.add("a.yml", &issue("PC011", "no timeout"));
+        assert_eq!(b.total(), 2);
+        let mut now = vec![issue("PC011", "no timeout"), issue("PC011", "no timeout")];
+        assert_eq!(b.filter("a.yml", &mut now), 2);
+    }
+
+    #[test]
+    fn a_file_written_with_an_absolute_path_still_matches_the_relative_one() {
+        // baselines made by 0.6.4 with `pipechecker --write-baseline F /abs/path.yml` hold absolute paths
+        let cwd = std::env::current_dir()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let dir = std::env::temp_dir().join(format!("pc_baseline_abs_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.json").to_string_lossy().into_owned();
+        let doc = serde_json::json!({"version": 1, "findings": [
+            {"file": format!("{cwd}/src/a.yml"), "code": "PC011", "job": "build", "message": "no timeout", "count": 1}
+        ]});
+        fs::write(&path, doc.to_string()).unwrap();
+        let mut b = Baseline::read(&path).unwrap();
+        let mut now = vec![issue("PC011", "no timeout")];
+        assert_eq!(b.filter("src/a.yml", &mut now), 1);
+        assert!(now.is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -65,6 +65,85 @@ fn job_line(lines: &[&str], job: &str) -> Option<usize> {
         .map(|(i, _)| i + 1)
 }
 
+/// A comment added to a file so that one finding stops being reported.
+pub struct Suppression {
+    /// The whole file with the comment line in it; every other byte is as it was.
+    pub text: String,
+    /// The 1-based line the comment takes in `text`.
+    pub line: usize,
+    /// The comment, without its line ending.
+    pub comment: String,
+    /// What it silences, in words.
+    pub scope: String,
+}
+
+/// `source` with `comment` as a new line before the 0-based line `at`, in the file's own line-ending style.
+fn insert_line(source: &str, at: usize, comment: &str) -> String {
+    let eol = if source.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let offset: usize = source.split_inclusive('\n').take(at).map(str::len).sum();
+    let mut out = String::with_capacity(source.len() + comment.len() + 2);
+    out.push_str(&source[..offset]);
+    // a last line with no ending needs one before something follows it
+    if offset == source.len() && offset > 0 && !source.ends_with('\n') {
+        out.push_str(eol);
+    }
+    out.push_str(comment);
+    out.push_str(eol);
+    out.push_str(&source[offset..]);
+    out
+}
+
+/// Add the comment that silences `issue`, the way this module reads them: above the finding's job when it has one
+/// (silencing that code for every finding in the job), otherwise `ignore-file` at the top. A line inside a
+/// multi-line value is never touched. The result is checked by running the same matching `apply` uses, so a
+/// comment that would not work is never returned.
+pub fn add_comment(source: &str, issue: &Issue) -> Result<Suppression, String> {
+    let code = issue
+        .rule_code
+        .ok_or("this finding has no rule code, so no comment can name it")?;
+    let lines: Vec<&str> = source.lines().collect();
+    let job = issue
+        .location
+        .as_ref()
+        .and_then(|l| l.job.as_deref())
+        .filter(|j| !j.is_empty());
+    let mut tries: Vec<(usize, String, String)> = Vec::new();
+    if let Some((job, header)) = job.and_then(|j| job_line(&lines, j).map(|h| (j, h))) {
+        let indent: String = lines[header - 1]
+            .chars()
+            .take_while(|c| c.is_whitespace())
+            .collect();
+        tries.push((
+            header - 1,
+            format!("{indent}# pipechecker: ignore {code}"),
+            format!("{code} for every finding in job '{job}'"),
+        ));
+    }
+    tries.push((
+        0,
+        format!("# pipechecker: ignore-file {code}"),
+        format!("{code} everywhere in this file"),
+    ));
+    for (at, comment, scope) in tries {
+        let text = insert_line(source, at, &comment);
+        let mut probe = vec![issue.clone()];
+        apply(&text, &mut probe);
+        if probe.is_empty() {
+            return Ok(Suppression {
+                text,
+                line: at + 1,
+                comment,
+                scope,
+            });
+        }
+    }
+    Err("no comment would silence this finding".into())
+}
+
 /// Drop every finding the file's own comments silence.
 pub(crate) fn apply(source: &str, issues: &mut Vec<Issue>) {
     if !source.contains("pipechecker:") {
@@ -118,6 +197,81 @@ mod tests {
 
     fn issue(code: &'static str, job: &str, line: usize) -> Issue {
         Issue::for_job_with_code(Severity::Warning, "m", job, line, 1, None, code)
+    }
+
+    fn found(code: &'static str, job: &str) -> Issue {
+        issue(code, job, 4)
+    }
+
+    const FLOW: &str = "name: x\non: push\njobs:\n  # keep this one\n  build:\n    runs-on: x\n    steps:\n      - run: a\n  other:\n    runs-on: x\n";
+
+    #[test]
+    fn a_job_finding_gets_a_comment_right_above_the_job_at_its_indent() {
+        let s = add_comment(FLOW, &found("PC011", "build")).unwrap();
+        assert_eq!(s.line, 5);
+        assert_eq!(s.comment, "  # pipechecker: ignore PC011");
+        assert!(s.scope.contains("job 'build'"));
+        assert_eq!(
+            s.text,
+            FLOW.replace("  build:", "  # pipechecker: ignore PC011\n  build:")
+        );
+        let mut v = vec![
+            found("PC011", "build"),
+            found("PC014", "build"),
+            found("PC011", "other"),
+        ];
+        apply(&s.text, &mut v);
+        let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
+        assert_eq!(left, ["PC014", "PC011"]);
+    }
+
+    #[test]
+    fn a_finding_with_no_job_gets_ignore_file_at_the_top() {
+        let no_job = Issue::with_code(Severity::Info, "m", None, "PC021");
+        let s = add_comment(FLOW, &no_job).unwrap();
+        assert_eq!(s.line, 1);
+        assert_eq!(s.comment, "# pipechecker: ignore-file PC021");
+        assert!(s
+            .text
+            .starts_with("# pipechecker: ignore-file PC021\nname: x\n"));
+        assert_eq!(&s.text[s.comment.len() + 1..], FLOW);
+    }
+
+    #[test]
+    fn a_job_that_cannot_be_found_falls_back_to_the_whole_file() {
+        let s = add_comment(FLOW, &found("PC011", "vanished")).unwrap();
+        assert_eq!(s.line, 1);
+        assert!(s.scope.contains("everywhere in this file"));
+    }
+
+    #[test]
+    fn crlf_files_get_a_crlf_comment_and_nothing_else_changes() {
+        let crlf = FLOW.replace('\n', "\r\n");
+        let s = add_comment(&crlf, &found("PC011", "build")).unwrap();
+        assert_eq!(
+            s.text,
+            crlf.replace("  build:", "  # pipechecker: ignore PC011\r\n  build:")
+        );
+    }
+
+    #[test]
+    fn a_file_with_no_final_newline_stays_valid() {
+        let src = "build:\n  runs-on: x";
+        let no_job = Issue::with_code(Severity::Info, "m", None, "PC021");
+        let s = add_comment(src, &no_job).unwrap();
+        assert_eq!(
+            s.text,
+            "# pipechecker: ignore-file PC021\nbuild:\n  runs-on: x"
+        );
+        assert!(add_comment("", &no_job).unwrap().text.ends_with('\n'));
+    }
+
+    #[test]
+    fn a_finding_without_a_code_is_refused() {
+        let plain = Issue::for_job_with_code(Severity::Info, "m", "build", 4, 1, None, "PC011");
+        let mut codeless = plain.clone();
+        codeless.rule_code = None;
+        assert!(add_comment(FLOW, &codeless).is_err());
     }
 
     const SRC: &str = "jobs:\n  # pipechecker: ignore PC011, PC014 -- we know\n  build:\n    runs-on: x\n    steps:\n      - run: a\n  other:\n    runs-on: x\n";

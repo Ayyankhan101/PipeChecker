@@ -82,7 +82,11 @@ pub fn parse(content: &str) -> Result<Pipeline> {
 
     let mut jobs = Vec::new();
 
-    for (job_id, job_val) in workflow.jobs {
+    // The workflow's jobs arrive in a hash map, whose order changes from run to run. Sort them so every
+    // check reports its findings in the same order each time.
+    let mut entries: Vec<_> = workflow.jobs.into_iter().collect();
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    for (job_id, job_val) in entries {
         let job_map = job_val
             .as_mapping()
             .cloned()

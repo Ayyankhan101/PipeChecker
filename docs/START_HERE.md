@@ -97,12 +97,13 @@ On 31,667 real values from about 3,300 public workflows the old rule raised 1,34
            with: { strict: "true" }
    ```
 
-### Three ways to look at the same findings
+### Four ways to look at the same findings
 
 | Command | What you get |
 |---|---|
 | `pipechecker` | A text report with line numbers and fixes |
 | `pipechecker gui` | A browser dashboard on your own computer: pick a folder, see every pipeline's problems, its jobs as an animated graph, a terminal that runs the real command, and for every value that could be a password the old rule next to the neural network. Light and dark follow your system |
+| `pipechecker tui` | A findings browser in the terminal: files, findings and the source around each one. It can preview a fix, silence a finding with a comment, record it in a baseline and open your editor at the line. Press `?` for the keys |
 | `pipechecker hack` | An animated terminal scan with the job graph and the 64 neurons firing. It needs a terminal at least 100 by 34 |
 
 ### I want to…
