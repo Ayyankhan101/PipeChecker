@@ -1,10 +1,9 @@
-mod baseline;
 mod gitdiff;
 mod report;
 mod timing;
 
-use baseline::Baseline;
 use clap::Parser;
+use pipechecker::baseline::Baseline;
 use pipechecker::{
     audit_file, audit_file_with_history, config, discover_workflows, rule_codes, AuditOptions,
     Config, DiscoveryOptions, RunHistory,
@@ -714,6 +713,17 @@ fn audit_options(cli: &Cli, config: &Config) -> AuditOptions {
     }
 }
 
+/// What the reports hold right now, as a baseline.
+fn record_baseline(reports: &[FileReport]) -> Baseline {
+    let mut baseline = Baseline::default();
+    for r in reports {
+        for issue in &r.result.issues {
+            baseline.add(&r.file, issue);
+        }
+    }
+    baseline
+}
+
 /// Audit every target and apply, in this order: the rule-code levels from the config file, then the
 /// baseline. (Comments in the file itself are applied by the audit.) Returns the reports and whether
 /// any file could not be read or parsed.
@@ -985,7 +995,7 @@ fn main() {
         audit_targets(&plan, &config, options, baseline.as_mut(), cli.verbose);
 
     if let Some(path) = &cli.write_baseline {
-        let recorded = Baseline::record(&reports);
+        let recorded = record_baseline(&reports);
         recorded.write(path).unwrap_or_else(|e| usage_error(e));
         eprintln!(
             "Baseline written to {path}: {} finding(s) in {} file(s). From now on, run with --baseline {path} to fail only on new findings.",

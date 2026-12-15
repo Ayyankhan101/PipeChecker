@@ -6,8 +6,7 @@
 //! when the model is retrained). The same finding twice in a job counts twice: a baseline of one never
 //! hides a second one.
 
-use crate::report::FileReport;
-use pipechecker::Issue;
+use crate::Issue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -62,15 +61,9 @@ fn key(file: &str, issue: &Issue) -> Key {
 }
 
 impl Baseline {
-    /// What the reports hold right now.
-    pub fn record(reports: &[FileReport]) -> Baseline {
-        let mut counts = HashMap::new();
-        for r in reports {
-            for issue in &r.result.issues {
-                *counts.entry(key(&r.file, issue)).or_insert(0) += 1;
-            }
-        }
-        Baseline { counts }
+    /// Record one more finding in `file`. Findings with the same identity add up.
+    pub fn add(&mut self, file: &str, issue: &Issue) {
+        *self.counts.entry(key(file, issue)).or_insert(0) += 1;
     }
 
     pub fn read(path: &str) -> Result<Baseline, String> {
@@ -138,7 +131,7 @@ impl Baseline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pipechecker::Severity;
+    use crate::Severity;
 
     fn issue(code: &'static str, message: &str) -> Issue {
         Issue::for_job_with_code(Severity::Warning, message, "build", 3, 1, None, code)
@@ -207,6 +200,20 @@ mod tests {
                 &issue("PC006", "env 'Y' may contain a hardcoded secret")
             )
         );
+    }
+
+    #[test]
+    fn add_counts_findings_and_a_second_one_needs_its_own_entry() {
+        let mut b = Baseline::default();
+        b.add("a.yml", &issue("PC011", "no timeout"));
+        let mut now = vec![issue("PC011", "no timeout"), issue("PC011", "no timeout")];
+        assert_eq!(b.filter("a.yml", &mut now), 1);
+        let mut b = Baseline::default();
+        b.add("a.yml", &issue("PC011", "no timeout"));
+        b.add("a.yml", &issue("PC011", "no timeout"));
+        assert_eq!(b.total(), 2);
+        let mut now = vec![issue("PC011", "no timeout"), issue("PC011", "no timeout")];
+        assert_eq!(b.filter("a.yml", &mut now), 2);
     }
 
     #[test]

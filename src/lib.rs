@@ -24,6 +24,8 @@ use std::path::Path;
 use std::time::Instant;
 
 pub mod auditors;
+#[doc(hidden)]
+pub mod baseline;
 pub mod config;
 pub mod error;
 pub mod fix;
