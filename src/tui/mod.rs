@@ -3,8 +3,9 @@
 //! The model in this file has no terminal in it: it audits files with the same options the command line uses,
 //! holds the selection and the filters, and answers `key` presses. `ui` draws it, so every screen can be tested
 //! with a fake terminal. `r` audits everything again, and the run loop does the same when a listed file changes on
-//! disk, keeping the cursor on the same finding. The one thing here that writes a workflow file is `f`: it shows the
-//! fix as a diff first, and only `y` writes it, after copying the old file into `.pipechecker-backups/`.
+//! disk, keeping the cursor on the same finding. Three keys change something on disk, and each shows exactly what it
+//! will do first; only `y` goes ahead: `f` fixes the file, `s` adds the comment that silences the finding, and `b`
+//! records the finding in the baseline file. The first two copy the old workflow file into `.pipechecker-backups/`.
 
 mod ui;
 
@@ -19,8 +20,13 @@ use crossterm::{
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
 
+use crate::baseline::Baseline;
 use crate::fix::{fix_content, fixed_text};
+use crate::suppress;
 use crate::{audit_file, files_in_folder, gui_ops, AuditOptions, Config, Issue, Severity};
+
+/// Where `b` keeps the baseline when none was named; the same name the README uses.
+pub const DEFAULT_BASELINE: &str = ".pipechecker-baseline.json";
 
 /// One workflow file, audited.
 pub struct FileEntry {
@@ -32,36 +38,59 @@ pub struct FileEntry {
     pub error: Option<String>,
     /// When the file was last modified as of the audit; `changed` compares it with the disk.
     pub modified: Option<SystemTime>,
+    /// How many findings the baseline file hid from this file.
+    pub baselined: usize,
 }
 
-/// One line the fix would change.
+/// One line a change would add (`old` empty) or replace.
 pub struct Edit {
     pub line: usize,
     pub old: String,
     pub new: String,
 }
 
-/// A fix waiting for `y` or `n`. Nothing has been written while this exists.
-pub struct FixPreview {
-    pub path: String,
-    /// The file as the preview was built from it; `y` refuses to write if the file no longer matches.
-    original: String,
-    fixed: String,
-    pub fixes: usize,
-    pub edits: Vec<Edit>,
-    pub warnings: Vec<String>,
-    pub scroll: usize,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Fix,
+    Suppress,
+    Baseline,
 }
 
-impl FixPreview {
+/// A change waiting for `y` or `n`. Nothing has been written while this exists.
+pub struct Preview {
+    pub kind: Kind,
+    /// The workflow file the change is about.
+    pub path: String,
+    /// How many fixes (for `Kind::Fix`); 1 otherwise.
+    pub count: usize,
+    pub edits: Vec<Edit>,
+    /// A heading and lines under the diff: what the fix leaves alone, or how far a suppression reaches.
+    pub notes_title: &'static str,
+    pub notes: Vec<String>,
+    pub scroll: usize,
+    /// The file as the preview was built from it; `y` refuses to write if the file no longer matches.
+    original: String,
+    /// What the file becomes (`Fix` and `Suppress`).
+    updated: String,
+    /// The finding to record, and the baseline file to record it in (`Baseline`).
+    issue: Option<Issue>,
+    store: String,
+}
+
+impl Preview {
     /// How many lines the diff body takes, for scrolling.
     pub fn body_len(&self) -> usize {
-        let warn = if self.warnings.is_empty() {
+        let notes = if self.notes.is_empty() {
             0
         } else {
-            self.warnings.len() + 1
+            self.notes.len() + 1
         };
-        self.edits.len() * 2 + warn
+        let diff: usize = self
+            .edits
+            .iter()
+            .map(|e| if e.old.is_empty() { 1 } else { 2 })
+            .sum();
+        diff + notes
     }
 }
 
@@ -82,8 +111,10 @@ pub struct App {
     pub searching: bool,
     /// One line for the footer, cleared by the next key press.
     pub notice: Option<String>,
-    /// The fix being previewed, if any. While it is open, keys answer it and nothing else.
-    pub fix: Option<FixPreview>,
+    /// The change being previewed, if any. While it is open, keys answer it and nothing else.
+    pub preview: Option<Preview>,
+    /// The baseline file in use: named on the command line, found in the current folder, or created by `b`.
+    baseline: Option<String>,
     target: Option<String>,
 }
 
@@ -100,13 +131,21 @@ fn line_of(issue: &Issue) -> usize {
 }
 
 /// Audit one file the way `pipechecker FILE` does: the file's own comments, then the config file's rule levels.
-fn load_entry(path: &str, options: AuditOptions, config: &Config) -> FileEntry {
+fn load_entry(
+    path: &str,
+    options: AuditOptions,
+    config: &Config,
+    baseline: &mut Option<Baseline>,
+) -> FileEntry {
     // Read the time first, so an edit made during the audit is noticed as a change afterwards.
     let modified = modified_at(path);
     let source = std::fs::read_to_string(path).unwrap_or_default();
     match audit_file(path, options) {
         Ok(mut result) => {
             config.apply_levels(&mut result.issues);
+            let baselined = baseline
+                .as_mut()
+                .map_or(0, |b| b.filter(path, &mut result.issues));
             result
                 .issues
                 .sort_by_key(|i| (rank(&i.severity), line_of(i), i.rule_code));
@@ -116,6 +155,7 @@ fn load_entry(path: &str, options: AuditOptions, config: &Config) -> FileEntry {
                 issues: result.issues,
                 error: None,
                 modified,
+                baselined,
             }
         }
         Err(e) => FileEntry {
@@ -124,6 +164,7 @@ fn load_entry(path: &str, options: AuditOptions, config: &Config) -> FileEntry {
             issues: Vec::new(),
             error: Some(e.to_string()),
             modified,
+            baselined: 0,
         },
     }
 }
@@ -156,8 +197,19 @@ fn fingerprint(issue: &Issue) -> (Option<&'static str>, Option<String>, String) 
 }
 
 /// Audit every file `target` names: one workflow file, a folder to search, or (None) the current folder.
-fn scan(target: Option<&str>) -> Result<Vec<FileEntry>, String> {
+fn scan(target: Option<&str>, baseline: Option<&str>) -> Result<Vec<FileEntry>, String> {
     let config = crate::config::try_load()?;
+    // Read fresh on every scan, like the command line reads it on every run. A file that is not there yet is an
+    // empty baseline: `b` creates it.
+    let mut baseline = baseline
+        .map(|p| {
+            if Path::new(p).exists() {
+                Baseline::read(p)
+            } else {
+                Ok(Baseline::default())
+            }
+        })
+        .transpose()?;
     let options = AuditOptions {
         check_docker_images: true,
         strict_mode: false,
@@ -173,15 +225,23 @@ fn scan(target: Option<&str>) -> Result<Vec<FileEntry>, String> {
     Ok(paths
         .iter()
         .filter(|p| !(multi && config.should_ignore(p)))
-        .map(|p| load_entry(p, options, &config))
+        .map(|p| load_entry(p, options, &config, &mut baseline))
         .collect())
 }
 
 impl App {
     /// Build the browser for `target`: one workflow file, a folder to search, or (None) the current folder.
     pub fn open(target: Option<&str>) -> Result<App, String> {
-        let mut app = App::from_files(scan(target)?);
+        App::open_with(target, None)
+    }
+
+    /// Like `open`, hiding the findings the baseline file at `baseline` already records, the way
+    /// `pipechecker --baseline FILE` does. An unreadable baseline is an error, as on the command line; one that does
+    /// not exist yet is empty, and `b` creates it.
+    pub fn open_with(target: Option<&str>, baseline: Option<&str>) -> Result<App, String> {
+        let mut app = App::from_files(scan(target, baseline)?);
         app.target = target.map(str::to_string);
+        app.baseline = baseline.map(str::to_string);
         Ok(app)
     }
 
@@ -195,7 +255,8 @@ impl App {
             query: String::new(),
             searching: false,
             notice: None,
-            fix: None,
+            preview: None,
+            baseline: None,
             target: None,
         }
     }
@@ -211,7 +272,7 @@ impl App {
     /// Audit everything again. The cursor stays on the same file and, when it is still reported, the same finding;
     /// the pane, the severity filter and the search are kept. On failure the old results stay on screen.
     pub fn rescan(&mut self) -> Result<(), String> {
-        let files = scan(self.target.as_deref())?;
+        let files = scan(self.target.as_deref(), self.baseline.as_deref())?;
         let path = self.current_file().map(|f| f.path.clone());
         let finding = self.selected_issue().map(fingerprint);
         let old_sel = self.finding_sel;
@@ -234,20 +295,26 @@ impl App {
         Ok(())
     }
 
-    /// Build the fix for the selected file and open the preview. Reads the file from disk, not from the audit,
-    /// so what is shown is what `y` would change.
-    pub fn preview_fix(&mut self) {
+    /// Read the selected file from disk, not from the audit, so a preview shows what `y` would change.
+    fn selected_source(&mut self) -> Option<(String, String)> {
         let Some(file) = self.current_file() else {
             self.notice = Some("no file selected".into());
-            return;
+            return None;
         };
         let path = file.path.clone();
-        let original = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Some((path, text)),
             Err(e) => {
                 self.notice = Some(format!("cannot read {path}: {e}"));
-                return;
+                None
             }
+        }
+    }
+
+    /// Build the fix for the selected file and open the preview.
+    pub fn preview_fix(&mut self) {
+        let Some((path, original)) = self.selected_source() else {
+            return;
         };
         let result = fix_content(&original);
         let warnings: Vec<String> = result
@@ -264,10 +331,10 @@ impl App {
             });
             return;
         }
-        let fixed = fixed_text(&original, &result);
+        let updated = fixed_text(&original, &result);
         let edits = original
             .lines()
-            .zip(fixed.lines())
+            .zip(updated.lines())
             .enumerate()
             .filter(|(_, (old, new))| old != new)
             .map(|(n, (old, new))| Edit {
@@ -276,42 +343,130 @@ impl App {
                 new: new.to_string(),
             })
             .collect();
-        self.fix = Some(FixPreview {
+        self.preview = Some(Preview {
+            kind: Kind::Fix,
             path,
-            original,
-            fixed,
-            fixes: result.fixed,
+            count: result.fixed,
             edits,
-            warnings,
+            notes_title: "left alone:",
+            notes: warnings,
             scroll: 0,
+            original,
+            updated,
+            issue: None,
+            store: String::new(),
         });
     }
 
-    /// Write the previewed fix, after a backup. Refuses (and writes nothing) when the file changed since the
-    /// preview or the backup could not be made.
-    fn apply_fix(&mut self) {
-        let Some(preview) = self.fix.take() else {
+    /// Open the preview of the comment that silences the selected finding.
+    pub fn preview_suppress(&mut self) {
+        let Some(issue) = self.selected_issue().cloned() else {
+            self.notice = Some("no finding selected".into());
             return;
         };
+        let Some((path, original)) = self.selected_source() else {
+            return;
+        };
+        match suppress::add_comment(&original, &issue) {
+            Ok(s) => {
+                self.preview = Some(Preview {
+                    kind: Kind::Suppress,
+                    path,
+                    count: 1,
+                    edits: vec![Edit {
+                        line: s.line,
+                        old: String::new(),
+                        new: s.comment,
+                    }],
+                    notes_title: "silences:",
+                    notes: vec![s.scope],
+                    scroll: 0,
+                    original,
+                    updated: s.text,
+                    issue: None,
+                    store: String::new(),
+                });
+            }
+            Err(e) => self.notice = Some(format!("cannot suppress: {e}")),
+        }
+    }
+
+    /// Open the preview of recording the selected finding in the baseline file.
+    pub fn preview_baseline(&mut self) {
+        let Some(issue) = self.selected_issue().cloned() else {
+            self.notice = Some("no finding selected".into());
+            return;
+        };
+        let Some(path) = self.current_file().map(|f| f.path.clone()) else {
+            return;
+        };
+        let store = self
+            .baseline
+            .clone()
+            .unwrap_or_else(|| DEFAULT_BASELINE.to_string());
+        let job = issue
+            .location
+            .as_ref()
+            .and_then(|l| l.job.as_deref())
+            .unwrap_or("-");
+        self.preview = Some(Preview {
+            kind: Kind::Baseline,
+            count: 1,
+            edits: vec![Edit {
+                line: 0,
+                old: String::new(),
+                new: format!(
+                    "{}  job {job}  {}",
+                    issue.rule_code.unwrap_or("-"),
+                    issue.message
+                ),
+            }],
+            notes_title: "then:",
+            notes: vec![
+                format!("this finding in {path} stops being reported"),
+                format!("pipechecker --baseline {store} hides it too; without that flag it stays"),
+            ],
+            scroll: 0,
+            original: String::new(),
+            updated: String::new(),
+            issue: Some(issue),
+            store,
+            path,
+        });
+    }
+
+    /// Carry out the open preview. Writes nothing when the file changed since the preview or the backup failed.
+    fn apply_preview(&mut self) {
+        let Some(preview) = self.preview.take() else {
+            return;
+        };
+        let said = match preview.kind {
+            Kind::Baseline => self.record_in_baseline(&preview),
+            Kind::Fix | Kind::Suppress => self.write_workflow(&preview),
+        };
+        if let Some(said) = said {
+            self.notice = Some(said);
+        }
+    }
+
+    /// Back up the workflow file and write the new text. `None` when it already said why it did not (a rescan notice).
+    fn write_workflow(&mut self, preview: &Preview) -> Option<String> {
         let name = &preview.path;
         if std::fs::read_to_string(name).ok().as_deref() != Some(preview.original.as_str()) {
             let _ = self.rescan();
-            self.notice = Some(format!(
+            return Some(format!(
                 "{name} changed since the preview: nothing written, rescanned"
             ));
-            return;
         }
         let file = Path::new(name)
             .canonicalize()
             .unwrap_or_else(|_| PathBuf::from(name));
         let (base, in_cwd) = backup_base(&file);
         let Some(kept) = gui_ops::backup(&base, &file) else {
-            self.notice = Some(format!("could not back up {name}: nothing written"));
-            return;
+            return Some(format!("could not back up {name}: nothing written"));
         };
-        if let Err(e) = std::fs::write(&file, &preview.fixed) {
-            self.notice = Some(format!("could not write {name}: {e}"));
-            return;
+        if let Err(e) = std::fs::write(&file, &preview.updated) {
+            return Some(format!("could not write {name}: {e}"));
         }
         // Short when it sits under the current folder; otherwise say which folder holds it.
         let kept = if in_cwd {
@@ -319,28 +474,58 @@ impl App {
         } else {
             format!("{} in {}", kept, base.display())
         };
-        let said = match self.rescan() {
-            Ok(()) => format!("fixed {} in {name}, backup {kept}", preview.fixes),
-            Err(e) => format!("fixed {name}, but the rescan failed: {e}"),
+        let what = match preview.kind {
+            Kind::Fix => format!("fixed {} in {name}", preview.count),
+            _ => format!("added a comment to {name}"),
         };
-        self.notice = Some(said);
+        Some(match self.rescan() {
+            Ok(()) => format!("{what}, backup {kept}"),
+            Err(e) => format!("{what}, but the rescan failed: {e}"),
+        })
     }
 
-    fn fix_key(&mut self, code: KeyCode) {
+    /// Add the previewed finding to the baseline file (created if it is not there) and rescan.
+    fn record_in_baseline(&mut self, preview: &Preview) -> Option<String> {
+        let issue = preview.issue.as_ref()?;
+        let store = &preview.store;
+        let mut baseline = if Path::new(store).exists() {
+            match Baseline::read(store) {
+                Ok(b) => b,
+                Err(e) => return Some(format!("{e}: nothing written")),
+            }
+        } else {
+            Baseline::default()
+        };
+        baseline.add(&preview.path, issue);
+        if let Err(e) = baseline.write(store) {
+            return Some(format!("{e}: nothing written"));
+        }
+        self.baseline = Some(store.clone());
+        Some(match self.rescan() {
+            Ok(()) => format!(
+                "baselined {} in {}: recorded in {store}",
+                issue.rule_code.unwrap_or("finding"),
+                preview.path
+            ),
+            Err(e) => format!("recorded in {store}, but the rescan failed: {e}"),
+        })
+    }
+
+    fn preview_key(&mut self, code: KeyCode) {
         match code {
-            // Only `y` writes. Enter means "switch pane" everywhere else, so it must not write here.
-            KeyCode::Char('y') => self.apply_fix(),
+            // Only `y` goes ahead. Enter means "switch pane" everywhere else, so it must not write here.
+            KeyCode::Char('y') => self.apply_preview(),
             KeyCode::Char('n') | KeyCode::Esc | KeyCode::Char('q') => {
-                self.fix = None;
-                self.notice = Some("fix cancelled: nothing written".into());
+                self.preview = None;
+                self.notice = Some("cancelled: nothing written".into());
             }
             KeyCode::Down | KeyCode::Char('j') => {
-                if let Some(p) = &mut self.fix {
+                if let Some(p) = &mut self.preview {
                     p.scroll = (p.scroll + 1).min(p.body_len().saturating_sub(1));
                 }
             }
             KeyCode::Up | KeyCode::Char('k') => {
-                if let Some(p) = &mut self.fix {
+                if let Some(p) = &mut self.preview {
                     p.scroll = p.scroll.saturating_sub(1);
                 }
             }
@@ -444,8 +629,8 @@ impl App {
     /// Handle a key; returns false to quit.
     pub fn key(&mut self, code: KeyCode) -> bool {
         self.notice = None;
-        if self.fix.is_some() {
-            self.fix_key(code);
+        if self.preview.is_some() {
+            self.preview_key(code);
             return true;
         }
         if self.searching {
@@ -491,6 +676,8 @@ impl App {
             KeyCode::Char('/') => self.searching = true,
             KeyCode::Char('r') => self.reload("rescanned"),
             KeyCode::Char('f') => self.preview_fix(),
+            KeyCode::Char('s') => self.preview_suppress(),
+            KeyCode::Char('b') => self.preview_baseline(),
             _ => {}
         }
         true
@@ -516,12 +703,16 @@ impl Drop for RawGuard {
 }
 
 /// Run the interactive browser until the user quits.
-pub fn run(target: Option<&str>) -> io::Result<()> {
+pub fn run(target: Option<&str>, baseline: Option<&str>) -> io::Result<()> {
     if !io::stdout().is_terminal() {
         eprintln!("pipechecker tui needs an interactive terminal");
         std::process::exit(2);
     }
-    let app = App::open(target).unwrap_or_else(|e| {
+    // Named on the command line, else the conventional file when it is there; `b` creates it otherwise.
+    let found = Path::new(DEFAULT_BASELINE)
+        .exists()
+        .then_some(DEFAULT_BASELINE);
+    let app = App::open_with(target, baseline.or(found)).unwrap_or_else(|e| {
         eprintln!("pipechecker: {e}");
         std::process::exit(2);
     });
@@ -579,6 +770,7 @@ mod tests {
             issues,
             error: None,
             modified: None,
+            baselined: 0,
         }
     }
 
@@ -896,13 +1088,13 @@ mod tests {
         dir.write("a.yml", UNPINNED);
         let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
         app.key(KeyCode::Char('f'));
-        let p = app.fix.as_ref().expect("a preview opens");
-        assert_eq!(p.fixes, 1);
+        let p = app.preview.as_ref().expect("a preview opens");
+        assert_eq!(p.count, 1);
         assert_eq!(p.edits.len(), 1);
         assert_eq!(p.edits[0].line, 6);
         assert!(p.edits[0].old.contains("actions/checkout"));
         assert!(p.edits[0].new.contains("actions/checkout@v7"));
-        assert_eq!(p.warnings.len(), 1);
+        assert_eq!(p.notes.len(), 1);
         assert_eq!(
             std::fs::read_to_string(dir.path("a.yml")).unwrap(),
             UNPINNED
@@ -921,7 +1113,7 @@ mod tests {
             let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
             app.key(KeyCode::Char('f'));
             assert!(app.key(decline), "declining must not quit the program");
-            assert!(app.fix.is_none());
+            assert!(app.preview.is_none());
             assert!(app.notice.as_deref().unwrap().contains("nothing written"));
             assert_eq!(
                 std::fs::read(dir.path("a.yml")).unwrap(),
@@ -939,7 +1131,7 @@ mod tests {
         let before = app.files[0].issues.len();
         app.key(KeyCode::Char('f'));
         app.key(KeyCode::Char('y'));
-        assert!(app.fix.is_none());
+        assert!(app.preview.is_none());
         let written = std::fs::read_to_string(dir.path("a.yml")).unwrap();
         assert!(written.contains("actions/checkout@v7"));
         assert!(
@@ -962,7 +1154,7 @@ mod tests {
         );
         // Nothing is left to fix, and the folder of backups is not mistaken for workflows.
         app.key(KeyCode::Char('f'));
-        assert!(app.fix.is_none());
+        assert!(app.preview.is_none());
         assert!(app.notice.as_deref().unwrap().contains("nothing to fix"));
     }
 
@@ -982,7 +1174,7 @@ mod tests {
             .unwrap()
             .contains("changed since the preview"));
         assert!(!dir.0.join(".pipechecker-backups").exists());
-        assert!(app.fix.is_none());
+        assert!(app.preview.is_none());
     }
 
     #[test]
@@ -991,7 +1183,7 @@ mod tests {
         dir.write("a.yml", CLEAN);
         let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
         app.key(KeyCode::Char('f'));
-        assert!(app.fix.is_none());
+        assert!(app.preview.is_none());
         assert!(app.notice.as_deref().unwrap().contains("nothing to fix"));
     }
 
@@ -1010,19 +1202,19 @@ mod tests {
         for _ in 0..500 {
             app.key(KeyCode::Down);
         }
-        let p = app.fix.as_ref().unwrap();
+        let p = app.preview.as_ref().unwrap();
         assert_eq!(p.scroll, p.body_len() - 1);
         for _ in 0..500 {
             app.key(KeyCode::Up);
         }
-        assert_eq!(app.fix.as_ref().unwrap().scroll, 0);
+        assert_eq!(app.preview.as_ref().unwrap().scroll, 0);
         for (w, h) in [(120, 40), (80, 24), (40, 10), (30, 8), (10, 3)] {
             let _ = frame(&app, w, h);
         }
         // Other keys do nothing while the question is open.
         app.key(KeyCode::Char('r'));
         app.key(KeyCode::Char('/'));
-        assert!(app.fix.is_some() && !app.searching);
+        assert!(app.preview.is_some() && !app.searching);
     }
 
     #[test]
@@ -1032,7 +1224,7 @@ mod tests {
         let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
         app.key(KeyCode::Char('/'));
         app.key(KeyCode::Char('f'));
-        assert!(app.fix.is_none());
+        assert!(app.preview.is_none());
         assert_eq!(app.query, "f");
     }
 
@@ -1043,7 +1235,7 @@ mod tests {
         let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
         app.key(KeyCode::Char('f'));
         app.key(KeyCode::Enter);
-        assert!(app.fix.is_some(), "the question is still open");
+        assert!(app.preview.is_some(), "the question is still open");
         assert_eq!(
             std::fs::read(dir.path("a.yml")).unwrap(),
             UNPINNED.as_bytes()
@@ -1058,11 +1250,232 @@ mod tests {
         dir.write("a.yml", &crlf);
         let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
         app.key(KeyCode::Char('f'));
-        assert_eq!(app.fix.as_ref().unwrap().edits.len(), 1);
+        assert_eq!(app.preview.as_ref().unwrap().edits.len(), 1);
         app.key(KeyCode::Char('y'));
         assert_eq!(
             std::fs::read_to_string(dir.path("a.yml")).unwrap(),
             crlf.replace("actions/checkout", "actions/checkout@v7")
         );
+    }
+
+    /// Move the cursor to the first finding of rule `code` in the findings pane.
+    fn select(app: &mut App, code: &str) {
+        app.key(KeyCode::Enter);
+        for _ in 0..30 {
+            if app.selected_issue().and_then(|i| i.rule_code) == Some(code) {
+                return;
+            }
+            app.key(KeyCode::Char('j'));
+        }
+        panic!(
+            "no {code} among {:?}",
+            app.files[0]
+                .issues
+                .iter()
+                .map(|i| i.rule_code)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    fn open_with_baseline(dir: &Folder, file: &str) -> App {
+        App::open_with(Some(&dir.path(file)), Some(&dir.path("base.json"))).unwrap()
+    }
+
+    fn count(app: &App, code: &str) -> usize {
+        app.files[0]
+            .issues
+            .iter()
+            .filter(|i| i.rule_code == Some(code))
+            .count()
+    }
+
+    #[test]
+    fn s_previews_the_comment_and_writes_nothing_until_y() {
+        let dir = Folder::new("sup-preview");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('s'));
+        let p = app.preview.as_ref().expect("a preview opens");
+        assert_eq!(p.kind, Kind::Suppress);
+        assert_eq!(p.edits.len(), 1);
+        assert_eq!(p.edits[0].new.trim(), "# pipechecker: ignore PC011");
+        assert!(p.notes[0].contains("job 'build'"));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("a.yml")).unwrap(),
+            NO_TIMEOUT
+        );
+        assert!(frame(&app, 120, 30).contains("# pipechecker: ignore PC011"));
+    }
+
+    #[test]
+    fn declining_a_suppression_or_a_baseline_entry_writes_nothing() {
+        for key in ['s', 'b'] {
+            let dir = Folder::new("sup-decline");
+            dir.write("a.yml", NO_TIMEOUT);
+            let mut app = open_with_baseline(&dir, "a.yml");
+            select(&mut app, "PC011");
+            app.key(KeyCode::Char(key));
+            assert!(app.preview.is_some());
+            assert!(app.key(KeyCode::Char('n')));
+            assert!(app.preview.is_none());
+            assert_eq!(
+                std::fs::read(dir.path("a.yml")).unwrap(),
+                NO_TIMEOUT.as_bytes()
+            );
+            assert!(!dir.0.join(".pipechecker-backups").exists());
+            assert!(!dir.0.join("base.json").exists());
+        }
+    }
+
+    #[test]
+    fn y_adds_the_comment_keeps_a_backup_and_the_finding_is_gone() {
+        let dir = Folder::new("sup-apply");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        let before = app.files[0].issues.len();
+        assert!(count(&app, "PC011") >= 1);
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('s'));
+        app.key(KeyCode::Char('y'));
+        let written = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        assert_eq!(
+            written,
+            NO_TIMEOUT.replace("  build:", "  # pipechecker: ignore PC011\n  build:")
+        );
+        assert_eq!(count(&app, "PC011"), 0);
+        assert_eq!(app.files[0].issues.len(), before - 1);
+        let backups: Vec<_> = std::fs::read_dir(dir.0.join(".pipechecker-backups"))
+            .unwrap()
+            .flatten()
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(
+            std::fs::read_to_string(backups[0].path()).unwrap(),
+            NO_TIMEOUT
+        );
+        assert!(app.notice.as_deref().unwrap().contains("added a comment"));
+        // a second `s` on a different finding still works
+        assert!(app.selected_issue().is_some());
+    }
+
+    #[test]
+    fn a_finding_with_no_job_is_silenced_for_the_whole_file() {
+        let dir = Folder::new("sup-file");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC021");
+        app.key(KeyCode::Char('s'));
+        assert!(app.preview.as_ref().unwrap().notes[0].contains("everywhere in this file"));
+        app.key(KeyCode::Char('y'));
+        let written = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        assert_eq!(
+            written,
+            format!("# pipechecker: ignore-file PC021\n{NO_TIMEOUT}")
+        );
+        assert_eq!(count(&app, "PC021"), 0);
+    }
+
+    #[test]
+    fn a_file_edited_after_the_suppress_preview_is_not_overwritten() {
+        let dir = Folder::new("sup-stale");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('s'));
+        let mine = format!("# edited elsewhere\n{NO_TIMEOUT}");
+        dir.write("a.yml", &mine);
+        app.key(KeyCode::Char('y'));
+        assert_eq!(std::fs::read_to_string(dir.path("a.yml")).unwrap(), mine);
+        assert!(app
+            .notice
+            .as_deref()
+            .unwrap()
+            .contains("changed since the preview"));
+        assert!(!dir.0.join(".pipechecker-backups").exists());
+    }
+
+    #[test]
+    fn s_and_b_with_no_finding_selected_say_so() {
+        let dir = Folder::new("sup-none");
+        dir.write("a.yml", CLEAN);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        for key in ['s', 'b'] {
+            app.files[0].issues.clear();
+            app.key(KeyCode::Char(key));
+            assert!(app.preview.is_none());
+            assert!(app
+                .notice
+                .as_deref()
+                .unwrap()
+                .contains("no finding selected"));
+        }
+    }
+
+    #[test]
+    fn b_previews_then_y_records_the_finding_and_hides_it() {
+        let dir = Folder::new("base-apply");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        let before = app.files[0].issues.len();
+        select(&mut app, "PC011");
+        let message = app.selected_issue().unwrap().message.clone();
+        app.key(KeyCode::Char('b'));
+        let p = app.preview.as_ref().unwrap();
+        assert_eq!(p.kind, Kind::Baseline);
+        assert!(frame(&app, 120, 30).contains(&message[..20]));
+        assert!(
+            !dir.0.join("base.json").exists(),
+            "nothing is written before y"
+        );
+        app.key(KeyCode::Char('y'));
+        let recorded = Baseline::read(&dir.path("base.json")).unwrap();
+        assert_eq!(recorded.total(), 1);
+        assert_eq!(app.files[0].issues.len(), before - 1);
+        assert_eq!(app.files[0].baselined, 1);
+        assert!(frame(&app, 120, 30).contains("baseline hides 1"));
+        assert!(app.notice.as_deref().unwrap().contains("baselined PC011"));
+        // the workflow file is not touched and no backup is made
+        assert_eq!(
+            std::fs::read(dir.path("a.yml")).unwrap(),
+            NO_TIMEOUT.as_bytes()
+        );
+        assert!(!dir.0.join(".pipechecker-backups").exists());
+    }
+
+    #[test]
+    fn b_adds_to_an_existing_baseline_and_a_second_equal_finding_needs_its_own_entry() {
+        let dir = Folder::new("base-more");
+        dir.write("a.yml", TWO_JOBS);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        let first = count(&app, "PC011");
+        assert_eq!(first, 2, "both jobs lack a timeout");
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('b'));
+        app.key(KeyCode::Char('y'));
+        assert_eq!(count(&app, "PC011"), 1);
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('b'));
+        app.key(KeyCode::Char('y'));
+        assert_eq!(count(&app, "PC011"), 0);
+        assert_eq!(Baseline::read(&dir.path("base.json")).unwrap().total(), 2);
+        assert_eq!(app.files[0].baselined, 2);
+    }
+
+    #[test]
+    fn the_baseline_file_is_applied_on_open_like_the_command_line_does() {
+        let dir = Folder::new("base-open");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        let all = app.files[0].issues.len();
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('b'));
+        app.key(KeyCode::Char('y'));
+        let reopened = open_with_baseline(&dir, "a.yml");
+        assert_eq!(reopened.files[0].issues.len(), all - 1);
+        let plain = App::open(Some(&dir.path("a.yml"))).unwrap();
+        assert_eq!(plain.files[0].issues.len(), all);
+        std::fs::write(dir.path("base.json"), "not json").unwrap();
+        assert!(App::open_with(Some(&dir.path("a.yml")), Some(&dir.path("base.json"))).is_err());
     }
 }

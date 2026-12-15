@@ -8,7 +8,7 @@ use ratatui::{
     Frame,
 };
 
-use super::{line_of, App, FileEntry, Pane};
+use super::{line_of, App, FileEntry, Kind, Pane};
 use crate::{Issue, Severity};
 
 const WIDE: u16 = 100;
@@ -90,14 +90,14 @@ pub fn draw(f: &mut Frame, app: &App) {
         draw_findings(f, stack[0], app);
         draw_detail(f, stack[1], app);
     }
-    if app.fix.is_some() {
-        draw_fix(f, body, app);
+    if app.preview.is_some() {
+        draw_preview(f, body, app);
     }
 }
 
-/// The fix preview: a box over the panes with each changed line before and after, and the question.
-fn draw_fix(f: &mut Frame, area: Rect, app: &App) {
-    let Some(p) = &app.fix else {
+/// The preview of a change: a box over the panes with what will be added or replaced, and the question.
+fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
+    let Some(p) = &app.preview else {
         return;
     };
     let w = area.width.saturating_sub(4).clamp(1, 110);
@@ -109,11 +109,21 @@ fn draw_fix(f: &mut Frame, area: Rect, app: &App) {
         height: h,
     };
     f.render_widget(Clear, popup);
-    let title = format!(
-        "Fix preview: {} change(s) in {}",
-        p.fixes,
-        p.path.rsplit(['/', '\\']).next().unwrap_or(&p.path)
-    );
+    let file = p.path.rsplit(['/', '\\']).next().unwrap_or(&p.path);
+    let (title, question) = match p.kind {
+        Kind::Fix => (
+            format!("Fix preview: {} change(s) in {file}", p.count),
+            "y write it (a backup is kept) · n cancel · ↑↓ scroll",
+        ),
+        Kind::Suppress => (
+            format!("Suppress preview: one comment added to {file}"),
+            "y write it (a backup is kept) · n cancel · ↑↓ scroll",
+        ),
+        Kind::Baseline => (
+            format!("Baseline preview: record a finding of {file}"),
+            "y record it · n cancel · ↑↓ scroll",
+        ),
+    };
     let outer = block(&title, true);
     let inner = outer.inner(popup);
     f.render_widget(outer, popup);
@@ -126,23 +136,34 @@ fn draw_fix(f: &mut Frame, area: Rect, app: &App) {
         .split(inner);
     let mut lines: Vec<Line> = Vec::new();
     for e in &p.edits {
+        let at = if e.line == 0 {
+            String::new()
+        } else {
+            format!("L{}", e.line)
+        };
+        if !e.old.is_empty() {
+            lines.push(Line::from(Span::styled(
+                format!("{at:<5}- {}", e.old.trim_end()),
+                Style::default().fg(Color::Red),
+            )));
+        }
         lines.push(Line::from(Span::styled(
-            format!("L{:<4}- {}", e.line, e.old.trim_end()),
-            Style::default().fg(Color::Red),
-        )));
-        lines.push(Line::from(Span::styled(
-            format!("{:<5} + {}", "", e.new.trim_end()),
+            format!(
+                "{:<5}+ {}",
+                if e.old.is_empty() { at.as_str() } else { "" },
+                e.new.trim_end()
+            ),
             Style::default().fg(Color::Green),
         )));
     }
-    if !p.warnings.is_empty() {
+    if !p.notes.is_empty() {
         lines.push(Line::from(Span::styled(
-            "left alone:",
+            p.notes_title,
             Style::default().add_modifier(Modifier::BOLD),
         )));
-        for w in &p.warnings {
+        for n in &p.notes {
             lines.push(Line::from(Span::styled(
-                format!("  {w}"),
+                format!("  {n}"),
                 Style::default().fg(Color::Yellow),
             )));
         }
@@ -152,8 +173,7 @@ fn draw_fix(f: &mut Frame, area: Rect, app: &App) {
         rows[0],
     );
     f.render_widget(
-        Paragraph::new("y write it (a backup is kept) · n cancel · ↑↓ scroll")
-            .style(Style::default().fg(Color::Green)),
+        Paragraph::new(question).style(Style::default().fg(Color::Green)),
         rows[1],
     );
 }
@@ -165,6 +185,14 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
             .add_modifier(Modifier::BOLD)
             .fg(Color::Green),
     )];
+    // before the path, which can be long enough to push anything after it off the screen
+    let hidden: usize = app.files.iter().map(|f| f.baselined).sum();
+    if hidden > 0 {
+        spans.push(Span::styled(
+            format!("[baseline hides {hidden}] "),
+            Style::default().fg(Color::Magenta),
+        ));
+    }
     if let Some(file) = app.current_file() {
         let (e, w, i) = counts(file);
         spans.push(Span::raw(format!("{} ", file.path)));
@@ -198,7 +226,7 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             Color::DarkGray,
         ),
         (None, false) => (
-            " ↑↓ move · enter/tab pane · 1 2 3 0 filter · / search · f fix · r rescan · q quit"
+            " ↑↓ move · enter/tab pane · 1 2 3 0 filter · / search · f fix · s suppress · b baseline · r rescan · q quit"
                 .to_string(),
             Color::DarkGray,
         ),

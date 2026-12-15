@@ -627,6 +627,9 @@ enum Commands {
     Tui {
         /// Workflow file or folder to browse (default: workflows found in this folder)
         path: Option<String>,
+        /// Baseline file whose findings stay hidden, and where `b` records new ones (default: .pipechecker-baseline.json if it exists)
+        #[arg(long, value_name = "FILE")]
+        baseline: Option<String>,
     },
     /// Fit a team head for the secret detector from your dashboard verdicts (see docs/ML_SECRET_DETECTOR.md)
     TrainFeedback {
@@ -836,8 +839,9 @@ fn main() {
         }
         return;
     }
-    if let Some(Commands::Tui { path }) = &cli.command {
-        if let Err(e) = pipechecker::tui::run(path.as_deref()) {
+    if let Some(Commands::Tui { path, baseline }) = &cli.command {
+        let baseline = baseline.as_deref().or(cli.baseline.as_deref());
+        if let Err(e) = pipechecker::tui::run(path.as_deref(), baseline) {
             eprintln!("tui error: {e}");
             process::exit(1);
         }

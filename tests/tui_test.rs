@@ -141,7 +141,7 @@ fn the_fix_the_browser_writes_is_what_pipechecker_fix_writes() {
 
     let mut app = App::open(Some(by_tui.to_str().unwrap())).unwrap();
     app.key(KeyCode::Char('f'));
-    assert!(app.fix.is_some());
+    assert!(app.preview.is_some());
     app.key(KeyCode::Char('y'));
 
     let cli = std::fs::read(&by_cli).unwrap();
@@ -153,4 +153,157 @@ fn the_fix_the_browser_writes_is_what_pipechecker_fix_writes() {
     assert_eq!(std::fs::read(&by_tui).unwrap(), cli);
     assert!(String::from_utf8(cli).unwrap().contains("some/unknown"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// (rule, line) of what the command line reports for `file`, optionally with a baseline.
+fn cli_findings(file: &str, baseline: Option<&str>) -> Vec<(String, u64)> {
+    let mut args = vec!["--format", "json"];
+    if let Some(b) = baseline {
+        args.extend(["--baseline", b]);
+    }
+    args.push(file);
+    let output = Command::new(BIN).args(&args).output().unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut found: Vec<(String, u64)> = json["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["rule_code"].as_str().unwrap_or("").to_string(),
+                i["location"]["line"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+fn browser_findings(app: &App) -> Vec<(String, u64)> {
+    let mut found: Vec<(String, u64)> = app.files[0]
+        .issues
+        .iter()
+        .map(|i| {
+            (
+                i.rule_code.unwrap_or("").to_string(),
+                i.location.as_ref().map_or(0, |l| l.line as u64),
+            )
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// For each of the first findings of a fixture, run `act` on a fresh copy with that finding selected.
+fn each_finding(fixture: &str, tag: &str, mut act: impl FnMut(&std::path::Path, &str, usize)) {
+    let source = std::fs::read_to_string(fixture).unwrap();
+    let total = App::open(Some(fixture)).unwrap().files[0].issues.len();
+    assert!(total >= 3, "{fixture} has only {total} findings");
+    for n in 0..total.min(8) {
+        let dir =
+            std::env::temp_dir().join(format!("pipechecker-tui-{tag}-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("wf.yml");
+        std::fs::write(&file, &source).unwrap();
+        act(&dir, file.to_str().unwrap(), n);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+fn select_nth(app: &mut App, n: usize) {
+    use crossterm::event::KeyCode;
+    app.key(KeyCode::Enter);
+    for _ in 0..n {
+        app.key(KeyCode::Char('j'));
+    }
+}
+
+#[test]
+fn after_s_and_y_the_command_line_no_longer_reports_that_finding() {
+    use crossterm::event::KeyCode;
+    each_finding(
+        "tests/fixtures/github/real-world.yml",
+        "sup",
+        |_, file, n| {
+            let before = cli_findings(file, None);
+            let mut app = App::open(Some(file)).unwrap();
+            select_nth(&mut app, n);
+            let picked = app.selected_issue().unwrap().clone();
+            let code = picked.rule_code.unwrap();
+            app.key(KeyCode::Char('s'));
+            assert!(
+                app.preview.is_some(),
+                "finding {n} ({code}) gave no preview: {:?}",
+                app.notice
+            );
+            app.key(KeyCode::Char('y'));
+            let after = cli_findings(file, None);
+            assert!(after.len() < before.len(), "{code}: nothing was silenced");
+            assert_eq!(
+                browser_findings(&app),
+                after,
+                "browser and CLI disagree after suppressing {code}"
+            );
+            // a comment names one code: every finding of another code is still there
+            let others = |v: &[(String, u64)]| v.iter().filter(|(c, _)| c != code).count();
+            assert_eq!(
+                others(&after),
+                others(&before),
+                "suppressing {code} hid something else"
+            );
+        },
+    );
+}
+
+#[test]
+fn after_b_and_y_the_command_line_agrees_when_given_the_baseline() {
+    use crossterm::event::KeyCode;
+    each_finding(
+        "tests/fixtures/github/real-world.yml",
+        "base",
+        |dir, file, n| {
+            let store = dir.join("base.json");
+            let store = store.to_str().unwrap();
+            let before = cli_findings(file, None);
+            let mut app = App::open_with(Some(file), Some(store)).unwrap();
+            select_nth(&mut app, n);
+            app.key(KeyCode::Char('b'));
+            app.key(KeyCode::Char('y'));
+            let with = cli_findings(file, Some(store));
+            assert_eq!(with.len(), before.len() - 1, "finding {n}");
+            assert_eq!(
+                browser_findings(&app),
+                with,
+                "browser and CLI disagree for finding {n}"
+            );
+            // without the flag nothing changed: the baseline is opt-in, the file is untouched
+            assert_eq!(cli_findings(file, None), before);
+        },
+    );
+}
+
+#[test]
+fn a_baseline_recorded_from_an_absolute_path_hides_the_finding_for_the_cli_with_a_relative_one() {
+    use crossterm::event::KeyCode;
+    // inside the project folder, so "relative" means something: target/ is not tracked
+    let rel = format!("target/tui-abs-{}", std::process::id());
+    std::fs::create_dir_all(&rel).unwrap();
+    let file_rel = format!("{rel}/wf.yml");
+    let store_rel = format!("{rel}/base.json");
+    std::fs::copy("tests/fixtures/github/real-world.yml", &file_rel).unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    let file_abs = cwd.join(&file_rel).to_string_lossy().to_string();
+
+    let before = cli_findings(&file_rel, None);
+    let mut app = App::open_with(Some(&file_abs), Some(&store_rel)).unwrap();
+    select_nth(&mut app, 0);
+    app.key(KeyCode::Char('b'));
+    app.key(KeyCode::Char('y'));
+
+    let relative = cli_findings(&file_rel, Some(&store_rel));
+    let absolute = cli_findings(&file_abs, Some(&store_rel));
+    let _ = std::fs::remove_dir_all(&rel);
+    assert_eq!(relative.len(), before.len() - 1);
+    assert_eq!(absolute, relative);
 }

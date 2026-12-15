@@ -10,6 +10,7 @@ use crate::Issue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
 
 #[derive(Serialize, Deserialize)]
 struct Entry {
@@ -36,7 +37,24 @@ pub struct Baseline {
 /// `.github\workflows\ci.yml` and `./.github/workflows/ci.yml` are the same file on every machine.
 fn normal_path(file: &str) -> String {
     let f = file.replace('\\', "/");
-    f.strip_prefix("./").unwrap_or(&f).to_string()
+    let f = f.strip_prefix("./").unwrap_or(&f);
+    // The same file named by an absolute path and by a relative one must be one key, whichever way it was recorded.
+    if Path::new(f).is_absolute() {
+        if let Ok(cwd) = std::env::current_dir() {
+            let cwd = cwd.to_string_lossy().replace('\\', "/");
+            if let Some(rest) = f.strip_prefix(&cwd).and_then(|r| r.strip_prefix('/')) {
+                return rest.to_string();
+            }
+            // through a symlink (macOS /tmp -> /private/tmp): compare real paths
+            if let Ok(real) = Path::new(f).canonicalize() {
+                let real = real.to_string_lossy().replace('\\', "/");
+                if let Some(rest) = real.strip_prefix(&cwd).and_then(|r| r.strip_prefix('/')) {
+                    return rest.to_string();
+                }
+            }
+        }
+    }
+    f.to_string()
 }
 
 /// The message without the learned detector's score, which changes when the model is retrained.
@@ -200,6 +218,18 @@ mod tests {
                 &issue("PC006", "env 'Y' may contain a hardcoded secret")
             )
         );
+    }
+
+    #[test]
+    fn an_absolute_path_under_the_current_folder_is_the_same_file_as_the_relative_one() {
+        let cwd = std::env::current_dir().unwrap();
+        let abs = cwd.join("src/lib.rs");
+        let abs = abs.to_string_lossy().to_string();
+        assert_eq!(normal_path(&abs), "src/lib.rs");
+        assert_eq!(normal_path("./src/lib.rs"), "src/lib.rs");
+        assert_eq!(normal_path("src\\lib.rs"), "src/lib.rs");
+        // outside the current folder it stays as given
+        assert_eq!(normal_path("/elsewhere/x.yml"), "/elsewhere/x.yml");
     }
 
     #[test]
