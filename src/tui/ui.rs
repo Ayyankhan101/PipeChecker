@@ -151,7 +151,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
         })
         .collect();
     lines.push(Line::from(Span::styled(
-        "Nothing is written until you answer y. Any key closes this list.",
+        "Nothing is written until you answer a preview. Any key closes this list.",
         Style::default().fg(Color::DarkGray),
     )));
     f.render_widget(Paragraph::new(lines), inner);
