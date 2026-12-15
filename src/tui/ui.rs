@@ -93,6 +93,9 @@ pub fn draw(f: &mut Frame, app: &App) {
     if app.preview.is_some() {
         draw_preview(f, body, app);
     }
+    if app.explain.is_some() {
+        draw_explain(f, body, app);
+    }
     if app.help {
         draw_help(f, body);
     }
@@ -116,6 +119,10 @@ const KEYS: &[(&str, &str)] = &[
     ),
     ("v", "secret finding: y real secret, h harmless, n cancel"),
     ("e", "open the file at this finding in $VISUAL / $EDITOR"),
+    (
+        "x",
+        "explain this finding; on a secret, what the network and the forest each made of it",
+    ),
     (
         "r",
         "scan again (the browser also reloads when a listed file changes)",
@@ -155,6 +162,42 @@ fn draw_help(f: &mut Frame, area: Rect) {
         Style::default().fg(Color::DarkGray),
     )));
     f.render_widget(Paragraph::new(lines), inner);
+}
+
+/// `x`: the explanation of the selected finding, over the panes. ↑↓ scroll, any other key closes it.
+fn draw_explain(f: &mut Frame, area: Rect, app: &App) {
+    let Some(e) = &app.explain else {
+        return;
+    };
+    let w = area.width.saturating_sub(4).clamp(1, 100);
+    let h = area.height.saturating_sub(2).max(1);
+    let popup = Rect {
+        x: area.x + area.width.saturating_sub(w) / 2,
+        y: area.y + area.height.saturating_sub(h) / 2,
+        width: w,
+        height: h,
+    };
+    f.render_widget(Clear, popup);
+    let outer = block(&e.title, true);
+    let inner = outer.inner(popup);
+    f.render_widget(outer, popup);
+    if inner.height < 2 {
+        return;
+    }
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(1)])
+        .split(inner);
+    let lines: Vec<Line> = e.lines.iter().map(|l| Line::from(l.as_str())).collect();
+    f.render_widget(
+        Paragraph::new(lines).scroll((e.scroll.min(u16::MAX as usize) as u16, 0)),
+        rows[0],
+    );
+    f.render_widget(
+        Paragraph::new("↑↓ scroll · any other key closes (nothing here changes a file)")
+            .style(Style::default().fg(Color::Green)),
+        rows[1],
+    );
 }
 
 /// The preview of a change: a box over the panes with what will be added or replaced, and the question.

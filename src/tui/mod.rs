@@ -132,6 +132,13 @@ impl Preview {
     }
 }
 
+/// A read-only explanation of the selected finding. Any key closes it, so no key in it can write anything.
+pub struct Explain {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub scroll: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
     Files,
@@ -161,6 +168,8 @@ pub struct App {
     edit: Option<EditorJob>,
     /// The key list is showing; the next key closes it.
     pub help: bool,
+    /// The explanation of the selected finding, while `x` has it open.
+    pub explain: Option<Explain>,
     target: Option<String>,
 }
 
@@ -231,6 +240,27 @@ fn backup_base(file: &Path) -> (PathBuf, bool) {
         file.parent().map(Path::to_path_buf).unwrap_or_default(),
         false,
     )
+}
+
+const EXPLAIN_WIDTH: usize = 76;
+
+/// Break `text` at spaces so no line is longer than `width` characters (a longer word stays whole).
+fn wrap_text(text: &str, width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 /// What identifies a finding across a rescan: its line moves when the file is edited, the rest rarely does.
@@ -315,6 +345,7 @@ impl App {
             editor: None,
             edit: None,
             help: false,
+            explain: None,
             target: None,
         }
     }
@@ -483,6 +514,134 @@ impl App {
         self
     }
 
+    /// The one value in `source` that the PC006 finding `issue` is about. Says why in the footer when there is not
+    /// exactly one; `what` finishes "so ... cannot tell them apart here".
+    fn secret_target(
+        &mut self,
+        issue: &Issue,
+        source: &str,
+        path: &str,
+        what: &str,
+    ) -> Option<gui_ops::LabelTarget> {
+        let use_ml = crate::config::try_load().map_or(true, |c| c.rules.ml_secret_detection);
+        let targets = match gui_ops::label_targets(source, use_ml) {
+            Ok(t) => t,
+            Err(e) => {
+                self.notice = Some(format!("cannot read the values of {path}: {e}"));
+                return None;
+            }
+        };
+        let job = issue.location.as_ref().and_then(|l| l.job.clone());
+        let same_job = |t: &gui_ops::LabelTarget| {
+            t.job.as_deref().filter(|j| !j.is_empty()) == job.as_deref().filter(|j| !j.is_empty())
+        };
+        let mut hits: Vec<gui_ops::LabelTarget> = targets
+            .into_iter()
+            .filter(|t| t.flagged && same_job(t) && t.is_reported_as(&issue.message))
+            .collect();
+        if hits.len() > 1 {
+            self.notice = Some(format!(
+                "{} values share this name in this job, so {what} cannot tell them apart here: use the dashboard",
+                hits.len()
+            ));
+            return None;
+        }
+        let target = hits.pop();
+        if target.is_none() {
+            self.notice = Some("this value is not in the file any more: press r to rescan".into());
+        }
+        target
+    }
+
+    /// `x`: say what the selected finding means and, for a hardcoded secret, what each part of the detector made of it.
+    pub fn open_explain(&mut self) {
+        let Some(issue) = self.selected_issue().cloned() else {
+            self.notice = Some("no finding selected".into());
+            return;
+        };
+        let Some(code) = issue.rule_code else {
+            self.notice = Some("this finding has no rule code to explain".into());
+            return;
+        };
+        let Some(rule) = crate::explain::rule(code) else {
+            self.notice = Some(format!("no explanation for {code}"));
+            return;
+        };
+        let mut lines = wrap_text(rule.detail, EXPLAIN_WIDTH);
+        lines.push(String::new());
+        lines.extend(wrap_text(
+            &format!("This finding: {}", issue.message),
+            EXPLAIN_WIDTH,
+        ));
+        if let Some(l) = &issue.location {
+            let job = l
+                .job
+                .as_deref()
+                .map_or(String::new(), |j| format!(", job {j}"));
+            lines.push(format!("  line {}{job}", l.line));
+        }
+        if code == "PC006" {
+            lines.push(String::new());
+            lines.extend(self.detector_lines(&issue));
+        }
+        self.explain = Some(Explain {
+            title: format!("{code}: {}", rule.title),
+            lines,
+            scroll: 0,
+        });
+    }
+
+    /// The learned detector's parts for a PC006 finding, from the same trace the dashboard shows.
+    fn detector_lines(&mut self, issue: &Issue) -> Vec<String> {
+        use crate::auditors::secret_model;
+        let Some(score) = issue.ml_score else {
+            return vec![
+                "The learned detector did not decide this one: the rule-based check flagged it"
+                    .into(),
+                "(or the detector is switched off with ml_secret_detection: false).".into(),
+            ];
+        };
+        let Some((path, source)) = self.selected_source() else {
+            return Vec::new();
+        };
+        let Some(target) = self.secret_target(issue, &source, &path, "the detector's parts") else {
+            return vec![format!(
+                "Detector score {score:.2}; the parts are not shown (see the footer after you close this)."
+            )];
+        };
+        let Some(trace) = gui_ops::trace_of(&source, &target) else {
+            return vec![format!(
+                "Detector score {score:.2}; the value changed since the scan: press r."
+            )];
+        };
+        let pct = |z: f32| format!("{:>3.0}%", 100.0 / (1.0 + (-z).exp()));
+        let mut out = vec![
+            format!(
+                "The detector on {} = {} ({} chars): two models vote.",
+                target.key, target.preview, target.length
+            ),
+            format!("  network   {}   64 hidden units", pct(trace.z)),
+            format!("  forest    {}   200 trees", pct(trace.forest_z)),
+        ];
+        if trace.user_shift != 0.0 {
+            out.push(format!(
+                "  team head shifts the combined logit by {:+.2} (ml_user_weights)",
+                trace.user_shift
+            ));
+        }
+        out.push(format!("  together  {:>3.0}%", 100.0 * trace.score));
+        out.push(format!(
+            "A value the rule-based check also suspects is flagged from {:.0}%; any value from {:.0}%.",
+            100.0 * secret_model::confirm_threshold(),
+            100.0 * secret_model::sure_threshold()
+        ));
+        out.push("The forest looked mostly at (+ toward secret, - toward not):".into());
+        for r in &trace.forest_top {
+            out.push(format!("  {:+.2}  {}", r.push, r.input));
+        }
+        out
+    }
+
     /// Open the question "is this PC006 value a real secret?" for the selected finding.
     pub fn preview_label(&mut self) {
         let Some(issue) = self.selected_issue().cloned() else {
@@ -497,31 +656,7 @@ impl App {
         let Some((path, source)) = self.selected_source() else {
             return;
         };
-        let use_ml = crate::config::try_load().map_or(true, |c| c.rules.ml_secret_detection);
-        let targets = match gui_ops::label_targets(&source, use_ml) {
-            Ok(t) => t,
-            Err(e) => {
-                self.notice = Some(format!("cannot read the values of {path}: {e}"));
-                return;
-            }
-        };
-        let job = issue.location.as_ref().and_then(|l| l.job.clone());
-        let same_job = |t: &gui_ops::LabelTarget| {
-            t.job.as_deref().filter(|j| !j.is_empty()) == job.as_deref().filter(|j| !j.is_empty())
-        };
-        let mut hits: Vec<gui_ops::LabelTarget> = targets
-            .into_iter()
-            .filter(|t| t.flagged && same_job(t) && t.is_reported_as(&issue.message))
-            .collect();
-        if hits.len() > 1 {
-            self.notice = Some(format!(
-                "{} values share this name in this job, so a verdict cannot tell them apart here: use the dashboard",
-                hits.len()
-            ));
-            return;
-        }
-        let Some(target) = hits.pop() else {
-            self.notice = Some("this value is not in the file any more: press r to rescan".into());
+        let Some(target) = self.secret_target(&issue, &source, &path, "a verdict") else {
             return;
         };
         let store = self
@@ -855,6 +990,16 @@ impl App {
             self.preview_key(code);
             return true;
         }
+        if let Some(e) = &mut self.explain {
+            match code {
+                KeyCode::Down | KeyCode::Char('j') => {
+                    e.scroll = (e.scroll + 1).min(e.lines.len().saturating_sub(1));
+                }
+                KeyCode::Up | KeyCode::Char('k') => e.scroll = e.scroll.saturating_sub(1),
+                _ => self.explain = None,
+            }
+            return true;
+        }
         if self.searching {
             match code {
                 KeyCode::Enter => self.searching = false,
@@ -899,6 +1044,7 @@ impl App {
             KeyCode::Char('r') => self.reload("rescanned"),
             KeyCode::Char('?') => self.help = true,
             KeyCode::Char('e') => self.request_edit(),
+            KeyCode::Char('x') => self.open_explain(),
             KeyCode::Char('f') => self.preview_fix(),
             KeyCode::Char('s') => self.preview_suppress(),
             KeyCode::Char('b') => self.preview_baseline(),
@@ -1996,6 +2142,136 @@ mod tests {
         app.key(KeyCode::Char('?'));
         let shown = frame(&app, 80, 24);
         assert!(shown.contains("Keys") && shown.contains("preview a fix"));
+    }
+
+    fn explain_text(app: &App) -> String {
+        app.explain
+            .as_ref()
+            .map(|e| e.lines.join("\n"))
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn x_explains_the_rule_and_the_finding_and_no_key_in_it_writes() {
+        let dir = Folder::new("explain-rule");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('x'));
+        let e = app.explain.as_ref().expect("the explanation opens");
+        assert!(e.title.starts_with("PC011"), "{}", e.title);
+        let text = explain_text(&app);
+        assert!(text.contains("timeout"), "{text}");
+        assert!(text.contains("This finding:"), "{text}");
+        assert!(frame(&app, 120, 30).contains("nothing here changes a file"));
+        // y and Enter close it and write nothing
+        let before = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        assert!(app.key(KeyCode::Char('y')));
+        assert!(app.explain.is_none() && app.preview.is_none());
+        assert_eq!(std::fs::read_to_string(dir.path("a.yml")).unwrap(), before);
+        assert!(!dir.0.join(".pipechecker-backups").exists());
+        // q closes it without quitting
+        app.key(KeyCode::Char('x'));
+        assert!(app.key(KeyCode::Char('q')));
+        assert!(app.explain.is_none());
+    }
+
+    #[test]
+    fn x_scrolls_inside_its_bounds_and_renders_at_any_size() {
+        let mut app = sample();
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Char('x'));
+        for _ in 0..200 {
+            app.key(KeyCode::Down);
+        }
+        let n = app.explain.as_ref().unwrap().lines.len();
+        assert!(app.explain.as_ref().unwrap().scroll < n);
+        for _ in 0..200 {
+            app.key(KeyCode::Up);
+        }
+        assert_eq!(app.explain.as_ref().unwrap().scroll, 0);
+        for (w, h) in [(20, 6), (60, 12), (80, 24), (200, 60)] {
+            frame(&app, w, h);
+        }
+    }
+
+    #[test]
+    fn x_with_no_finding_or_typed_into_the_search_does_nothing_odd() {
+        let mut app = App::from_files(vec![entry("a.yml", Vec::new())]);
+        app.key(KeyCode::Char('x'));
+        assert!(app.explain.is_none());
+        assert_eq!(app.notice.as_deref(), Some("no finding selected"));
+        let mut app = sample();
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Char('/'));
+        app.key(KeyCode::Char('x'));
+        assert!(app.explain.is_none(), "x while searching is text");
+        assert_eq!(app.query, "x");
+    }
+
+    #[test]
+    fn x_on_a_secret_shows_the_same_numbers_as_the_detector_trace() {
+        use crate::auditors::secret_model;
+        let dir = Folder::new("explain-secret");
+        let mut app = secret_app(&dir);
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('x'));
+        let text = explain_text(&app);
+        let t = secret_model::trace("DB_PASSWORD", RAW, "env-job");
+        let pct = |z: f32| format!("{:>3.0}%", 100.0 / (1.0 + (-z).exp()));
+        assert!(text.contains(&format!("network   {}", pct(t.z))), "{text}");
+        assert!(
+            text.contains(&format!("forest    {}", pct(t.forest_z))),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("together  {:>3.0}%", 100.0 * t.score)),
+            "{text}"
+        );
+        assert_eq!(
+            text.lines()
+                .filter(|l| l.starts_with("  +") || l.starts_with("  -"))
+                .count(),
+            t.forest_top.len()
+        );
+        for r in &t.forest_top {
+            assert!(
+                text.contains(&format!("{:+.2}  {}", r.push, r.input)),
+                "{text}"
+            );
+        }
+        // the same score the finding carries
+        let score = app.selected_issue().unwrap().ml_score.unwrap();
+        assert!((score - t.score).abs() < 1e-6);
+        // the value is masked, never whole
+        assert!(!text.contains(RAW) && !text.contains(&RAW[..8]), "{text}");
+        assert!(text.contains("Xk93"), "{text}");
+    }
+
+    #[test]
+    fn x_on_a_secret_the_model_did_not_score_says_the_rule_flagged_it() {
+        let mut app = sample();
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('x'));
+        let text = explain_text(&app);
+        assert!(text.contains("rule-based check flagged it"), "{text}");
+    }
+
+    #[test]
+    fn x_on_two_values_with_one_name_does_not_guess_which() {
+        let dir = Folder::new("explain-two");
+        dir.write(
+            "a.yml",
+            &format!(
+                "on:\n  push: {{}}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: echo 1\n        env:\n          DB_PASSWORD: {RAW}\n      - run: echo 2\n        env:\n          DB_PASSWORD: {RAW}\n"
+            ),
+        );
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('x'));
+        let text = explain_text(&app);
+        assert!(text.contains("parts are not shown"), "{text}");
+        assert!(app.notice.as_deref().unwrap().contains("use the dashboard"));
     }
 
     #[test]

@@ -28,6 +28,7 @@ pub mod auditors;
 pub mod baseline;
 pub mod config;
 pub mod error;
+pub mod explain;
 pub mod fix;
 pub mod models;
 pub mod parsers;

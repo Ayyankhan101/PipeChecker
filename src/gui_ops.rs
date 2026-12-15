@@ -359,6 +359,24 @@ pub fn label_targets(content: &str, use_ml: bool) -> Result<Vec<LabelTarget>, St
     Ok(out)
 }
 
+/// What the detector did with one value of `content` (the one `target` names): the network, the forest, the team
+/// head, the verdict. `None` when the value is no longer in the file or the file changed under the target.
+pub fn trace_of(
+    content: &str,
+    target: &LabelTarget,
+) -> Option<crate::auditors::secret_model::Trace> {
+    let provider = parsers::detect_provider(content).ok()?;
+    let pipeline = parsers::parse(content, provider).ok()?;
+    let (_, key, value, place) = crate::gui_report::raw_values(&pipeline)
+        .into_iter()
+        .filter(|(j, k, _, p)| *j == target.job && *k == target.key && *p == target.place)
+        .nth(target.occurrence)?;
+    if crate::gui_report::mask(&value) != target.preview {
+        return None;
+    }
+    Some(crate::auditors::secret_model::trace(&key, &value, place))
+}
+
 /// Keep the person's verdict ("secret" or "not_secret") on one value of one file.
 ///
 /// The value is identified by file, job, key, place and which occurrence of that triple it is (steps repeat keys),
