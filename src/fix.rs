@@ -140,20 +140,34 @@ pub fn fix_file(path: &str, dry_run: bool) -> std::io::Result<FixResult> {
 }
 
 /// The file's new text for a fix of `content`: what `fix_file` writes, without the warning lines.
+/// Every line keeps the ending it had (`\n`, `\r\n` or none), so only the lines that were fixed change.
 /// The terminal browser previews and writes exactly this.
 pub fn fixed_text(content: &str, result: &FixResult) -> String {
-    let mut cleaned: String = result
+    let lines: Vec<&String> = result
         .changes
         .iter()
         .filter(|line| !line.trim_start().starts_with("⚠️"))
-        .cloned()
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    if content.ends_with('\n') && !cleaned.ends_with('\n') {
-        cleaned.push('\n');
+        .collect();
+    let segments: Vec<&str> = content.split_inclusive('\n').collect();
+    // `fix_content` returns one line for each line of `content`, so these always match. If they ever did not,
+    // writing a zipped result would cut the file short; leave it as it was instead.
+    if lines.len() != segments.len() {
+        debug_assert_eq!(lines.len(), segments.len());
+        return content.to_string();
     }
-    cleaned
+    let mut out = String::with_capacity(content.len() + 16);
+    for (segment, line) in segments.iter().zip(lines) {
+        let ending = if segment.ends_with("\r\n") {
+            "\r\n"
+        } else if segment.ends_with('\n') {
+            "\n"
+        } else {
+            ""
+        };
+        out.push_str(line);
+        out.push_str(ending);
+    }
+    out
 }
 
 /// Attempt to auto-fix workflow content
@@ -361,5 +375,35 @@ jobs:
         fix_file(path.to_str().unwrap(), false).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), expected);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_crlf_file_keeps_its_line_endings_and_only_the_fixed_line_changes() {
+        let input = "on: push\r\njobs:\r\n  b:\r\n    runs-on: ubuntu-latest\r\n    steps:\r\n      - uses: actions/checkout\r\n      - run: echo hi\r\n";
+        let result = fix_content(input);
+        assert_eq!(result.fixed, 1);
+        assert_eq!(
+            fixed_text(input, &result),
+            input.replace("actions/checkout", "actions/checkout@v7")
+        );
+    }
+
+    #[test]
+    fn blank_lines_at_the_end_and_a_missing_final_newline_are_kept() {
+        let blank = "steps:\n  - uses: actions/checkout\n\n";
+        assert_eq!(
+            fixed_text(blank, &fix_content(blank)),
+            "steps:\n  - uses: actions/checkout@v7\n\n"
+        );
+        let bare = "steps:\n  - uses: actions/checkout";
+        assert_eq!(
+            fixed_text(bare, &fix_content(bare)),
+            "steps:\n  - uses: actions/checkout@v7"
+        );
+        let mixed = "a: 1\r\nb: 2\n  - uses: actions/checkout\r\n";
+        assert_eq!(
+            fixed_text(mixed, &fix_content(mixed)),
+            "a: 1\r\nb: 2\n  - uses: actions/checkout@v7\r\n"
+        );
     }
 }
