@@ -94,3 +94,23 @@ fn tui_refuses_to_run_without_a_terminal() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("interactive terminal"));
 }
+
+#[test]
+fn a_folder_lists_the_same_files_as_the_cli() {
+    // This folder has no `.github/workflows`, so both must fall back to the YAML files directly inside it.
+    let output = Command::new(BIN)
+        .args(["--format", "json", "tests/fixtures/github"])
+        .output()
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let expected: Vec<String> = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["file"].as_str().unwrap().to_string())
+        .collect();
+    let app = App::open(Some("tests/fixtures/github")).unwrap();
+    let shown: Vec<String> = app.files.iter().map(|f| f.path.clone()).collect();
+    assert_eq!(shown, expected);
+    assert!(shown.len() >= 10);
+}

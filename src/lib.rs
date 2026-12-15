@@ -331,6 +331,27 @@ pub fn discover_workflows(base: &Path, options: &DiscoveryOptions) -> Vec<String
     files
 }
 
+/// The workflow files in a project folder, or else the YAML files directly in a folder such as
+/// `.github/workflows`. The command line and the terminal browser share this, so both look at the same files.
+pub fn files_in_folder(dir: &Path) -> Vec<String> {
+    let mut found = discover_workflows(dir, &DiscoveryOptions::default());
+    if found.is_empty() {
+        if let Ok(entries) = fs::read_dir(dir) {
+            found = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.is_file()
+                        && matches!(p.extension().and_then(|e| e.to_str()), Some("yml" | "yaml"))
+                })
+                .filter_map(|p| p.to_str().map(str::to_string))
+                .collect();
+            found.sort();
+        }
+    }
+    found
+}
+
 /// Find the line number of a key or pattern in raw YAML content
 ///
 /// Returns a 1-based line number, or 0 if not found.

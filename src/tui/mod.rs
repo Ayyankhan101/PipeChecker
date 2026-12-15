@@ -17,9 +17,7 @@ use crossterm::{
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
 
-use crate::{
-    audit_file, discover_workflows, AuditOptions, Config, DiscoveryOptions, Issue, Severity,
-};
+use crate::{audit_file, files_in_folder, AuditOptions, Config, Issue, Severity};
 
 /// One workflow file, audited.
 pub struct FileEntry {
@@ -96,11 +94,9 @@ impl App {
         };
         let paths: Vec<String> = match target {
             Some(t) if Path::new(t).is_file() => vec![t.to_string()],
-            Some(t) if Path::new(t).is_dir() => {
-                discover_workflows(Path::new(t), &DiscoveryOptions::default())
-            }
+            Some(t) if Path::new(t).is_dir() => files_in_folder(Path::new(t)),
             Some(t) => return Err(format!("{t}: no such file or folder")),
-            None => discover_workflows(Path::new("."), &DiscoveryOptions::default()),
+            None => files_in_folder(Path::new(".")),
         };
         let multi = paths.len() > 1;
         let files = paths

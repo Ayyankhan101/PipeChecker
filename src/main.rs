@@ -166,23 +166,10 @@ struct Plan {
 
 /// The workflow files in a project folder, or the YAML files directly in a folder such as `.github/workflows`.
 fn files_in_folder(dir: &str) -> Vec<Target> {
-    let root = Path::new(dir);
-    let mut found = discover_workflows(root, &DiscoveryOptions::default());
-    if found.is_empty() {
-        if let Ok(entries) = fs::read_dir(root) {
-            found = entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.is_file()
-                        && matches!(p.extension().and_then(|e| e.to_str()), Some("yml" | "yaml"))
-                })
-                .filter_map(|p| p.to_str().map(str::to_string))
-                .collect();
-            found.sort();
-        }
-    }
-    found.iter().map(|f| Target::at(f)).collect()
+    pipechecker::files_in_folder(Path::new(dir))
+        .iter()
+        .map(|f| Target::at(f))
+        .collect()
 }
 
 fn plan(cli: &Cli) -> Plan {
