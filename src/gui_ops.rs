@@ -258,14 +258,84 @@ pub fn run_cli(base: &Path, args: &[String]) -> Result<Value, String> {
     run_cli_with(&exe, base, args)
 }
 
+/// The file name a backup of `file` starts with: its path below `base` with the slashes made `__`, then a dot.
+fn backup_stem(base: &Path, file: &Path) -> String {
+    format!("{}.", rel(base, file).replace(['/', '\\'], "__"))
+}
+
 /// Copy `file` into `base/.pipechecker-backups/` before it is overwritten; returns the copy's path below `base`.
+///
+/// The name carries the time in whole seconds, and a copy made in the same second as an earlier one gets `-1`, `-2`,
+/// ... after the seconds, so a second write never replaces the backup of the first (which may hold the original).
 pub(crate) fn backup(base: &Path, file: &Path) -> Option<String> {
     let dir = base.join(".pipechecker-backups");
     std::fs::create_dir_all(&dir).ok()?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
-    let name = format!("{}.{stamp}.bak", rel(base, file).replace(['/', '\\'], "__"));
-    std::fs::copy(file, dir.join(&name)).ok()?;
-    Some(format!(".pipechecker-backups/{name}"))
+    let stem = backup_stem(base, file);
+    let mut source = std::fs::File::open(file).ok()?;
+    for n in 0..10_000u32 {
+        let name = if n == 0 {
+            format!("{stem}{stamp}.bak")
+        } else {
+            format!("{stem}{stamp}-{n}.bak")
+        };
+        let made = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(dir.join(&name));
+        match made {
+            Ok(mut out) => {
+                if std::io::copy(&mut source, &mut out).is_err() {
+                    let _ = std::fs::remove_file(dir.join(&name));
+                    return None;
+                }
+                return Some(format!(".pipechecker-backups/{name}"));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+/// One earlier copy of a file kept in `.pipechecker-backups/`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupCopy {
+    /// Absolute path of the copy.
+    pub path: PathBuf,
+    /// Unix seconds when it was taken.
+    pub taken: u64,
+    /// Which copy of that second (0 for the first).
+    pub seq: u32,
+}
+
+/// The copies of `file` that [`backup`] made under `base`, newest first. A name only counts when what follows the
+/// file's own name is a number of seconds (and maybe `-N`) and `.bak`, so `ci.yml` does not claim the copies of
+/// `ci.yml.old`.
+pub fn backups_of(base: &Path, file: &Path) -> Vec<BackupCopy> {
+    let dir = base.join(".pipechecker-backups");
+    let stem = backup_stem(base, file);
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut found: Vec<BackupCopy> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let middle = name.strip_prefix(&stem)?.strip_suffix(".bak")?;
+            let (secs, seq) = match middle.split_once('-') {
+                Some((s, n)) => (s, n.parse::<u32>().ok()?),
+                None => (middle, 0),
+            };
+            Some(BackupCopy {
+                path: e.path(),
+                taken: secs.parse().ok()?,
+                seq,
+            })
+        })
+        .collect();
+    found.sort_by_key(|c| std::cmp::Reverse((c.taken, c.seq)));
+    found
 }
 
 /// Save new text for a discovered workflow file, keeping a backup of the old one.
@@ -885,5 +955,56 @@ mod tests {
             .contains("timeout_validaton"));
         // the panel still has sensible defaults to show
         assert_eq!(p["config"]["rules"]["timeout_validation"], true);
+    }
+
+    #[test]
+    fn writes_in_the_same_second_never_replace_an_earlier_backup() {
+        let dir = project_dir("backup-same-second");
+        let file = dir.join(".github/workflows/ci.yml");
+        let mut kept = Vec::new();
+        for n in 0..5 {
+            fs::write(&file, format!("version {n}\n")).unwrap();
+            kept.push(backup(&dir, &file).expect("a backup is made"));
+        }
+        let mut distinct = kept.clone();
+        distinct.sort();
+        distinct.dedup();
+        assert_eq!(distinct.len(), 5, "{kept:?}");
+        let copies = backups_of(&dir, &file);
+        assert_eq!(copies.len(), 5);
+        // every version survives, and newest comes first
+        let texts: Vec<String> = copies
+            .iter()
+            .map(|c| fs::read_to_string(&c.path).unwrap())
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "version 4\n",
+                "version 3\n",
+                "version 2\n",
+                "version 1\n",
+                "version 0\n"
+            ]
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backups_of_only_claims_the_copies_of_that_file() {
+        let dir = project_dir("backup-claims");
+        let file = dir.join(".github/workflows/ci.yml");
+        let other = dir.join(".github/workflows/ci.yml.old");
+        fs::write(&other, "x").unwrap();
+        backup(&dir, &file).unwrap();
+        backup(&dir, &other).unwrap();
+        let store = dir.join(".pipechecker-backups");
+        fs::write(store.join(".github__workflows__ci.yml.notanumber.bak"), "x").unwrap();
+        fs::write(store.join(".github__workflows__ci.yml.12-x.bak"), "x").unwrap();
+        fs::write(store.join(".github__workflows__ci.yml.12.txt"), "x").unwrap();
+        assert_eq!(backups_of(&dir, &file).len(), 1);
+        assert_eq!(backups_of(&dir, &other).len(), 1);
+        assert!(backups_of(&dir.join("nowhere"), &file).is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

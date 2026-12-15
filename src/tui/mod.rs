@@ -83,6 +83,95 @@ pub struct Edit {
     pub new: String,
 }
 
+impl Edit {
+    /// Whether the preview shows the old text (a `-` row).
+    pub fn shows_old(&self) -> bool {
+        !self.old.is_empty()
+    }
+
+    /// Whether the preview shows the new text (a `+` row). A line that is only removed has none.
+    pub fn shows_new(&self) -> bool {
+        !self.new.is_empty() || self.old.is_empty()
+    }
+
+    fn rows(&self) -> usize {
+        usize::from(self.shows_old()) + usize::from(self.shows_new())
+    }
+}
+
+/// The lines that differ between `old` and `new`: a removed line (`new` empty) or an added one (`old` empty), each
+/// with its line number in the file it belongs to. Only the stretch between the shared start and the shared end is
+/// compared line by line.
+fn line_diff(old: &str, new: &str) -> Vec<Edit> {
+    let a: Vec<&str> = old.lines().collect();
+    let b: Vec<&str> = new.lines().collect();
+    let pre = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let suf = a[pre..]
+        .iter()
+        .rev()
+        .zip(b[pre..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let (a, b) = (&a[pre..a.len() - suf], &b[pre..b.len() - suf]);
+    let removed = |i: usize| Edit {
+        line: pre + i + 1,
+        old: a[i].to_string(),
+        new: String::new(),
+    };
+    let added = |j: usize| Edit {
+        line: pre + j + 1,
+        old: String::new(),
+        new: b[j].to_string(),
+    };
+    let mut out = Vec::new();
+    if a.len().saturating_mul(b.len()) > 4_000_000 {
+        out.extend((0..a.len()).map(removed));
+        out.extend((0..b.len()).map(added));
+        return out;
+    }
+    // longest common subsequence of the two middles, from the end
+    let w = b.len() + 1;
+    let mut lcs = vec![0u32; (a.len() + 1) * w];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            lcs[i * w + j] = if a[i] == b[j] {
+                lcs[(i + 1) * w + j + 1] + 1
+            } else {
+                lcs[(i + 1) * w + j].max(lcs[i * w + j + 1])
+            };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() || j < b.len() {
+        if i < a.len() && j < b.len() && a[i] == b[j] {
+            i += 1;
+            j += 1;
+        } else if j == b.len() || (i < a.len() && lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) {
+            out.push(removed(i));
+            i += 1;
+        } else {
+            out.push(added(j));
+            j += 1;
+        }
+    }
+    out
+}
+
+/// "3 minutes ago", for a copy taken at Unix second `taken`.
+fn ago(taken: u64) -> String {
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let s = now.saturating_sub(taken);
+    let (n, unit) = match s {
+        0..=59 => return "just now".into(),
+        60..=3599 => (s / 60, "minute"),
+        3600..=86399 => (s / 3600, "hour"),
+        _ => (s / 86400, "day"),
+    };
+    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Fix,
@@ -90,6 +179,8 @@ pub enum Kind {
     Baseline,
     /// A verdict on a PC006 value: `y` real secret, `h` harmless; `n` cancels like everywhere. Nothing in the workflow changes.
     Label,
+    /// Put an earlier copy from `.pipechecker-backups/` back; `[` and `]` choose which copy.
+    Restore,
 }
 
 /// A change waiting for `y` or `n`. Nothing has been written while this exists.
@@ -113,6 +204,9 @@ pub struct Preview {
     store: String,
     /// The value to give a verdict on (`Label`).
     target: Option<gui_ops::LabelTarget>,
+    /// The earlier copies of the file, newest first, and the one shown (`Restore`).
+    choices: Vec<gui_ops::BackupCopy>,
+    pick: usize,
 }
 
 impl Preview {
@@ -123,11 +217,7 @@ impl Preview {
         } else {
             self.notes.len() + 1
         };
-        let diff: usize = self
-            .edits
-            .iter()
-            .map(|e| if e.old.is_empty() { 1 } else { 2 })
-            .sum();
+        let diff: usize = self.edits.iter().map(Edit::rows).sum();
         diff + notes
     }
 }
@@ -240,6 +330,29 @@ fn backup_base(file: &Path) -> (PathBuf, bool) {
         file.parent().map(Path::to_path_buf).unwrap_or_default(),
         false,
     )
+}
+
+/// Fill a restore preview from the copy it points at: the lines that differ and what will happen.
+fn fill_restore(p: &mut Preview) -> Result<(), String> {
+    let copy = &p.choices[p.pick];
+    let text = std::fs::read_to_string(&copy.path)
+        .map_err(|e| format!("cannot read the earlier copy: {e}"))?;
+    p.edits = line_diff(&p.original, &text);
+    p.notes = vec![
+        format!(
+            "copy {} of {}, taken {}",
+            p.pick + 1,
+            p.choices.len(),
+            ago(copy.taken)
+        ),
+        if p.edits.is_empty() {
+            "it is the same as the file now: nothing would change".into()
+        } else {
+            "the file as it is now is kept as a copy first, so u can undo this too".into()
+        },
+    ];
+    p.updated = text;
+    Ok(())
 }
 
 const EXPLAIN_WIDTH: usize = 76;
@@ -445,7 +558,70 @@ impl App {
             issue: None,
             store: String::new(),
             target: None,
+            choices: Vec::new(),
+            pick: 0,
         });
+    }
+
+    /// `u`: open the preview of putting an earlier copy of the selected file back.
+    pub fn preview_restore(&mut self) {
+        let Some((path, original)) = self.selected_source() else {
+            return;
+        };
+        let file = Path::new(&path)
+            .canonicalize()
+            .unwrap_or_else(|_| PathBuf::from(&path));
+        let (base, _) = backup_base(&file);
+        let choices = gui_ops::backups_of(&base, &file);
+        if choices.is_empty() {
+            self.notice = Some(format!(
+                "no earlier copy of {path}: f and s keep one when they write"
+            ));
+            return;
+        }
+        let mut preview = Preview {
+            kind: Kind::Restore,
+            path,
+            count: 1,
+            edits: Vec::new(),
+            notes_title: "restoring:",
+            notes: Vec::new(),
+            scroll: 0,
+            original,
+            updated: String::new(),
+            issue: None,
+            store: String::new(),
+            target: None,
+            choices,
+            pick: 0,
+        };
+        if let Err(e) = fill_restore(&mut preview) {
+            self.notice = Some(e);
+            return;
+        }
+        self.preview = Some(preview);
+    }
+
+    /// `[` (older) and `]` (newer) while a restore is open.
+    fn step_restore(&mut self, step: isize) {
+        let Some(p) = &mut self.preview else {
+            return;
+        };
+        let next = p.pick as isize + step;
+        if next < 0 || next as usize >= p.choices.len() {
+            self.notice = Some(if step > 0 {
+                "that is the oldest copy".into()
+            } else {
+                "that is the newest copy".into()
+            });
+            return;
+        }
+        p.pick = next as usize;
+        p.scroll = 0;
+        if let Err(e) = fill_restore(p) {
+            self.preview = None;
+            self.notice = Some(e);
+        }
     }
 
     /// Open the preview of the comment that silences the selected finding.
@@ -476,6 +652,8 @@ impl App {
                     issue: None,
                     store: String::new(),
                     target: None,
+                    choices: Vec::new(),
+                    pick: 0,
                 });
             }
             Err(e) => self.notice = Some(format!("cannot suppress: {e}")),
@@ -690,6 +868,8 @@ impl App {
             store: String::new(),
             path,
             target: Some(target),
+            choices: Vec::new(),
+            pick: 0,
         });
     }
 
@@ -772,6 +952,8 @@ impl App {
             store,
             path,
             target: None,
+            choices: Vec::new(),
+            pick: 0,
         });
     }
 
@@ -783,7 +965,7 @@ impl App {
         let said = match preview.kind {
             Kind::Baseline => self.record_in_baseline(&preview),
             Kind::Label => None,
-            Kind::Fix | Kind::Suppress => self.write_workflow(&preview),
+            Kind::Fix | Kind::Suppress | Kind::Restore => self.write_workflow(&preview),
         };
         if let Some(said) = said {
             self.notice = Some(said);
@@ -793,6 +975,11 @@ impl App {
     /// Back up the workflow file and write the new text. `None` when it already said why it did not (a rescan notice).
     fn write_workflow(&mut self, preview: &Preview) -> Option<String> {
         let name = &preview.path;
+        if preview.kind == Kind::Restore && preview.updated == preview.original {
+            return Some(format!(
+                "{name} is already the same as that copy: nothing written"
+            ));
+        }
         if std::fs::read_to_string(name).ok().as_deref() != Some(preview.original.as_str()) {
             let _ = self.rescan();
             return Some(format!(
@@ -817,6 +1004,15 @@ impl App {
         };
         let what = match preview.kind {
             Kind::Fix => format!("fixed {} in {name}", preview.count),
+            Kind::Restore => {
+                let when = preview
+                    .choices
+                    .get(preview.pick)
+                    .map_or(String::new(), |c| format!(" ({})", ago(c.taken)));
+                format!(
+                    "restored {name} from an earlier copy{when}; the file as it was is kept too"
+                )
+            }
             _ => format!("added a comment to {name}"),
         };
         Some(match self.rescan() {
@@ -861,6 +1057,21 @@ impl App {
                     let label = if c == 'y' { "secret" } else { "not_secret" };
                     self.notice = self.record_label(&preview, label);
                 }
+                return;
+            }
+        }
+        if self
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.kind == Kind::Restore)
+        {
+            let step = match code {
+                KeyCode::Char('[') => Some(1isize),
+                KeyCode::Char(']') => Some(-1),
+                _ => None,
+            };
+            if let Some(step) = step {
+                self.step_restore(step);
                 return;
             }
         }
@@ -1045,6 +1256,7 @@ impl App {
             KeyCode::Char('?') => self.help = true,
             KeyCode::Char('e') => self.request_edit(),
             KeyCode::Char('x') => self.open_explain(),
+            KeyCode::Char('u') => self.preview_restore(),
             KeyCode::Char('f') => self.preview_fix(),
             KeyCode::Char('s') => self.preview_suppress(),
             KeyCode::Char('b') => self.preview_baseline(),
@@ -2272,6 +2484,181 @@ mod tests {
         let text = explain_text(&app);
         assert!(text.contains("parts are not shown"), "{text}");
         assert!(app.notice.as_deref().unwrap().contains("use the dashboard"));
+    }
+
+    fn backup_texts(dir: &Folder) -> Vec<String> {
+        let file = dir.0.join("a.yml");
+        gui_ops::backups_of(&dir.0, &file)
+            .iter()
+            .map(|c| std::fs::read_to_string(&c.path).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn the_line_diff_names_added_removed_and_changed_lines() {
+        assert!(line_diff("a\nb\n", "a\nb\n").is_empty());
+        let added = line_diff("a\nc\n", "a\nb\nc\n");
+        assert_eq!(added.len(), 1);
+        assert_eq!((added[0].line, added[0].new.as_str()), (2, "b"));
+        assert!(added[0].old.is_empty() && added[0].shows_new() && !added[0].shows_old());
+        let removed = line_diff("a\nb\nc\n", "a\nc\n");
+        assert_eq!(removed.len(), 1);
+        assert_eq!((removed[0].line, removed[0].old.as_str()), (2, "b"));
+        assert!(removed[0].shows_old() && !removed[0].shows_new());
+        let changed = line_diff("a\nb\nc\n", "a\nB\nc\n");
+        assert_eq!(changed.len(), 2, "one line out, one line in");
+        // everything is replaced when nothing is shared, and an empty side works
+        assert_eq!(line_diff("x\ny\n", "p\nq\nr\n").len(), 5);
+        assert_eq!(line_diff("", "a\n").len(), 1);
+        assert_eq!(line_diff("a\n", "").len(), 1);
+    }
+
+    #[test]
+    fn u_with_no_earlier_copy_says_so() {
+        let dir = Folder::new("undo-none");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('u'));
+        assert!(app.preview.is_none());
+        assert!(app.notice.as_deref().unwrap().contains("no earlier copy"));
+    }
+
+    #[test]
+    fn u_puts_the_earlier_file_back_and_a_second_u_undoes_that() {
+        let dir = Folder::new("undo-roundtrip");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        let fixed = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        assert_ne!(fixed, UNPINNED);
+        // u shows what changes and writes nothing yet
+        app.key(KeyCode::Char('u'));
+        let p = app.preview.as_ref().expect("the restore opens");
+        assert_eq!(p.kind, Kind::Restore);
+        assert!(p.edits.iter().any(|e| e.old.contains("checkout@v7")));
+        assert!(p.edits.iter().any(|e| e.new.ends_with("actions/checkout")));
+        let shown = frame(&app, 120, 30);
+        assert!(shown.contains("Restore preview"), "{shown}");
+        assert!(shown.contains("copy 1 of 1"), "{shown}");
+        assert_eq!(std::fs::read_to_string(dir.path("a.yml")).unwrap(), fixed);
+        app.key(KeyCode::Char('y'));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("a.yml")).unwrap(),
+            UNPINNED
+        );
+        assert!(app.notice.as_deref().unwrap().starts_with("restored"));
+        // the file as it was before the restore is kept, so the restore can be undone
+        assert_eq!(backup_texts(&dir), [fixed.clone(), UNPINNED.to_string()]);
+        app.key(KeyCode::Char('u'));
+        app.key(KeyCode::Char('y'));
+        assert_eq!(std::fs::read_to_string(dir.path("a.yml")).unwrap(), fixed);
+    }
+
+    #[test]
+    fn declining_a_restore_changes_nothing() {
+        let dir = Folder::new("undo-decline");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        let fixed = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        let kept = backup_texts(&dir);
+        for key in [KeyCode::Char('n'), KeyCode::Esc, KeyCode::Char('q')] {
+            app.key(KeyCode::Char('u'));
+            app.key(KeyCode::Enter);
+            assert!(app.preview.is_some(), "Enter does not answer it");
+            app.key(key);
+            assert!(app.preview.is_none());
+            assert_eq!(std::fs::read_to_string(dir.path("a.yml")).unwrap(), fixed);
+            assert_eq!(backup_texts(&dir), kept);
+        }
+    }
+
+    #[test]
+    fn two_writes_in_a_row_keep_the_original_and_u_can_reach_it() {
+        let dir = Folder::new("undo-two-writes");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        let fixed = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('s'));
+        app.key(KeyCode::Char('y'));
+        // newest first: the file between the two writes, then the original
+        assert_eq!(backup_texts(&dir), [fixed.clone(), UNPINNED.to_string()]);
+        app.key(KeyCode::Char('u'));
+        assert!(frame(&app, 120, 30).contains("copy 1 of 2"));
+        app.key(KeyCode::Char(']'));
+        assert!(app.notice.as_deref().unwrap().contains("newest"));
+        app.key(KeyCode::Char('['));
+        assert!(frame(&app, 120, 30).contains("copy 2 of 2"));
+        app.key(KeyCode::Char('['));
+        assert!(app.notice.as_deref().unwrap().contains("oldest"));
+        assert_eq!(app.preview.as_ref().unwrap().pick, 1);
+        app.key(KeyCode::Char('y'));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("a.yml")).unwrap(),
+            UNPINNED
+        );
+    }
+
+    #[test]
+    fn a_file_edited_after_the_restore_preview_is_not_overwritten() {
+        let dir = Folder::new("undo-stale");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        app.key(KeyCode::Char('u'));
+        dir.write("a.yml", "on: push\njobs: {}\n");
+        let kept = backup_texts(&dir);
+        app.key(KeyCode::Char('y'));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("a.yml")).unwrap(),
+            "on: push\njobs: {}\n"
+        );
+        assert!(app
+            .notice
+            .as_deref()
+            .unwrap()
+            .contains("changed since the preview"));
+        assert_eq!(backup_texts(&dir), kept);
+    }
+
+    #[test]
+    fn restoring_a_copy_equal_to_the_file_writes_nothing() {
+        let dir = Folder::new("undo-same");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        // a copy that equals the file as it is now
+        let file = std::fs::canonicalize(dir.path("a.yml")).unwrap();
+        let _ = gui_ops::backup(&dir.0.canonicalize().unwrap(), &file).unwrap();
+        app.key(KeyCode::Char('u'));
+        assert!(frame(&app, 120, 30).contains("nothing would change"));
+        let before = backup_texts(&dir).len();
+        app.key(KeyCode::Char('y'));
+        assert!(app.notice.as_deref().unwrap().contains("nothing written"));
+        assert_eq!(backup_texts(&dir).len(), before);
+    }
+
+    #[test]
+    fn the_restore_preview_renders_at_any_size_and_scrolls() {
+        let dir = Folder::new("undo-render");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        app.key(KeyCode::Char('u'));
+        for _ in 0..50 {
+            app.key(KeyCode::Down);
+        }
+        for (w, h) in [(20, 6), (60, 12), (80, 24), (200, 60)] {
+            frame(&app, w, h);
+        }
     }
 
     #[test]

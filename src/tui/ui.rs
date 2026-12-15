@@ -120,6 +120,10 @@ const KEYS: &[(&str, &str)] = &[
     ("v", "secret finding: y real secret, h harmless, n cancel"),
     ("e", "open the file at this finding in $VISUAL / $EDITOR"),
     (
+        "u",
+        "preview putting an earlier copy of the file back ([ ] pick the copy); y restores",
+    ),
+    (
         "x",
         "explain this finding; on a secret, what the network and the forest each made of it",
     ),
@@ -232,6 +236,10 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
             format!("Baseline preview: record a finding of {file}"),
             "y record it · n cancel · ↑↓ scroll",
         ),
+        Kind::Restore => (
+            format!("Restore preview: put an earlier copy of {file} back"),
+            "y restore · [ older copy · ] newer copy · n cancel · ↑↓ scroll",
+        ),
     };
     let outer = block(&title, true);
     let inner = outer.inner(popup);
@@ -250,20 +258,22 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
         } else {
             format!("L{}", e.line)
         };
-        if !e.old.is_empty() {
+        if e.shows_old() {
             lines.push(Line::from(Span::styled(
                 format!("{at:<5}- {}", e.old.trim_end()),
                 Style::default().fg(Color::Red),
             )));
         }
-        lines.push(Line::from(Span::styled(
-            format!(
-                "{:<5}+ {}",
-                if e.old.is_empty() { at.as_str() } else { "" },
-                e.new.trim_end()
-            ),
-            Style::default().fg(Color::Green),
-        )));
+        if e.shows_new() {
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "{:<5}+ {}",
+                    if e.old.is_empty() { at.as_str() } else { "" },
+                    e.new.trim_end()
+                ),
+                Style::default().fg(Color::Green),
+            )));
+        }
     }
     if !p.notes.is_empty() {
         lines.push(Line::from(Span::styled(
