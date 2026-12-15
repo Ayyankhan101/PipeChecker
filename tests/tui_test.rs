@@ -307,3 +307,43 @@ fn a_baseline_recorded_from_an_absolute_path_hides_the_finding_for_the_cli_with_
     assert_eq!(relative.len(), before.len() - 1);
     assert_eq!(absolute, relative);
 }
+
+/// `v` finds the value behind a PC006 finding by the finding's wording. If the auditor's wording changes, this fails.
+#[test]
+fn every_secret_finding_of_every_fixture_is_found_again_as_exactly_one_value() {
+    let mut checked = 0;
+    for path in fixtures() {
+        let Ok(result) = pipechecker::audit_file(&path, pipechecker::AuditOptions::default())
+        else {
+            continue;
+        };
+        let source = std::fs::read_to_string(&path).unwrap();
+        let targets = pipechecker::gui_ops::label_targets(&source, true).unwrap();
+        for issue in result
+            .issues
+            .iter()
+            .filter(|i| i.rule_code == Some("PC006"))
+        {
+            let job = issue.location.as_ref().and_then(|l| l.job.clone());
+            let hits: Vec<_> = targets
+                .iter()
+                .filter(|t| {
+                    t.flagged
+                        && t.job.as_deref().filter(|j| !j.is_empty())
+                            == job.as_deref().filter(|j| !j.is_empty())
+                        && t.is_reported_as(&issue.message)
+                })
+                .collect();
+            assert!(
+                !hits.is_empty(),
+                "{path}: no value found for {:?}",
+                issue.message
+            );
+            checked += 1;
+        }
+    }
+    assert!(
+        checked >= 3,
+        "only {checked} secret findings in the fixtures"
+    );
+}

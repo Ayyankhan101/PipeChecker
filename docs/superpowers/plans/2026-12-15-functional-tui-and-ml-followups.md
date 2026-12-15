@@ -45,7 +45,7 @@ Each phase is a separate, reviewable commit with its own tests. Stop after any p
 - [ ] **A2. Rescan and watch.** `r` rescans. A cheap mtime poll every second rescans the open file and keeps the cursor on the same rule and line when it survives. Test: edit a temp file between ticks.
 - [ ] **A3. Fix with preview.** `f` builds the fix with `fix_content`, shows the diff, and on `y` writes through the dashboard's backup path. Test: the written file equals `pipechecker fix` output and the backup exists. A declined fix leaves the file byte-identical.
 - [ ] **A4. Suppress and baseline.** `s` adds the suppression the CLI documents; `b` records the finding in the baseline file and rescans. Test: after each action the finding is gone and the CLI agrees.
-- [ ] **A5. Label secrets.** `l` on a PC006 finding appends a verdict through `save_label`, so `train-feedback` can use it. Only the masked value is shown or stored, never the raw secret. Test: the feedback file gets one line with no raw value.
+- [ ] **A5. Label secrets.** `v` (verdict; `l` already moves to the findings pane) on a PC006 finding appends a verdict through `save_label`, so `train-feedback` can use it. Only the masked value is shown or stored, never the raw secret. Test: the feedback file gets one line with no raw value.
 - [ ] **A6. Polish and release.** Help overlay, `$EDITOR` jump, non-TTY behaviour (print an error and exit 2 like `hack` does), `docs/TUI_GUIDE.md` covering both commands, README table row, changelog, `0.6.5`. Run format, Clippy, the Rust tests, `cargo publish --dry-run`, and a pseudo-terminal smoke test (`script` or `tmux`) that opens the UI, moves, and quits.
 
 ### Risks

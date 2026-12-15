@@ -54,6 +54,8 @@ pub enum Kind {
     Fix,
     Suppress,
     Baseline,
+    /// A verdict on a PC006 value: `y` real secret, `n` not a secret. Nothing in the workflow changes.
+    Label,
 }
 
 /// A change waiting for `y` or `n`. Nothing has been written while this exists.
@@ -75,6 +77,8 @@ pub struct Preview {
     /// The finding to record, and the baseline file to record it in (`Baseline`).
     issue: Option<Issue>,
     store: String,
+    /// The value to give a verdict on (`Label`).
+    target: Option<gui_ops::LabelTarget>,
 }
 
 impl Preview {
@@ -115,6 +119,8 @@ pub struct App {
     pub preview: Option<Preview>,
     /// The baseline file in use: named on the command line, found in the current folder, or created by `b`.
     baseline: Option<String>,
+    /// Where `l` keeps verdicts; `~/.pipechecker/feedback.jsonl` unless set.
+    feedback: Option<PathBuf>,
     target: Option<String>,
 }
 
@@ -257,6 +263,7 @@ impl App {
             notice: None,
             preview: None,
             baseline: None,
+            feedback: None,
             target: None,
         }
     }
@@ -355,6 +362,7 @@ impl App {
             updated,
             issue: None,
             store: String::new(),
+            target: None,
         });
     }
 
@@ -385,10 +393,127 @@ impl App {
                     updated: s.text,
                     issue: None,
                     store: String::new(),
+                    target: None,
                 });
             }
             Err(e) => self.notice = Some(format!("cannot suppress: {e}")),
         }
+    }
+
+    /// Keep verdicts in `file` instead of `~/.pipechecker/feedback.jsonl`.
+    pub fn with_feedback(mut self, file: PathBuf) -> App {
+        self.feedback = Some(file);
+        self
+    }
+
+    /// Open the question "is this PC006 value a real secret?" for the selected finding.
+    pub fn preview_label(&mut self) {
+        let Some(issue) = self.selected_issue().cloned() else {
+            self.notice = Some("no finding selected".into());
+            return;
+        };
+        if issue.rule_code != Some("PC006") {
+            self.notice =
+                Some("v gives a verdict on hardcoded-secret findings (PC006) only".into());
+            return;
+        }
+        let Some((path, source)) = self.selected_source() else {
+            return;
+        };
+        let use_ml = crate::config::try_load().map_or(true, |c| c.rules.ml_secret_detection);
+        let targets = match gui_ops::label_targets(&source, use_ml) {
+            Ok(t) => t,
+            Err(e) => {
+                self.notice = Some(format!("cannot read the values of {path}: {e}"));
+                return;
+            }
+        };
+        let job = issue.location.as_ref().and_then(|l| l.job.clone());
+        let same_job = |t: &gui_ops::LabelTarget| {
+            t.job.as_deref().filter(|j| !j.is_empty()) == job.as_deref().filter(|j| !j.is_empty())
+        };
+        let mut hits: Vec<gui_ops::LabelTarget> = targets
+            .into_iter()
+            .filter(|t| t.flagged && same_job(t) && t.is_reported_as(&issue.message))
+            .collect();
+        if hits.len() > 1 {
+            self.notice = Some(format!(
+                "{} values share this name in this job, so a verdict cannot tell them apart here: use the dashboard",
+                hits.len()
+            ));
+            return;
+        }
+        let Some(target) = hits.pop() else {
+            self.notice = Some("this value is not in the file any more: press r to rescan".into());
+            return;
+        };
+        let store = self
+            .feedback
+            .clone()
+            .or_else(gui_ops::feedback_path)
+            .map_or_else(
+                || "(no home folder)".to_string(),
+                |p| p.display().to_string(),
+            );
+        let score = target
+            .score
+            .map_or(String::new(), |s| format!(", detector score {s:.2}"));
+        self.preview = Some(Preview {
+            kind: Kind::Label,
+            count: 1,
+            edits: Vec::new(),
+            notes_title: "value:",
+            notes: vec![
+                format!(
+                    "{} = {} ({} chars{score})",
+                    target.key, target.preview, target.length
+                ),
+                "The verdict is kept as the model's input features, never as the value:".into(),
+                format!("  {store}"),
+            ],
+            scroll: 0,
+            original: String::new(),
+            updated: String::new(),
+            issue: Some(issue),
+            store: String::new(),
+            path,
+            target: Some(target),
+        });
+    }
+
+    /// Keep the verdict through the same function the dashboard uses.
+    fn record_label(&mut self, preview: &Preview, label: &str) -> Option<String> {
+        let target = preview.target.as_ref()?;
+        let file = Path::new(&preview.path)
+            .canonicalize()
+            .unwrap_or_else(|_| PathBuf::from(&preview.path));
+        let (base, _) = backup_base(&file);
+        let rel = file.strip_prefix(&base).unwrap_or(&file);
+        let store = self.feedback.clone().or_else(gui_ops::feedback_path)?;
+        let body = serde_json::json!({
+            "path": rel.to_string_lossy().replace('\\', "/"),
+            "job": target.job,
+            "key": target.key,
+            "place": target.place,
+            "occurrence": target.occurrence,
+            "length": target.length,
+            "preview": target.preview,
+            "label": label,
+        });
+        Some(match gui_ops::save_label(&store, &base, &body) {
+            Ok(summary) => format!(
+                "saved: {} is {}. {} verdict(s) so far in {}",
+                target.key,
+                if label == "secret" {
+                    "a real secret"
+                } else {
+                    "not a secret"
+                },
+                summary["labelled"],
+                store.display()
+            ),
+            Err(e) => format!("verdict not saved: {e}"),
+        })
     }
 
     /// Open the preview of recording the selected finding in the baseline file.
@@ -432,6 +557,7 @@ impl App {
             issue: Some(issue),
             store,
             path,
+            target: None,
         });
     }
 
@@ -442,6 +568,7 @@ impl App {
         };
         let said = match preview.kind {
             Kind::Baseline => self.record_in_baseline(&preview),
+            Kind::Label => None,
             Kind::Fix | Kind::Suppress => self.write_workflow(&preview),
         };
         if let Some(said) = said {
@@ -512,6 +639,16 @@ impl App {
     }
 
     fn preview_key(&mut self, code: KeyCode) {
+        // The question of a label has two answers; `y` alone would hide which one was meant.
+        if self.preview.as_ref().is_some_and(|p| p.kind == Kind::Label) {
+            if let KeyCode::Char(c @ ('y' | 'n')) = code {
+                if let Some(preview) = self.preview.take() {
+                    let label = if c == 'y' { "secret" } else { "not_secret" };
+                    self.notice = self.record_label(&preview, label);
+                }
+                return;
+            }
+        }
         match code {
             // Only `y` goes ahead. Enter means "switch pane" everywhere else, so it must not write here.
             KeyCode::Char('y') => self.apply_preview(),
@@ -678,6 +815,7 @@ impl App {
             KeyCode::Char('f') => self.preview_fix(),
             KeyCode::Char('s') => self.preview_suppress(),
             KeyCode::Char('b') => self.preview_baseline(),
+            KeyCode::Char('v') => self.preview_label(),
             _ => {}
         }
         true
@@ -745,6 +883,7 @@ pub fn run(target: Option<&str>, baseline: Option<&str>) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gui_ops;
     use crate::models::Location;
     use ratatui::backend::TestBackend;
 
@@ -1477,5 +1616,144 @@ mod tests {
         assert_eq!(plain.files[0].issues.len(), all);
         std::fs::write(dir.path("base.json"), "not json").unwrap();
         assert!(App::open_with(Some(&dir.path("a.yml")), Some(&dir.path("base.json"))).is_err());
+    }
+
+    /// A made-up value that looks like a real credential to the detector, not any provider's format.
+    const RAW: &str = "Xk93jD02mZq81LpW7vRt5Qa";
+    fn with_secret() -> String {
+        format!("on:\n  push: {{}}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    env:\n      DB_PASSWORD: {RAW}\n    steps:\n      - run: echo hi\n")
+    }
+
+    fn feedback_lines(path: &std::path::Path) -> Vec<String> {
+        std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn secret_app(dir: &Folder) -> App {
+        dir.write("a.yml", &with_secret());
+        let app = App::open(Some(&dir.path("a.yml")))
+            .unwrap()
+            .with_feedback(dir.0.join("feedback.jsonl"));
+        assert_eq!(count(&app, "PC006"), 1, "the made-up value must be flagged");
+        app
+    }
+
+    #[test]
+    fn v_on_something_other_than_a_secret_finding_says_so() {
+        let dir = Folder::new("label-other");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('v'));
+        assert!(app.preview.is_none());
+        assert!(app.notice.as_deref().unwrap().contains("PC006"));
+    }
+
+    #[test]
+    fn the_verdict_question_shows_the_masked_value_only() {
+        let dir = Folder::new("label-mask");
+        let mut app = secret_app(&dir);
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('v'));
+        let p = app.preview.as_ref().expect("a question opens");
+        assert_eq!(p.kind, Kind::Label);
+        let shown = frame(&app, 130, 30);
+        assert!(shown.contains("DB_PASSWORD"));
+        assert!(shown.contains("Xk93"), "the first characters are shown");
+        assert!(!shown.contains(RAW), "the whole value is never shown");
+        assert!(!shown.contains(&RAW[..8]));
+        assert!(
+            !dir.0.join("feedback.jsonl").exists(),
+            "nothing is kept before an answer"
+        );
+    }
+
+    #[test]
+    fn y_keeps_one_line_without_the_value_and_the_dashboard_reads_it() {
+        let dir = Folder::new("label-yes");
+        let mut app = secret_app(&dir);
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('v'));
+        app.key(KeyCode::Char('y'));
+        let store = dir.0.join("feedback.jsonl");
+        let lines = feedback_lines(&store);
+        assert_eq!(lines.len(), 1);
+        assert!(
+            !lines[0].contains(RAW),
+            "the raw value is in the feedback file"
+        );
+        assert!(!lines[0].contains(&RAW[..8]));
+        let v: serde_json::Value = serde_json::from_str(&lines[0]).unwrap();
+        assert_eq!(v["label"], "secret");
+        assert_eq!(v["key"], "DB_PASSWORD");
+        assert_eq!(v["place"], "env-job");
+        assert_eq!(v["job"], "build");
+        assert!(app.preview.is_none());
+        assert!(app.notice.as_deref().unwrap().contains("a real secret"));
+        // the workflow is untouched and no backup is made
+        assert_eq!(
+            std::fs::read_to_string(dir.path("a.yml")).unwrap(),
+            with_secret()
+        );
+        assert!(!dir.0.join(".pipechecker-backups").exists());
+        // the dashboard's own reader sees it
+        let seen = gui_ops::read_labels(&store);
+        assert_eq!(seen["labelled"], 1);
+        assert_eq!(seen["secret"], 1);
+    }
+
+    #[test]
+    fn n_keeps_not_secret_and_a_later_verdict_replaces_it() {
+        let dir = Folder::new("label-no");
+        let mut app = secret_app(&dir);
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('v'));
+        app.key(KeyCode::Char('n'));
+        app.key(KeyCode::Char('v'));
+        app.key(KeyCode::Char('y'));
+        let store = dir.0.join("feedback.jsonl");
+        assert_eq!(feedback_lines(&store).len(), 2);
+        let seen = gui_ops::read_labels(&store);
+        assert_eq!(
+            seen["labelled"], 1,
+            "the later verdict replaces the earlier one"
+        );
+        assert_eq!(seen["secret"], 1);
+        assert_eq!(seen["not_secret"], 0);
+    }
+
+    #[test]
+    fn escape_enter_and_other_keys_keep_nothing() {
+        let dir = Folder::new("label-esc");
+        let mut app = secret_app(&dir);
+        select(&mut app, "PC006");
+        for key in [KeyCode::Esc, KeyCode::Char('q')] {
+            app.key(KeyCode::Char('v'));
+            app.key(key);
+            assert!(app.preview.is_none());
+        }
+        app.key(KeyCode::Char('v'));
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Char('x'));
+        assert!(app.preview.is_some(), "Enter is not an answer");
+        assert!(!dir.0.join("feedback.jsonl").exists());
+    }
+
+    #[test]
+    fn two_values_with_one_name_in_one_job_are_not_guessed_between() {
+        let dir = Folder::new("label-twice");
+        let src = format!("on:\n  push: {{}}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: a\n        env:\n          TOKEN_VALUE: {RAW}\n      - run: b\n        env:\n          TOKEN_VALUE: {RAW}\n");
+        dir.write("a.yml", &src);
+        let mut app = App::open(Some(&dir.path("a.yml")))
+            .unwrap()
+            .with_feedback(dir.0.join("feedback.jsonl"));
+        assert_eq!(count(&app, "PC006"), 2, "both values are flagged");
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('v'));
+        assert!(app.preview.is_none());
+        assert!(app.notice.as_deref().unwrap().contains("dashboard"));
     }
 }

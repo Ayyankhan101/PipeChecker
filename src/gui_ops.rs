@@ -300,6 +300,65 @@ pub fn feedback_path() -> Option<PathBuf> {
     )
 }
 
+/// One `env:` / `with:` value of a workflow that can be given a verdict, described without the value itself.
+pub struct LabelTarget {
+    pub job: Option<String>,
+    pub key: String,
+    /// `env-workflow`, `env-job`, `env-step` or `with`.
+    pub place: &'static str,
+    /// Which one it is among the values with the same job, key and place (steps repeat keys).
+    pub occurrence: usize,
+    /// First characters only.
+    pub preview: String,
+    pub length: usize,
+    /// Whether PC006 reports it.
+    pub flagged: bool,
+    pub score: Option<f32>,
+}
+
+impl LabelTarget {
+    /// Whether `message` is the PC006 finding for this value.
+    pub fn is_reported_as(&self, message: &str) -> bool {
+        let job = self.job.as_deref().unwrap_or("");
+        let start = match self.place {
+            "env-workflow" => format!("Pipeline env '{}' may", self.key),
+            "env-job" => format!("Job '{job}' env '{}' may", self.key),
+            "env-step" => format!("Job '{job}' step env '{}' may", self.key),
+            _ => format!("Job '{job}' step input '{}' may", self.key),
+        };
+        message.starts_with(&start)
+    }
+}
+
+/// Every value of `content` the secret check looks at, in the order [`save_label`] counts occurrences.
+/// `use_ml` is the config's `ml_secret_detection`.
+pub fn label_targets(content: &str, use_ml: bool) -> Result<Vec<LabelTarget>, String> {
+    use crate::auditors::secrets;
+    let provider = parsers::detect_provider(content).map_err(|e| e.to_string())?;
+    let pipeline = parsers::parse(content, provider).map_err(|e| e.to_string())?;
+    let mut seen: std::collections::HashMap<(Option<String>, String, &str), usize> =
+        Default::default();
+    let mut out = Vec::new();
+    for (job, key, value, place) in crate::gui_report::raw_values(&pipeline) {
+        let n = seen.entry((job.clone(), key.clone(), place)).or_insert(0);
+        let occurrence = *n;
+        *n += 1;
+        // the audit looks at `with:` inputs only when the learned detector is on
+        let e = secrets::explain_value(&key, &value, place, use_ml);
+        out.push(LabelTarget {
+            job,
+            preview: crate::gui_report::mask(&value),
+            length: value.chars().count(),
+            flagged: e.flagged && (use_ml || place != "with"),
+            score: e.score,
+            key,
+            place,
+            occurrence,
+        });
+    }
+    Ok(out)
+}
+
 /// Keep the person's verdict ("secret" or "not_secret") on one value of one file.
 ///
 /// The value is identified by file, job, key, place and which occurrence of that triple it is (steps repeat keys),

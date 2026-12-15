@@ -119,6 +119,10 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
             format!("Suppress preview: one comment added to {file}"),
             "y write it (a backup is kept) · n cancel · ↑↓ scroll",
         ),
+        Kind::Label => (
+            format!("Verdict: is this a real secret? ({file})"),
+            "y real secret · n not a secret · esc cancel",
+        ),
         Kind::Baseline => (
             format!("Baseline preview: record a finding of {file}"),
             "y record it · n cancel · ↑↓ scroll",
@@ -226,7 +230,7 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             Color::DarkGray,
         ),
         (None, false) => (
-            " ↑↓ move · enter/tab pane · 1 2 3 0 filter · / search · f fix · s suppress · b baseline · r rescan · q quit"
+            " ↑↓ move · enter/tab pane · 1 2 3 0 filter · / search · f fix · s suppress · b baseline · v verdict · r rescan · q quit"
                 .to_string(),
             Color::DarkGray,
         ),
