@@ -334,10 +334,12 @@ fn every_secret_finding_of_every_fixture_is_found_again_as_exactly_one_value() {
                         && t.is_reported_as(&issue.message)
                 })
                 .collect();
-            assert!(
-                !hits.is_empty(),
-                "{path}: no value found for {:?}",
-                issue.message
+            assert_eq!(
+                hits.len(),
+                1,
+                "{path}: {:?} matches {} values",
+                issue.message,
+                hits.len()
             );
             checked += 1;
         }

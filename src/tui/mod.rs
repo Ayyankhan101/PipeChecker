@@ -3,9 +3,10 @@
 //! The model in this file has no terminal in it: it audits files with the same options the command line uses,
 //! holds the selection and the filters, and answers `key` presses. `ui` draws it, so every screen can be tested
 //! with a fake terminal. `r` audits everything again, and the run loop does the same when a listed file changes on
-//! disk, keeping the cursor on the same finding. Three keys change something on disk, and each shows exactly what it
-//! will do first; only `y` goes ahead: `f` fixes the file, `s` adds the comment that silences the finding, and `b`
-//! records the finding in the baseline file. The first two copy the old workflow file into `.pipechecker-backups/`.
+//! disk, keeping the cursor on the same finding. Four keys change something on disk, and each shows exactly what it
+//! will do first; only `y` goes ahead, and `n`, Esc or `q` cancel: `f` fixes the file, `s` adds the comment that
+//! silences the finding, `b` records the finding in the baseline file, and `v` keeps a verdict on a secret finding
+//! (`y` real secret, `h` harmless; `n` still cancels). `f` and `s` copy the old workflow file into `.pipechecker-backups/`.
 
 mod ui;
 
@@ -54,7 +55,7 @@ pub enum Kind {
     Fix,
     Suppress,
     Baseline,
-    /// A verdict on a PC006 value: `y` real secret, `n` not a secret. Nothing in the workflow changes.
+    /// A verdict on a PC006 value: `y` real secret, `h` harmless; `n` cancels like everywhere. Nothing in the workflow changes.
     Label,
 }
 
@@ -489,7 +490,9 @@ impl App {
             .unwrap_or_else(|_| PathBuf::from(&preview.path));
         let (base, _) = backup_base(&file);
         let rel = file.strip_prefix(&base).unwrap_or(&file);
-        let store = self.feedback.clone().or_else(gui_ops::feedback_path)?;
+        let Some(store) = self.feedback.clone().or_else(gui_ops::feedback_path) else {
+            return Some("verdict not saved: no home folder to keep it in".into());
+        };
         let body = serde_json::json!({
             "path": rel.to_string_lossy().replace('\\', "/"),
             "job": target.job,
@@ -639,9 +642,10 @@ impl App {
     }
 
     fn preview_key(&mut self, code: KeyCode) {
-        // The question of a label has two answers; `y` alone would hide which one was meant.
+        // The question of a verdict has two answers. `n` means "cancel" in every other preview, so it must not
+        // answer here: the harmless verdict has its own key.
         if self.preview.as_ref().is_some_and(|p| p.kind == Kind::Label) {
-            if let KeyCode::Char(c @ ('y' | 'n')) = code {
+            if let KeyCode::Char(c @ ('y' | 'h')) = code {
                 if let Some(preview) = self.preview.take() {
                     let label = if c == 'y' { "secret" } else { "not_secret" };
                     self.notice = self.record_label(&preview, label);
@@ -1706,12 +1710,13 @@ mod tests {
     }
 
     #[test]
-    fn n_keeps_not_secret_and_a_later_verdict_replaces_it() {
+    fn h_keeps_not_secret_and_a_later_verdict_replaces_it() {
         let dir = Folder::new("label-no");
         let mut app = secret_app(&dir);
         select(&mut app, "PC006");
         app.key(KeyCode::Char('v'));
-        app.key(KeyCode::Char('n'));
+        app.key(KeyCode::Char('h'));
+        assert!(feedback_lines(&dir.0.join("feedback.jsonl"))[0].contains("\"not_secret\""));
         app.key(KeyCode::Char('v'));
         app.key(KeyCode::Char('y'));
         let store = dir.0.join("feedback.jsonl");
@@ -1730,7 +1735,7 @@ mod tests {
         let dir = Folder::new("label-esc");
         let mut app = secret_app(&dir);
         select(&mut app, "PC006");
-        for key in [KeyCode::Esc, KeyCode::Char('q')] {
+        for key in [KeyCode::Esc, KeyCode::Char('q'), KeyCode::Char('n')] {
             app.key(KeyCode::Char('v'));
             app.key(key);
             assert!(app.preview.is_none());

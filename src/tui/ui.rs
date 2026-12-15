@@ -121,7 +121,7 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
         ),
         Kind::Label => (
             format!("Verdict: is this a real secret? ({file})"),
-            "y real secret · n not a secret · esc cancel",
+            "y real secret · h harmless · n cancel",
         ),
         Kind::Baseline => (
             format!("Baseline preview: record a finding of {file}"),
