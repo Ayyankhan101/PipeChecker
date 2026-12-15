@@ -247,6 +247,27 @@ mod tests {
     }
 
     #[test]
+    fn a_file_written_with_an_absolute_path_still_matches_the_relative_one() {
+        // baselines made by 0.6.4 with `pipechecker --write-baseline F /abs/path.yml` hold absolute paths
+        let cwd = std::env::current_dir()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let dir = std::env::temp_dir().join(format!("pc_baseline_abs_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.json").to_string_lossy().into_owned();
+        let doc = serde_json::json!({"version": 1, "findings": [
+            {"file": format!("{cwd}/src/a.yml"), "code": "PC011", "job": "build", "message": "no timeout", "count": 1}
+        ]});
+        fs::write(&path, doc.to_string()).unwrap();
+        let mut b = Baseline::read(&path).unwrap();
+        let mut now = vec![issue("PC011", "no timeout")];
+        assert_eq!(b.filter("src/a.yml", &mut now), 1);
+        assert!(now.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn writing_then_reading_gives_the_same_baseline() {
         let dir = std::env::temp_dir().join(format!("pc_baseline_{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
