@@ -43,6 +43,39 @@ pub struct FileEntry {
     pub baselined: usize,
 }
 
+/// A program to run with the terminal handed over: the person's editor, opened at the finding's line.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct EditorJob {
+    pub program: String,
+    pub args: Vec<String>,
+}
+
+/// How to open `path` at `line` in `editor` (the text of `$VISUAL` or `$EDITOR`, which may carry flags such as
+/// `code -w`). `None` for an empty editor.
+pub fn editor_job(editor: &str, path: &str, line: usize) -> Option<EditorJob> {
+    let mut words = editor.split_whitespace().map(str::to_string);
+    let program = words.next()?;
+    let mut args: Vec<String> = words.collect();
+    let name = Path::new(&program)
+        .file_stem()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let line = line.max(1);
+    match name.as_str() {
+        "code" | "codium" | "cursor" | "windsurf" => {
+            args.push("--goto".into());
+            args.push(format!("{path}:{line}"));
+        }
+        "subl" | "sublime_text" | "zed" | "hx" | "helix" => args.push(format!("{path}:{line}")),
+        // vi, vim, nvim, nano, emacs, micro, kak and most others take +LINE before the file
+        _ => {
+            args.push(format!("+{line}"));
+            args.push(path.to_string());
+        }
+    }
+    Some(EditorJob { program, args })
+}
+
 /// One line a change would add (`old` empty) or replace.
 pub struct Edit {
     pub line: usize,
@@ -122,6 +155,12 @@ pub struct App {
     baseline: Option<String>,
     /// Where `l` keeps verdicts; `~/.pipechecker/feedback.jsonl` unless set.
     feedback: Option<PathBuf>,
+    /// `$VISUAL`, else `$EDITOR`, read once when the browser opens.
+    editor: Option<String>,
+    /// Set by `e`; the run loop opens it with the terminal handed over, then rescans.
+    edit: Option<EditorJob>,
+    /// The key list is showing; the next key closes it.
+    pub help: bool,
     target: Option<String>,
 }
 
@@ -249,6 +288,14 @@ impl App {
         let mut app = App::from_files(scan(target, baseline)?);
         app.target = target.map(str::to_string);
         app.baseline = baseline.map(str::to_string);
+        app.editor = std::env::var("VISUAL")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| {
+                std::env::var("EDITOR")
+                    .ok()
+                    .filter(|v| !v.trim().is_empty())
+            });
         Ok(app)
     }
 
@@ -265,6 +312,9 @@ impl App {
             preview: None,
             baseline: None,
             feedback: None,
+            editor: None,
+            edit: None,
+            help: false,
             target: None,
         }
     }
@@ -399,6 +449,32 @@ impl App {
             }
             Err(e) => self.notice = Some(format!("cannot suppress: {e}")),
         }
+    }
+
+    /// Use `editor` (as `$EDITOR` would hold it) for `e`, whatever the environment says.
+    pub fn with_editor(mut self, editor: &str) -> App {
+        self.editor = Some(editor.to_string());
+        self
+    }
+
+    /// The editor `e` asked for, once; the run loop calls this after every key.
+    pub fn take_edit(&mut self) -> Option<EditorJob> {
+        self.edit.take()
+    }
+
+    /// Ask to open the selected file at the selected finding's line.
+    fn request_edit(&mut self) {
+        let Some(file) = self.current_file() else {
+            self.notice = Some("no file selected".into());
+            return;
+        };
+        let path = file.path.clone();
+        let line = self.selected_issue().map_or(1, line_of);
+        let Some(editor) = self.editor.clone() else {
+            self.notice = Some("e opens your editor: set $EDITOR (or $VISUAL) first".into());
+            return;
+        };
+        self.edit = editor_job(&editor, &path, line);
     }
 
     /// Keep verdicts in `file` instead of `~/.pipechecker/feedback.jsonl`.
@@ -770,6 +846,11 @@ impl App {
     /// Handle a key; returns false to quit.
     pub fn key(&mut self, code: KeyCode) -> bool {
         self.notice = None;
+        // The key list answers to any key, so `q` here closes it instead of quitting.
+        if self.help {
+            self.help = false;
+            return true;
+        }
         if self.preview.is_some() {
             self.preview_key(code);
             return true;
@@ -816,6 +897,8 @@ impl App {
             KeyCode::Char('0') => self.set_severity(None),
             KeyCode::Char('/') => self.searching = true,
             KeyCode::Char('r') => self.reload("rescanned"),
+            KeyCode::Char('?') => self.help = true,
+            KeyCode::Char('e') => self.request_edit(),
             KeyCode::Char('f') => self.preview_fix(),
             KeyCode::Char('s') => self.preview_suppress(),
             KeyCode::Char('b') => self.preview_baseline(),
@@ -826,6 +909,12 @@ impl App {
     }
 }
 
+/// Give the terminal back to the shell: cooked mode, main screen. Safe to call twice.
+fn restore_terminal() {
+    let _ = disable_raw_mode();
+    let _ = execute!(io::stdout(), LeaveAlternateScreen);
+}
+
 /// Restores the terminal when dropped, so an error or a panic never leaves it in raw mode.
 struct RawGuard;
 
@@ -833,14 +922,39 @@ impl RawGuard {
     fn enter() -> io::Result<RawGuard> {
         enable_raw_mode()?;
         execute!(io::stdout(), EnterAlternateScreen)?;
+        // A panic message printed on the alternate screen vanishes with it: restore first, then let it print.
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            restore_terminal();
+            previous(info);
+        }));
         Ok(RawGuard)
     }
 }
 
 impl Drop for RawGuard {
     fn drop(&mut self) {
-        let _ = disable_raw_mode();
-        let _ = execute!(io::stdout(), LeaveAlternateScreen);
+        restore_terminal();
+        // the hook only exists to cover this guard's lifetime
+        let _ = std::panic::take_hook();
+    }
+}
+
+/// Run `job` with the terminal handed over, then take it back.
+fn run_editor(job: &EditorJob) -> Result<(), String> {
+    restore_terminal();
+    let status = std::process::Command::new(&job.program)
+        .args(&job.args)
+        .status();
+    let back = enable_raw_mode()
+        .and_then(|()| execute!(io::stdout(), EnterAlternateScreen))
+        .map_err(|e| format!("could not return to the browser: {e}"));
+    match status {
+        Ok(_) => back,
+        Err(e) => {
+            back?;
+            Err(format!("could not run {}: {e}", job.program))
+        }
     }
 }
 
@@ -878,6 +992,15 @@ pub fn run(target: Option<&str>, baseline: Option<&str>) -> io::Result<()> {
             if let Event::Key(k) = event::read()? {
                 if k.kind == KeyEventKind::Press && !app.key(k.code) {
                     return Ok(());
+                }
+                if let Some(job) = app.take_edit() {
+                    let outcome = run_editor(&job);
+                    terminal.clear()?;
+                    match outcome {
+                        Ok(()) => app.reload("edited"),
+                        Err(e) => app.notice = Some(e),
+                    }
+                    last_check = Instant::now();
                 }
             }
         }
@@ -1760,5 +1883,104 @@ mod tests {
         app.key(KeyCode::Char('v'));
         assert!(app.preview.is_none());
         assert!(app.notice.as_deref().unwrap().contains("dashboard"));
+    }
+
+    #[test]
+    fn the_editor_opens_at_the_line_in_the_style_the_editor_takes() {
+        let job = |e: &str| editor_job(e, "ci.yml", 12).unwrap();
+        assert_eq!(job("vim").args, ["+12", "ci.yml"]);
+        assert_eq!(job("/usr/bin/nano").program, "/usr/bin/nano");
+        assert_eq!(job("nvim -u NONE").args, ["-u", "NONE", "+12", "ci.yml"]);
+        assert_eq!(job("code -w").program, "code");
+        assert_eq!(job("code -w").args, ["-w", "--goto", "ci.yml:12"]);
+        assert_eq!(job("subl").args, ["ci.yml:12"]);
+        assert_eq!(job("hx").args, ["ci.yml:12"]);
+        // line 0 (a finding about the whole file) opens at the top
+        assert_eq!(editor_job("vi", "a.yml", 0).unwrap().args, ["+1", "a.yml"]);
+        assert_eq!(editor_job("   ", "a.yml", 1), None);
+    }
+
+    #[test]
+    fn e_asks_for_the_selected_file_at_the_selected_line() {
+        let mut app = sample().with_editor("vim");
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Char('j')); // the warning on line 9
+        app.key(KeyCode::Char('e'));
+        let job = app.take_edit().expect("an editor job");
+        assert_eq!(job.program, "vim");
+        assert_eq!(job.args, ["+9", "a.yml"]);
+        assert!(app.take_edit().is_none(), "asked for once");
+        // from the files pane it opens at the top of the file
+        let mut app = sample().with_editor("vim");
+        app.key(KeyCode::Char('e'));
+        assert_eq!(app.take_edit().unwrap().args.len(), 2);
+    }
+
+    #[test]
+    fn e_without_an_editor_says_how_to_set_one() {
+        let mut app = sample();
+        app.key(KeyCode::Char('e'));
+        assert!(app.take_edit().is_none());
+        assert!(app.notice.as_deref().unwrap().contains("$EDITOR"));
+    }
+
+    #[test]
+    fn e_is_ignored_while_a_preview_is_open() {
+        let dir = Folder::new("edit-modal");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml")))
+            .unwrap()
+            .with_editor("vim");
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('s'));
+        app.key(KeyCode::Char('e'));
+        assert!(app.take_edit().is_none());
+        assert!(app.preview.is_some());
+    }
+
+    #[test]
+    fn the_key_list_opens_with_a_question_mark_and_any_key_closes_it() {
+        let mut app = sample();
+        assert!(app.key(KeyCode::Char('?')));
+        assert!(app.help);
+        let shown = frame(&app, 100, 30);
+        for want in [
+            "Keys",
+            "preview a fix",
+            "baseline",
+            "$VISUAL",
+            "y real secret",
+        ] {
+            assert!(shown.contains(want), "missing {want:?} in\n{shown}");
+        }
+        // q closes the list; it does not quit
+        assert!(app.key(KeyCode::Char('q')));
+        assert!(!app.help);
+        assert!(!app.key(KeyCode::Char('q')), "the second q quits");
+    }
+
+    #[test]
+    fn the_key_list_and_footer_fit_a_small_terminal() {
+        let mut app = sample();
+        let footer = frame(&app, 80, 24)
+            .lines()
+            .last()
+            .unwrap()
+            .trim_end()
+            .to_string();
+        assert!(footer.chars().count() <= 80);
+        assert!(
+            footer.contains("? keys") && footer.contains("q quit"),
+            "{footer}"
+        );
+        app.key(KeyCode::Char('?'));
+        let shown = frame(&app, 80, 24);
+        assert!(shown.contains("Keys") && shown.contains("preview a fix"));
+    }
+
+    #[test]
+    fn restoring_the_terminal_twice_is_harmless_without_a_terminal() {
+        restore_terminal();
+        restore_terminal();
     }
 }

@@ -2,7 +2,7 @@
 
 ## Using PipeChecker
 - [Start here](START_HERE.md): what it does, how it works and how to use it, in plain words.
-- [Terminal UI guide](TUI_GUIDE.md): the animated scan, `pipechecker hack`.
+- [Terminal UI guide](TUI_GUIDE.md): the findings browser, `pipechecker tui`, and the animated scan, `pipechecker hack`.
 
 ## Presenting
 - [Demo script](DEMO.md): a 10-minute run-through with the exact clicks and likely questions.

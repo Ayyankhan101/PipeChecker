@@ -93,6 +93,68 @@ pub fn draw(f: &mut Frame, app: &App) {
     if app.preview.is_some() {
         draw_preview(f, body, app);
     }
+    if app.help {
+        draw_help(f, body);
+    }
+}
+
+const KEYS: &[(&str, &str)] = &[
+    ("↑ ↓  j k", "move; PageUp PageDown g G jump"),
+    ("enter  l  →", "findings pane"),
+    ("h  ←", "files pane"),
+    ("tab", "switch pane"),
+    ("1  2  3  0", "only errors / warnings / info / all"),
+    ("/", "search the findings (enter keeps, esc clears)"),
+    ("f", "preview a fix of the file; y writes it, with a backup"),
+    (
+        "s",
+        "preview the comment that silences this finding; y writes it",
+    ),
+    (
+        "b",
+        "preview recording this finding in the baseline file; y records",
+    ),
+    ("v", "secret finding: y real secret, h harmless, n cancel"),
+    ("e", "open the file at this finding in $VISUAL / $EDITOR"),
+    (
+        "r",
+        "scan again (the browser also reloads when a listed file changes)",
+    ),
+    ("?", "this list"),
+    ("q  esc", "quit (in a preview: cancel)"),
+];
+
+/// The key list, over the panes. Any key closes it.
+fn draw_help(f: &mut Frame, area: Rect) {
+    let w = area.width.saturating_sub(4).clamp(1, 96);
+    let h = (KEYS.len() as u16 + 4).min(area.height);
+    let popup = Rect {
+        x: area.x + area.width.saturating_sub(w) / 2,
+        y: area.y + area.height.saturating_sub(h) / 2,
+        width: w,
+        height: h,
+    };
+    f.render_widget(Clear, popup);
+    let outer = block("Keys", true);
+    let inner = outer.inner(popup);
+    f.render_widget(outer, popup);
+    let mut lines: Vec<Line> = KEYS
+        .iter()
+        .map(|(k, what)| {
+            Line::from(vec![
+                Span::styled(
+                    format!("{k:<13}"),
+                    Style::default().add_modifier(Modifier::BOLD),
+                ),
+                Span::raw(*what),
+            ])
+        })
+        .collect();
+    lines.push(Line::from(Span::styled(
+        "Nothing is written until you answer y. Any key closes this list.",
+        Style::default().fg(Color::DarkGray),
+    )));
+    f.render_widget(Paragraph::new(lines), inner);
 }
 
 /// The preview of a change: a box over the panes with what will be added or replaced, and the question.
@@ -230,8 +292,7 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             Color::DarkGray,
         ),
         (None, false) => (
-            " ↑↓ move · enter/tab pane · 1 2 3 0 filter · / search · f fix · s suppress · b baseline · v verdict · r rescan · q quit"
-                .to_string(),
+            " ? keys · f fix · s suppress · b baseline · v verdict · e edit · q quit".to_string(),
             Color::DarkGray,
         ),
     };
