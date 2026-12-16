@@ -185,6 +185,11 @@ fn audit_content_and_suppressed(
         issues.extend(auditors::injection::audit(&pipeline)?);
     }
 
+    // Checkout credentials (PC030) — GitHub Actions only, off unless `PC030: info` is set
+    if pipeline.provider == crate::models::Provider::GitHubActions {
+        issues.extend(auditors::credentials::audit(&pipeline)?);
+    }
+
     // Matrix strategy auditor — GitHub Actions only
     if pipeline.provider == crate::models::Provider::GitHubActions {
         issues.extend(auditors::matrix::audit(&pipeline)?);
