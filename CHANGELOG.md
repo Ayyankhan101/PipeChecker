@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-16
+
+One new rule, off by default. Nothing that ran before changes unless you turn it on.
+
 ### Added
 - PC030 checkout keeps the job token (GitHub Actions, **off by default**; turn it on with `PC030: info` under `rules:`). Flags a job whose `actions/checkout` step does not set `persist-credentials: false` when nothing in the job needs the credentials: it skips jobs that run `git push`, `commit`, `tag`, `merge`, `rebase`, `cherry-pick` or `am`, or read from the remote later (`git fetch`, `pull`, `submodule`, `ls-remote`, `lfs`; a private repository needs the token), run `gh pr create` or `gh release`, use an action that commits or opens a pull request, give the checkout a `token:` or `ssh-key:` or `persist-credentials: true`, or have `contents: write` permission. Info level, so it never changes an exit code. It is opt-in because about a third of public workflows would be flagged (31% of 3,409 files, 2,269 jobs in 1,041 files) and, unlike PC006, it has no precision review behind it; the folder-comparison version failed its review (`ml/README.md`).
   In the findings browser, the `H` list shows it as `[rule off]` and the count includes it, as for PC007.
