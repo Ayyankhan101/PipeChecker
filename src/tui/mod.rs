@@ -776,21 +776,36 @@ impl App {
                 return;
             }
         };
-        let mut want: Vec<_> = before
-            .iter()
-            .filter(|i| i.rule_code != Some(code))
-            .map(fingerprint)
-            .collect();
-        let mut got: Vec<_> = after.iter().map(fingerprint).collect();
-        want.sort();
-        got.sort();
-        if want != got {
+        // Every other rule's findings must be untouched, and each selected finding must be gone. Other findings of
+        // this rule may go too (a file-wide comment) or stay (a baselined one in another job), so they are not compared.
+        let rest = |issues: &[Issue]| {
+            let mut v: Vec<_> = issues
+                .iter()
+                .filter(|i| i.rule_code != Some(code))
+                .map(fingerprint)
+                .collect();
+            v.sort();
+            v
+        };
+        let mut left: std::collections::HashMap<_, isize> = std::collections::HashMap::new();
+        for i in before.iter().filter(|i| i.rule_code == Some(code)) {
+            *left.entry(fingerprint(i)).or_default() += 1;
+        }
+        for i in &issues {
+            *left.entry(fingerprint(i)).or_default() -= 1;
+        }
+        for i in after.iter().filter(|i| i.rule_code == Some(code)) {
+            *left.entry(fingerprint(i)).or_default() -= 1;
+        }
+        // `left` is what the audit before had, minus what was selected, minus what the new text still reports: it
+        // is negative when a selected finding is still reported.
+        if rest(&before) != rest(&after) || left.values().any(|n| *n < 0) {
             self.notice = Some(format!(
                 "cannot suppress: the comments would not silence exactly the {code} findings, so nothing is offered"
             ));
             return;
         }
-        let silenced = before.len() - after.len();
+        let silenced = issues.len();
         let mut notes = batch.scopes.clone();
         notes.push(format!(
             "checked by auditing the new text: {silenced} {code} finding(s) go, nothing else changes"
@@ -3384,5 +3399,41 @@ mod tests {
         app.key(KeyCode::Char('B'));
         assert_eq!(app.query, "SB");
         assert!(app.preview.is_none());
+    }
+    #[test]
+    fn big_s_still_works_when_the_same_rule_has_a_baselined_finding_in_another_job() {
+        let dir = Folder::new("batch-s-baselined");
+        dir.write("a.yml", TWO_JOBS);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        // baseline the PC011 of the second job only
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('j'));
+        while app
+            .selected_issue()
+            .and_then(|i| i.location.as_ref()?.job.as_deref())
+            != Some("deploy")
+            || app.selected_issue().and_then(|i| i.rule_code) != Some("PC011")
+        {
+            app.key(KeyCode::Char('j'));
+        }
+        app.key(KeyCode::Char('b'));
+        app.key(KeyCode::Char('y'));
+        assert_eq!(count(&app, "PC011"), 1);
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('S'));
+        let p = app.preview.as_ref().expect("the preview opens");
+        assert_eq!(
+            p.edits.len(),
+            1,
+            "only the listed finding's job gets a comment"
+        );
+        app.key(KeyCode::Char('y'));
+        assert_eq!(count(&app, "PC011"), 0);
+        assert_eq!(
+            app.files[0].baselined, 1,
+            "the baselined one stays baselined"
+        );
+        let text = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        assert_eq!(text.matches("# pipechecker: ignore PC011").count(), 1);
     }
 }

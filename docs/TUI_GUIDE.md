@@ -2,7 +2,7 @@
 
 ## `pipechecker tui`: browse and act on findings
 
-Three panes: the workflow files, the findings of the selected file (errors first), and the source around the selected finding with the finding's explanation. It runs the same audit as `pipechecker FILE`, including your `.pipechecker.yml` rule levels and the comments in the file, so it shows the same findings as the command line.
+Three panes: the workflow files, the findings of the selected file (errors first), and the source around the selected finding with the finding's explanation. It runs the same audit as `pipechecker FILE`, including your `.pipecheckerrc.yml` rule levels and the comments in the file, so it shows the same findings as the command line.
 
 ```bash
 pipechecker tui                    # workflows in this folder
@@ -60,7 +60,7 @@ Shows what the rule checks and what it found here. For a hardcoded-secret findin
 
 ### Auto-reload
 
-The browser checks the listed files once a second and rescans when one changed, keeping the cursor on the same finding. New files, and edits to `.pipechecker.yml` or the baseline, need `r`.
+The browser checks the listed files once a second and rescans when one changed, keeping the cursor on the same finding. New files, and edits to `.pipecheckerrc.yml` or the baseline, need `r`.
 
 ---
 
