@@ -1,0 +1,41 @@
+{
+ "half": "development",
+ "eligible_repos": 87,
+ "eligible_workflows": 1866,
+ "attributes": {
+  "A1": {
+   "findings": 19,
+   "workflows_flagged": 17,
+   "pct": 0.91,
+   "per_100": 1.02,
+   "over_budget": false,
+   "near_miss": 41,
+   "repos_with_finding": 10
+  },
+  "A4": {
+   "findings": 29,
+   "workflows_flagged": 29,
+   "pct": 1.55,
+   "per_100": 1.55,
+   "over_budget": false,
+   "near_miss": 53,
+   "repos_with_finding": 6
+  }
+ },
+ "kept": [
+  "A1",
+  "A4"
+ ],
+ "total": {
+  "findings": 48,
+  "workflows_flagged": 45,
+  "pct": 2.41,
+  "per_100": 2.57,
+  "passes_g1": true,
+  "top5_repos_share": 0.771
+ },
+ "review_sample": {
+  "flagged": 48,
+  "near_controls": 48
+ }
+}

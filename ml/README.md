@@ -614,6 +614,23 @@ If this is retried: the evaluation half is spent, because its files were read an
 
 Files: `ml/norms.py`, `ml/results/repo_norms.json`, `repo_norms_review.json` (the blinded sample), `repo_norms_key.json` (answer key), `repo_norms_labels.json`, `repo_norms_rubric.txt`.
 
+### Round 2 (`norms2.py`, action version and persist-credentials only)
+
+Pre-registered in `docs/superpowers/plans/2026-12-16-repo-norm-drift.md` ("Round 2") and `ml/results/repo_norms2_rubric.txt`, committed before the script existed. Run once, on the development half only (87 eligible repositories, 1,866 workflows, none reviewed in round 1). Rule v2: SHA pins resolved to their `# vX` comment, a file flagged for A1 only when its highest major is below the folder's, `rust-toolchain` refs skipped, generated files skipped, and A4 skipped for files that push, hold a token or key, or need `contents: write`.
+
+- **G1 passes.** A1: 19 findings in 10 repositories (0.91% of workflows, 1.02 per 100). A4: 29 findings in 6 repositories (1.55%, 1.55 per 100). Together 45 workflows, 2.41% (budget 5%), 2.57 findings per 100 (budget 8). Concentration is high: the five busiest repositories hold 77% of the findings.
+- **G2 passes on its own terms, but proves little.** Blind review of all 48 flagged findings and 48 near-miss controls: flagged 45 accidental, 3 cannot-tell, 0 deliberate (93.8%, bar 65%); A1 19 of 19, A4 26 of 29. The near-miss controls were also 48 of 48 accidental.
+
+Why that is not evidence to ship:
+
+1. The controls score 100%, so the review does not show that the 80% agreement bar separates mistakes from choices; "older version, no explanation" and "checkout without `persist-credentials: false`" are accidental under the rubric almost by definition. Round 1 had the same label scheme and found 28.8%, so most of the improvement is the rule's exemptions, not the labelling, but the labelling is the weak part.
+2. One reviewer, who wrote the rule and rubric, labelled all 96 items in a single pass. The plan required a second reviewer on 20 items before any release; that has not happened.
+3. The flagged sample comes from 14 repositories, 26 of 48 from two (openclaw, orca). Whether the rule transfers is not shown.
+4. G4 (does a later commit make the flagged file match the norm) was not run; it needs a GitHub crawl and the user's go-ahead.
+5. The two attributes differ in value. No rule in `src` mentions `persist-credentials`, so an A4 finding would be new (29 findings in 6 repositories, which is the concentration problem again). Existing rules already flag unpinned or outdated action versions in absolute terms (PC009, PC011, PC014, PC016, PC019, PC021, PC025), so A1 would add only "behind this folder", about 1 finding per 100 workflows.
+
+Verdict: the gate as written is passed, nothing ships yet. A release needs the second reviewer, a fresh set of repositories, and for A1 a reason to prefer a folder-relative finding over the absolute rules. A4 is the better candidate, and a plain rule ("checkout without `persist-credentials: false` in a workflow that never pushes") might need no folder comparison at all; that is a different experiment.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
