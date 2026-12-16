@@ -633,6 +633,14 @@ Disclosure, found after scoring and the key had been read, so labels were not ch
 
 Verdict: the pooled gate is met, A1 is excluded by the minimum count, nothing ships. A release needs the second reviewer, a fresh set of repositories, and for A1 a reason to prefer a folder-relative finding over the absolute rules. A4 is the better candidate, and a plain rule ("checkout without `persist-credentials: false` in a workflow that never pushes") might need no folder comparison at all; that is a different experiment.
 
+### A4 as a plain rule (no folder comparison), 2026-12-16
+
+Counted on the whole corpus before any gate was written, so these numbers are descriptive, not held out. Of 2,492 non-generated workflows with a checkout, 615 push or hold a token or write permission, 933 set `persist-credentials: false` everywhere, and 944 (38%, in 176 of 230 repositories) do neither. A rule that flags those fails any volume budget (round 2 used 5%), so the broad rule is not gated and is only a candidate for an opt-in rule.
+
+Two narrowings were counted: checkout without `false` plus an `upload-artifact` of the whole workspace (5 files in 5 repositories) and checkout without `false` in a `pull_request_target` or `workflow_run` workflow (30 files in 20 repositories). Facts checked in the release notes: `actions/checkout` v6.0.0 stores persisted credentials in a file under `$RUNNER_TEMP` instead of `.git/config`, and `actions/upload-artifact` v4.4.0 stopped uploading hidden files by default (`include-hidden-files`). Most of the corpus is on checkout v6 or v7, so the artifact-leak path is mostly closed on current versions; the 5-file variant is dropped (under the 20-finding minimum, and mitigated). The privileged-trigger variant overlaps an existing rule: `check_pull_request_target` in `src/auditors/secrets.rs` already flags `pull_request_target` with a checkout lacking a `ref:` restriction; only `workflow_run` is not covered.
+
+No experiment was run. A default-on narrowing would need a new rubric where a label can come out negative (is the stored token reachable by code the repository does not control), a hand review on freshly scraped repositories, and a check of which of the 30 files were already seen in rounds 1 and 2.
+
 ## Not done
 
 - Synthetic cycle / dangling-`needs` experiment (PC004, PC005 have almost no real positives). Plain GCN/SAGE with
