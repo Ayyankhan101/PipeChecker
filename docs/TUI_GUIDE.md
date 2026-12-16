@@ -2,7 +2,7 @@
 
 ## `pipechecker tui`: browse and act on findings
 
-Three panes: the workflow files, the findings of the selected file (errors first), and the source around the selected finding with the finding's explanation. It runs the same audit as `pipechecker FILE`, including your `.pipechecker.yml` rule levels and the comments in the file, so it shows the same findings as the command line.
+Three panes: the workflow files, the findings of the selected file (errors first), and the source around the selected finding with the finding's explanation. It runs the same audit as `pipechecker FILE`, including your `.pipecheckerrc.yml` rule levels and the comments in the file, so it shows the same findings as the command line.
 
 ```bash
 pipechecker tui                    # workflows in this folder
@@ -25,8 +25,12 @@ Press `?` in the browser for this list.
 | `/` | search the findings (`enter` keeps the search, `esc` clears it) |
 | `f` | preview a fix of the file |
 | `s` | preview the comment that silences the selected finding |
-| `b` | preview recording the selected finding in the baseline file |
+| `b` | preview recording the selected finding in the baseline file (on a finding the baseline hides: taking it out again) |
+| `S` `B` | like `s` and `b`, for every finding of the selected rule in the current file |
 | `v` | on a hardcoded-secret finding (PC006): give your verdict |
+| `u` | preview putting an earlier copy of the file back from `.pipechecker-backups/` |
+| `x` | explain the selected finding; on a secret, what each part of the detector made of it |
+| `H` | show or hide the findings that comments, the baseline and `off` rules keep out |
 | `e` | open the file at the finding in `$VISUAL` or `$EDITOR` |
 | `r` | scan again |
 | `?` | the key list |
@@ -34,13 +38,21 @@ Press `?` in the browser for this list.
 
 ### What can change something on disk
 
-Nothing is written when you press `f`, `s`, `b` or `v`. Each opens a preview of what would happen. Only `y` goes ahead (for `v`, `y` or `h`), and `n`, `esc` or `q` cancel. `enter` never writes.
+Nothing is written when you press `f`, `s`, `b`, `S`, `B`, `u` or `v`. Each opens a preview of what would happen. Only `y` goes ahead (for `v`, `y` or `h`), and `n`, `esc` or `q` cancel. `enter` never writes.
 
 - **`f` fix.** Shows the lines `pipechecker --fix` would change as a diff (pins known actions to a version, replaces `:latest` images) and what it leaves alone, such as an action it does not know. `y` writes exactly what `pipechecker --fix` writes.
 - **`s` suppress.** Adds `# pipechecker: ignore PCnnn` on a new line above the finding's job, which silences that rule for every finding in the job. A finding that belongs to no job gets `# pipechecker: ignore-file PCnnn` as the first line, which silences the rule for the whole file. The preview says which. See the README section on ignoring findings.
-- **`f` and `s` backups.** Before writing, the old file is copied to `.pipechecker-backups/` (under the folder you started in, or next to the file if it is elsewhere). If the file changed after the preview, or the backup cannot be made, nothing is written.
+- **`f`, `s`, `S` and `u` backups.** Before writing, the old file is copied to `.pipechecker-backups/` (under the folder you started in, or next to the file if it is elsewhere). Copies made in the same second get `-1`, `-2` after the time, so a copy is never overwritten. If the file changed after the preview, or the backup cannot be made, nothing is written.
+- **`S` suppress a rule in this file.** Adds one comment above each job that has a finding of the selected rule (or a single `ignore-file` comment when a finding belongs to no job). The preview is only offered when auditing the new text shows exactly that rule's findings gone and nothing else changed. It acts on the findings listed for this file, not on other files.
+- **`B` baseline a rule in this file.** Records every finding of the selected rule in this file in the baseline file in one write; the preview lists them with counts.
+- **`u` undo.** Lists the copies of this file in `.pipechecker-backups/`, newest first, and shows the lines that differ from the one you pick (`[` older, `]` newer). `y` puts that copy back after keeping the current file as a copy too, so a restore can be undone with another `u`. It covers what `f`, `s`, `S` and the dashboard's saves wrote; `b`, `B` and `v` change other files, so `u` does not undo them (`b` on a finding the baseline hides takes it out again).
+- **`H` hidden findings.** Lists, after the others, the findings that the command line does not print: silenced by a `# pipechecker: ignore` comment (`[comment]`), recorded in the baseline (`[baseline]`) or from a rule that is `off` in `.pipecheckerrc.yml` or off by default (`[rule off]`). The plain list is unchanged and still matches the command line. On a hidden finding `s`, `S`, `B` and `v` are refused; `b` on a `[baseline]` one previews taking one recording out of the baseline file (with `n` nothing changes).
 - **`b` baseline.** Adds the finding to the baseline file (`.pipechecker-baseline.json` unless you passed `--baseline`), creating it if needed and keeping what is already in it. The workflow file is not touched. The browser then hides what the baseline records and shows `[baseline hides N]` in the header. The plain command line only hides baselined findings when you pass `--baseline FILE`, so without that flag it still reports them.
 - **`v` verdict.** Shows the first characters of the value, its name and the detector's score, and asks whether it is a real secret (`y`) or harmless (`h`). The verdict is saved to `~/.pipechecker/feedback.jsonl` (private to you) as the model's input features, never as the value, and `pipechecker train-feedback` can use it. If two flagged values in one job share a name, the browser cannot tell them apart and points you to the dashboard (`pipechecker gui`).
+
+### `x` explain
+
+Shows what the rule checks and what it found here. For a hardcoded-secret finding (PC006) it also shows how the learned detector scored the value: the network's probability, the 200-tree forest's probability, the two together (the score that decides), the team head's shift if you trained one with `train-feedback`, and the five features the forest weighed most. A value the rule-based check also suspects is flagged from 20%, any value from 50%. It uses the same trace as the dashboard's detector view, and nothing in it writes anything; any key but `↑` `↓` closes it.
 
 ### Editors
 
@@ -48,7 +60,7 @@ Nothing is written when you press `f`, `s`, `b` or `v`. Each opens a preview of 
 
 ### Auto-reload
 
-The browser checks the listed files once a second and rescans when one changed, keeping the cursor on the same finding. New files, and edits to `.pipechecker.yml` or the baseline, need `r`.
+The browser checks the listed files once a second and rescans when one changed, keeping the cursor on the same finding. New files, and edits to `.pipecheckerrc.yml` or the baseline, need `r`.
 
 ---
 

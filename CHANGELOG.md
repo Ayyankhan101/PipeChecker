@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-16
+
+This release makes the findings browser (`pipechecker tui`) easier to trust and undo: it explains a finding, shows what the detector made of a secret, puts an earlier copy of a file back, lists the findings that are hidden and acts on a whole rule at once. It also fixes backups that could overwrite each other.
+
+### Added
+- `x` explains the selected finding: what the rule checks and what it found. On a hardcoded-secret finding (PC006) it shows the network's probability, the forest's, the two together, the team head's shift when there is one, and the forest's five strongest reasons, from the same trace the dashboard shows.
+- `u` previews putting an earlier copy of the file back from `.pipechecker-backups/` (`[` and `]` choose the copy) as the lines that differ, and `y` restores it after keeping the current file as a copy, so a restore can be undone with another `u`. It covers `f`, `s`, `S` and the dashboard's saves, not `b`, `B` or `v`.
+- `H` lists, after the others and tagged, the findings that a `# pipechecker: ignore` comment, the baseline or an `off` rule keeps out (`[comment]`, `[baseline]`, `[rule off]`). The plain list still matches the command line. `b` on a baselined finding previews taking it out of the baseline file again.
+- `S` and `B` silence or baseline every finding of the selected rule in the current file with one preview. `S` only offers its comments when auditing the new text shows exactly those findings gone and nothing else changed.
+
+### Fixed
+- Two backups made in the same second had the same name, so the second replaced the first and the original could be lost. Later ones now get `-1`, `-2` after the time, and an existing copy is never overwritten (this also applies to the dashboard's saves).
+
+### Changed
+- The text behind `pipechecker explain RULE` moved into the library (`pipechecker::explain`); the command's output is the same.
+
 ## [0.6.5] - 2026-12-16
 
 This release adds `pipechecker tui`, a terminal browser for findings that can also fix, silence and record them, and fixes three ways `--fix` could damage a file.

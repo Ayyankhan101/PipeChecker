@@ -93,6 +93,9 @@ pub fn draw(f: &mut Frame, app: &App) {
     if app.preview.is_some() {
         draw_preview(f, body, app);
     }
+    if app.explain.is_some() {
+        draw_explain(f, body, app);
+    }
     if app.help {
         draw_help(f, body);
     }
@@ -116,6 +119,22 @@ const KEYS: &[(&str, &str)] = &[
     ),
     ("v", "secret finding: y real secret, h harmless, n cancel"),
     ("e", "open the file at this finding in $VISUAL / $EDITOR"),
+    (
+        "u",
+        "preview putting an earlier copy of the file back ([ ] pick the copy); y restores",
+    ),
+    (
+        "x",
+        "explain this finding; on a secret, what the network and the forest each made of it",
+    ),
+    (
+        "S  B",
+        "like s and b, for every finding of the selected rule in this file at once",
+    ),
+    (
+        "H",
+        "show / hide what comments, the baseline and off rules keep out; b on a baselined one takes it out again",
+    ),
     (
         "r",
         "scan again (the browser also reloads when a listed file changes)",
@@ -157,6 +176,42 @@ fn draw_help(f: &mut Frame, area: Rect) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
+/// `x`: the explanation of the selected finding, over the panes. ↑↓ scroll, any other key closes it.
+fn draw_explain(f: &mut Frame, area: Rect, app: &App) {
+    let Some(e) = &app.explain else {
+        return;
+    };
+    let w = area.width.saturating_sub(4).clamp(1, 100);
+    let h = area.height.saturating_sub(2).max(1);
+    let popup = Rect {
+        x: area.x + area.width.saturating_sub(w) / 2,
+        y: area.y + area.height.saturating_sub(h) / 2,
+        width: w,
+        height: h,
+    };
+    f.render_widget(Clear, popup);
+    let outer = block(&e.title, true);
+    let inner = outer.inner(popup);
+    f.render_widget(outer, popup);
+    if inner.height < 2 {
+        return;
+    }
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(1)])
+        .split(inner);
+    let lines: Vec<Line> = e.lines.iter().map(|l| Line::from(l.as_str())).collect();
+    f.render_widget(
+        Paragraph::new(lines).scroll((e.scroll.min(u16::MAX as usize) as u16, 0)),
+        rows[0],
+    );
+    f.render_widget(
+        Paragraph::new("↑↓ scroll · any other key closes (nothing here changes a file)")
+            .style(Style::default().fg(Color::Green)),
+        rows[1],
+    );
+}
+
 /// The preview of a change: a box over the panes with what will be added or replaced, and the question.
 fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
     let Some(p) = &app.preview else {
@@ -178,7 +233,11 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
             "y write it (a backup is kept) · n cancel · ↑↓ scroll",
         ),
         Kind::Suppress => (
-            format!("Suppress preview: one comment added to {file}"),
+            if p.count > 1 {
+                format!("Suppress preview: {} comments added to {file}", p.count)
+            } else {
+                format!("Suppress preview: one comment added to {file}")
+            },
             "y write it (a backup is kept) · n cancel · ↑↓ scroll",
         ),
         Kind::Label => (
@@ -186,8 +245,20 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
             "y real secret · h harmless · n cancel",
         ),
         Kind::Baseline => (
-            format!("Baseline preview: record a finding of {file}"),
+            if p.count > 1 {
+                format!("Baseline preview: record {} findings of {file}", p.count)
+            } else {
+                format!("Baseline preview: record a finding of {file}")
+            },
             "y record it · n cancel · ↑↓ scroll",
+        ),
+        Kind::Unbaseline => (
+            format!("Baseline preview: take a finding of {file} out again"),
+            "y take it out · n cancel · ↑↓ scroll",
+        ),
+        Kind::Restore => (
+            format!("Restore preview: put an earlier copy of {file} back"),
+            "y restore · [ older copy · ] newer copy · n cancel · ↑↓ scroll",
         ),
     };
     let outer = block(&title, true);
@@ -207,20 +278,22 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
         } else {
             format!("L{}", e.line)
         };
-        if !e.old.is_empty() {
+        if e.shows_old() {
             lines.push(Line::from(Span::styled(
                 format!("{at:<5}- {}", e.old.trim_end()),
                 Style::default().fg(Color::Red),
             )));
         }
-        lines.push(Line::from(Span::styled(
-            format!(
-                "{:<5}+ {}",
-                if e.old.is_empty() { at.as_str() } else { "" },
-                e.new.trim_end()
-            ),
-            Style::default().fg(Color::Green),
-        )));
+        if e.shows_new() {
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "{:<5}+ {}",
+                    if e.old.is_empty() { at.as_str() } else { "" },
+                    e.new.trim_end()
+                ),
+                Style::default().fg(Color::Green),
+            )));
+        }
     }
     if !p.notes.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -358,11 +431,14 @@ fn draw_findings(f: &mut Frame, area: Rect, app: &App) {
         return;
     }
     let visible = app.visible();
+    let rows = app.rows(file);
     if visible.is_empty() {
-        let note = if file.issues.is_empty() {
-            "no findings"
+        let note = if rows.is_empty() && !file.hidden.is_empty() {
+            format!("no findings ({} hidden: H shows them)", file.hidden.len())
+        } else if rows.is_empty() {
+            "no findings".to_string()
         } else {
-            "no findings match the filter"
+            "no findings match the filter".to_string()
         };
         f.render_widget(Paragraph::new(note).block(block("Findings", focused)), area);
         return;
@@ -370,19 +446,40 @@ fn draw_findings(f: &mut Frame, area: Rect, app: &App) {
     let items: Vec<ListItem> = visible
         .iter()
         .map(|&n| {
-            let issue = &file.issues[n];
+            let (issue, why) = rows[n];
             let code = issue.rule_code.unwrap_or("-----");
-            let line = Line::from(vec![
-                Span::styled(
-                    label(&issue.severity),
-                    Style::default().fg(color(&issue.severity)),
-                ),
-                Span::raw(format!(" {code} L{:<4} {}", line_of(issue), issue.message)),
-            ]);
-            ListItem::new(line)
+            let mut spans = vec![Span::styled(
+                label(&issue.severity),
+                Style::default().fg(color(&issue.severity)),
+            )];
+            // before the message, which a narrow pane cuts off; the column keeps the rows lined up
+            if app.show_hidden {
+                spans.push(Span::styled(
+                    format!(
+                        " {:<10}",
+                        why.map_or(String::new(), |w| format!("[{}]", w.label()))
+                    ),
+                    Style::default().fg(Color::Magenta),
+                ));
+            }
+            spans.push(Span::raw(format!(
+                " {code} L{:<4} {}",
+                line_of(issue),
+                issue.message
+            )));
+            ListItem::new(Line::from(spans))
         })
         .collect();
-    let title = format!("Findings {}/{}", visible.len(), file.issues.len());
+    let title = if app.show_hidden {
+        format!(
+            "Findings {}/{} (incl. {} hidden)",
+            visible.len(),
+            rows.len(),
+            file.hidden.len()
+        )
+    } else {
+        format!("Findings {}/{}", visible.len(), file.issues.len())
+    };
     let mut state = ListState::default().with_selected(Some(app.finding_sel));
     let list = List::new(items)
         .block(block(&title, focused))

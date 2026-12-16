@@ -3,10 +3,12 @@
 //! The model in this file has no terminal in it: it audits files with the same options the command line uses,
 //! holds the selection and the filters, and answers `key` presses. `ui` draws it, so every screen can be tested
 //! with a fake terminal. `r` audits everything again, and the run loop does the same when a listed file changes on
-//! disk, keeping the cursor on the same finding. Four keys change something on disk, and each shows exactly what it
-//! will do first; only `y` goes ahead, and `n`, Esc or `q` cancel: `f` fixes the file, `s` adds the comment that
-//! silences the finding, `b` records the finding in the baseline file, and `v` keeps a verdict on a secret finding
-//! (`y` real secret, `h` harmless; `n` still cancels). `f` and `s` copy the old workflow file into `.pipechecker-backups/`.
+//! disk, keeping the cursor on the same finding. These keys change something on disk, and each shows exactly what it
+//! will do first; only `y` goes ahead, and `n`, Esc or `q` cancel: `f` fixes the file, `s` and `S` add the comment
+//! that silences one finding or every finding of its rule in the file, `b` and `B` record them in the baseline file
+//! (`b` on a baselined finding takes it out again), `u` puts an earlier copy of the file back, and `v` keeps a verdict
+//! on a secret finding (`y` real secret, `h` harmless; `n` still cancels). `f`, `s`, `S` and `u` copy the old workflow
+//! file into `.pipechecker-backups/` first. `x` explains a finding and `H` lists the hidden ones; neither writes.
 
 mod ui;
 
@@ -24,7 +26,9 @@ use ratatui::{backend::CrosstermBackend, Terminal};
 use crate::baseline::Baseline;
 use crate::fix::{fix_content, fixed_text};
 use crate::suppress;
-use crate::{audit_file, files_in_folder, gui_ops, AuditOptions, Config, Issue, Severity};
+use crate::{
+    audit_file_with_suppressed, files_in_folder, gui_ops, AuditOptions, Config, Issue, Severity,
+};
 
 /// Where `b` keeps the baseline when none was named; the same name the README uses.
 pub const DEFAULT_BASELINE: &str = ".pipechecker-baseline.json";
@@ -41,6 +45,35 @@ pub struct FileEntry {
     pub modified: Option<SystemTime>,
     /// How many findings the baseline file hid from this file.
     pub baselined: usize,
+    /// What a comment, the baseline or a rule set to `off` took out of `issues`, sorted like `issues`; `H` shows it.
+    pub hidden: Vec<Hidden>,
+}
+
+/// Why a finding is not in the file's list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// A `# pipechecker: ignore` comment in the file.
+    Comment,
+    /// A recording in the baseline file.
+    Baseline,
+    /// The rule is `off` in `.pipecheckerrc.yml` (or off by default).
+    RuleOff,
+}
+
+impl Why {
+    pub fn label(self) -> &'static str {
+        match self {
+            Why::Comment => "comment",
+            Why::Baseline => "baseline",
+            Why::RuleOff => "rule off",
+        }
+    }
+}
+
+/// A finding that the command line would not print, and why.
+pub struct Hidden {
+    pub why: Why,
+    pub issue: Issue,
 }
 
 /// A program to run with the terminal handed over: the person's editor, opened at the finding's line.
@@ -83,6 +116,95 @@ pub struct Edit {
     pub new: String,
 }
 
+impl Edit {
+    /// Whether the preview shows the old text (a `-` row).
+    pub fn shows_old(&self) -> bool {
+        !self.old.is_empty()
+    }
+
+    /// Whether the preview shows the new text (a `+` row). A line that is only removed has none.
+    pub fn shows_new(&self) -> bool {
+        !self.new.is_empty() || self.old.is_empty()
+    }
+
+    fn rows(&self) -> usize {
+        usize::from(self.shows_old()) + usize::from(self.shows_new())
+    }
+}
+
+/// The lines that differ between `old` and `new`: a removed line (`new` empty) or an added one (`old` empty), each
+/// with its line number in the file it belongs to. Only the stretch between the shared start and the shared end is
+/// compared line by line.
+fn line_diff(old: &str, new: &str) -> Vec<Edit> {
+    let a: Vec<&str> = old.lines().collect();
+    let b: Vec<&str> = new.lines().collect();
+    let pre = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let suf = a[pre..]
+        .iter()
+        .rev()
+        .zip(b[pre..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let (a, b) = (&a[pre..a.len() - suf], &b[pre..b.len() - suf]);
+    let removed = |i: usize| Edit {
+        line: pre + i + 1,
+        old: a[i].to_string(),
+        new: String::new(),
+    };
+    let added = |j: usize| Edit {
+        line: pre + j + 1,
+        old: String::new(),
+        new: b[j].to_string(),
+    };
+    let mut out = Vec::new();
+    if a.len().saturating_mul(b.len()) > 4_000_000 {
+        out.extend((0..a.len()).map(removed));
+        out.extend((0..b.len()).map(added));
+        return out;
+    }
+    // longest common subsequence of the two middles, from the end
+    let w = b.len() + 1;
+    let mut lcs = vec![0u32; (a.len() + 1) * w];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            lcs[i * w + j] = if a[i] == b[j] {
+                lcs[(i + 1) * w + j + 1] + 1
+            } else {
+                lcs[(i + 1) * w + j].max(lcs[i * w + j + 1])
+            };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() || j < b.len() {
+        if i < a.len() && j < b.len() && a[i] == b[j] {
+            i += 1;
+            j += 1;
+        } else if j == b.len() || (i < a.len() && lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) {
+            out.push(removed(i));
+            i += 1;
+        } else {
+            out.push(added(j));
+            j += 1;
+        }
+    }
+    out
+}
+
+/// "3 minutes ago", for a copy taken at Unix second `taken`.
+fn ago(taken: u64) -> String {
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let s = now.saturating_sub(taken);
+    let (n, unit) = match s {
+        0..=59 => return "just now".into(),
+        60..=3599 => (s / 60, "minute"),
+        3600..=86399 => (s / 3600, "hour"),
+        _ => (s / 86400, "day"),
+    };
+    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Fix,
@@ -90,6 +212,10 @@ pub enum Kind {
     Baseline,
     /// A verdict on a PC006 value: `y` real secret, `h` harmless; `n` cancels like everywhere. Nothing in the workflow changes.
     Label,
+    /// Put an earlier copy from `.pipechecker-backups/` back; `[` and `]` choose which copy.
+    Restore,
+    /// Take one finding out of the baseline file again (`b` on a finding the baseline hides).
+    Unbaseline,
 }
 
 /// A change waiting for `y` or `n`. Nothing has been written while this exists.
@@ -113,6 +239,11 @@ pub struct Preview {
     store: String,
     /// The value to give a verdict on (`Label`).
     target: Option<gui_ops::LabelTarget>,
+    /// The earlier copies of the file, newest first, and the one shown (`Restore`).
+    choices: Vec<gui_ops::BackupCopy>,
+    pick: usize,
+    /// Every finding to record (`B`); empty for a single one, which is in `issue`.
+    batch: Vec<Issue>,
 }
 
 impl Preview {
@@ -123,13 +254,16 @@ impl Preview {
         } else {
             self.notes.len() + 1
         };
-        let diff: usize = self
-            .edits
-            .iter()
-            .map(|e| if e.old.is_empty() { 1 } else { 2 })
-            .sum();
+        let diff: usize = self.edits.iter().map(Edit::rows).sum();
         diff + notes
     }
+}
+
+/// A read-only explanation of the selected finding. Any key closes it, so no key in it can write anything.
+pub struct Explain {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub scroll: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,6 +295,10 @@ pub struct App {
     edit: Option<EditorJob>,
     /// The key list is showing; the next key closes it.
     pub help: bool,
+    /// The explanation of the selected finding, while `x` has it open.
+    pub explain: Option<Explain>,
+    /// `H`: list the findings that comments, the baseline and `off` rules hide, after the others.
+    pub show_hidden: bool,
     target: Option<String>,
 }
 
@@ -186,22 +324,31 @@ fn load_entry(
     // Read the time first, so an edit made during the audit is noticed as a change afterwards.
     let modified = modified_at(path);
     let source = std::fs::read_to_string(path).unwrap_or_default();
-    match audit_file(path, options) {
-        Ok(mut result) => {
-            config.apply_levels(&mut result.issues);
-            let baselined = baseline
+    match audit_file_with_suppressed(path, options) {
+        Ok((mut result, silenced)) => {
+            let off = config.split_levels(&mut result.issues);
+            let known = baseline
                 .as_mut()
-                .map_or(0, |b| b.filter(path, &mut result.issues));
-            result
-                .issues
-                .sort_by_key(|i| (rank(&i.severity), line_of(i), i.rule_code));
+                .map_or(Vec::new(), |b| b.split(path, &mut result.issues));
+            let order = |i: &Issue| (rank(&i.severity), line_of(i), i.rule_code);
+            result.issues.sort_by_key(order);
+            let mut hidden: Vec<Hidden> = [
+                (Why::Comment, silenced),
+                (Why::RuleOff, off),
+                (Why::Baseline, known.clone()),
+            ]
+            .into_iter()
+            .flat_map(|(why, issues)| issues.into_iter().map(move |issue| Hidden { why, issue }))
+            .collect();
+            hidden.sort_by_key(|h| order(&h.issue));
             FileEntry {
                 path: path.to_string(),
                 source,
                 issues: result.issues,
                 error: None,
                 modified,
-                baselined,
+                baselined: known.len(),
+                hidden,
             }
         }
         Err(e) => FileEntry {
@@ -211,6 +358,7 @@ fn load_entry(
             error: Some(e.to_string()),
             modified,
             baselined: 0,
+            hidden: Vec::new(),
         },
     }
 }
@@ -233,6 +381,50 @@ fn backup_base(file: &Path) -> (PathBuf, bool) {
     )
 }
 
+/// Fill a restore preview from the copy it points at: the lines that differ and what will happen.
+fn fill_restore(p: &mut Preview) -> Result<(), String> {
+    let copy = &p.choices[p.pick];
+    let text = std::fs::read_to_string(&copy.path)
+        .map_err(|e| format!("cannot read the earlier copy: {e}"))?;
+    p.edits = line_diff(&p.original, &text);
+    p.notes = vec![
+        format!(
+            "copy {} of {}, taken {}",
+            p.pick + 1,
+            p.choices.len(),
+            ago(copy.taken)
+        ),
+        if p.edits.is_empty() {
+            "it is the same as the file now: nothing would change".into()
+        } else {
+            "the file as it is now is kept as a copy first, so u can undo this too".into()
+        },
+    ];
+    p.updated = text;
+    Ok(())
+}
+
+const EXPLAIN_WIDTH: usize = 76;
+
+/// Break `text` at spaces so no line is longer than `width` characters (a longer word stays whole).
+fn wrap_text(text: &str, width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
 /// What identifies a finding across a rescan: its line moves when the file is edited, the rest rarely does.
 fn fingerprint(issue: &Issue) -> (Option<&'static str>, Option<String>, String) {
     (
@@ -240,6 +432,15 @@ fn fingerprint(issue: &Issue) -> (Option<&'static str>, Option<String>, String) 
         issue.location.as_ref().and_then(|l| l.job.clone()),
         issue.message.clone(),
     )
+}
+
+/// The audit options a scan uses: the project's configured rules.
+fn audit_options() -> Result<AuditOptions, String> {
+    Ok(AuditOptions {
+        check_docker_images: true,
+        strict_mode: false,
+        rules: Some(crate::config::try_load()?.rules),
+    })
 }
 
 /// Audit every file `target` names: one workflow file, a folder to search, or (None) the current folder.
@@ -315,6 +516,8 @@ impl App {
             editor: None,
             edit: None,
             help: false,
+            explain: None,
+            show_hidden: false,
             target: None,
         }
     }
@@ -345,7 +548,7 @@ impl App {
             shown
                 .iter()
                 .enumerate()
-                .filter(|(_, n)| fingerprint(&file.issues[**n]) == want)
+                .filter(|(_, n)| fingerprint(self.row(file, **n).0) == want)
                 .map(|(pos, _)| pos)
                 .min_by_key(|pos| pos.abs_diff(old_sel))
         });
@@ -414,7 +617,72 @@ impl App {
             issue: None,
             store: String::new(),
             target: None,
+            choices: Vec::new(),
+            pick: 0,
+            batch: Vec::new(),
         });
+    }
+
+    /// `u`: open the preview of putting an earlier copy of the selected file back.
+    pub fn preview_restore(&mut self) {
+        let Some((path, original)) = self.selected_source() else {
+            return;
+        };
+        let file = Path::new(&path)
+            .canonicalize()
+            .unwrap_or_else(|_| PathBuf::from(&path));
+        let (base, _) = backup_base(&file);
+        let choices = gui_ops::backups_of(&base, &file);
+        if choices.is_empty() {
+            self.notice = Some(format!(
+                "no earlier copy of {path}: f and s keep one when they write"
+            ));
+            return;
+        }
+        let mut preview = Preview {
+            kind: Kind::Restore,
+            path,
+            count: 1,
+            edits: Vec::new(),
+            notes_title: "restoring:",
+            notes: Vec::new(),
+            scroll: 0,
+            original,
+            updated: String::new(),
+            issue: None,
+            store: String::new(),
+            target: None,
+            choices,
+            pick: 0,
+            batch: Vec::new(),
+        };
+        if let Err(e) = fill_restore(&mut preview) {
+            self.notice = Some(e);
+            return;
+        }
+        self.preview = Some(preview);
+    }
+
+    /// `[` (older) and `]` (newer) while a restore is open.
+    fn step_restore(&mut self, step: isize) {
+        let Some(p) = &mut self.preview else {
+            return;
+        };
+        let next = p.pick as isize + step;
+        if next < 0 || next as usize >= p.choices.len() {
+            self.notice = Some(if step > 0 {
+                "that is the oldest copy".into()
+            } else {
+                "that is the newest copy".into()
+            });
+            return;
+        }
+        p.pick = next as usize;
+        p.scroll = 0;
+        if let Err(e) = fill_restore(p) {
+            self.preview = None;
+            self.notice = Some(e);
+        }
     }
 
     /// Open the preview of the comment that silences the selected finding.
@@ -423,6 +691,9 @@ impl App {
             self.notice = Some("no finding selected".into());
             return;
         };
+        if self.refuse_hidden("s adds a comment") {
+            return;
+        }
         let Some((path, original)) = self.selected_source() else {
             return;
         };
@@ -445,10 +716,188 @@ impl App {
                     issue: None,
                     store: String::new(),
                     target: None,
+                    choices: Vec::new(),
+                    pick: 0,
+                    batch: Vec::new(),
                 });
             }
             Err(e) => self.notice = Some(format!("cannot suppress: {e}")),
         }
+    }
+
+    /// The selected finding's rule code and every listed (not hidden) finding of that rule in the current file.
+    fn same_rule(&mut self, key: &str) -> Option<(&'static str, Vec<Issue>)> {
+        let Some(issue) = self.selected_issue().cloned() else {
+            self.notice = Some("no finding selected".into());
+            return None;
+        };
+        if self.refuse_hidden(&format!("{key} acts")) {
+            return None;
+        }
+        let code = issue.rule_code.or_else(|| {
+            self.notice = Some("this finding has no rule code".into());
+            None
+        })?;
+        let file = self.current_file()?;
+        let all: Vec<Issue> = file
+            .issues
+            .iter()
+            .filter(|i| i.rule_code == Some(code))
+            .cloned()
+            .collect();
+        Some((code, all))
+    }
+
+    /// `S`: one preview of the comments that silence every finding of the selected rule in this file.
+    pub fn preview_suppress_all(&mut self) {
+        let Some((code, issues)) = self.same_rule("S") else {
+            return;
+        };
+        let Some((path, original)) = self.selected_source() else {
+            return;
+        };
+        let batch = match suppress::add_comments(&original, &issues) {
+            Ok(b) => b,
+            Err(e) => {
+                self.notice = Some(format!("cannot suppress: {e}"));
+                return;
+            }
+        };
+        // The comments are only offered when auditing the new text shows exactly that rule's findings gone.
+        let check = audit_options().and_then(|options| {
+            let before = crate::audit_content(&original, options).map_err(|e| e.to_string())?;
+            let after = crate::audit_content(&batch.text, options).map_err(|e| e.to_string())?;
+            Ok((before.issues, after.issues))
+        });
+        let (before, after) = match check {
+            Ok(pair) => pair,
+            Err(e) => {
+                self.notice = Some(format!("cannot suppress: {e}"));
+                return;
+            }
+        };
+        // Every other rule's findings must be untouched, and each selected finding must be gone. Other findings of
+        // this rule may go too (a file-wide comment) or stay (a baselined one in another job), so they are not compared.
+        let rest = |issues: &[Issue]| {
+            let mut v: Vec<_> = issues
+                .iter()
+                .filter(|i| i.rule_code != Some(code))
+                .map(fingerprint)
+                .collect();
+            v.sort();
+            v
+        };
+        let mut left: std::collections::HashMap<_, isize> = std::collections::HashMap::new();
+        for i in before.iter().filter(|i| i.rule_code == Some(code)) {
+            *left.entry(fingerprint(i)).or_default() += 1;
+        }
+        for i in &issues {
+            *left.entry(fingerprint(i)).or_default() -= 1;
+        }
+        for i in after.iter().filter(|i| i.rule_code == Some(code)) {
+            *left.entry(fingerprint(i)).or_default() -= 1;
+        }
+        // `left` is what the audit before had, minus what was selected, minus what the new text still reports: it
+        // is negative when a selected finding is still reported.
+        if rest(&before) != rest(&after) || left.values().any(|n| *n < 0) {
+            self.notice = Some(format!(
+                "cannot suppress: the comments would not silence exactly the {code} findings, so nothing is offered"
+            ));
+            return;
+        }
+        let silenced = issues.len();
+        let mut notes = batch.scopes.clone();
+        notes.push(format!(
+            "checked by auditing the new text: {silenced} {code} finding(s) go, nothing else changes"
+        ));
+        self.preview = Some(Preview {
+            kind: Kind::Suppress,
+            path,
+            count: batch.comments.len(),
+            edits: batch
+                .comments
+                .iter()
+                .map(|(line, comment)| Edit {
+                    line: *line,
+                    old: String::new(),
+                    new: comment.clone(),
+                })
+                .collect(),
+            notes_title: "silences:",
+            notes,
+            scroll: 0,
+            original,
+            updated: batch.text,
+            issue: None,
+            store: String::new(),
+            target: None,
+            choices: Vec::new(),
+            pick: 0,
+            batch: Vec::new(),
+        });
+    }
+
+    /// `B`: one preview of recording every finding of the selected rule in this file in the baseline file.
+    pub fn preview_baseline_all(&mut self) {
+        let Some((code, issues)) = self.same_rule("B") else {
+            return;
+        };
+        let Some(path) = self.current_file().map(|f| f.path.clone()) else {
+            return;
+        };
+        let store = self
+            .baseline
+            .clone()
+            .unwrap_or_else(|| DEFAULT_BASELINE.to_string());
+        let mut groups: Vec<(String, usize)> = Vec::new();
+        for i in &issues {
+            let job = i
+                .location
+                .as_ref()
+                .and_then(|l| l.job.as_deref())
+                .unwrap_or("-");
+            let text = format!("{code}  job {job}  {}", i.message);
+            match groups.iter_mut().find(|(t, _)| *t == text) {
+                Some((_, n)) => *n += 1,
+                None => groups.push((text, 1)),
+            }
+        }
+        self.preview = Some(Preview {
+            kind: Kind::Baseline,
+            count: issues.len(),
+            edits: groups
+                .into_iter()
+                .map(|(text, n)| Edit {
+                    line: 0,
+                    old: String::new(),
+                    new: if n > 1 {
+                        format!("{text}  (x{n})")
+                    } else {
+                        text
+                    },
+                })
+                .collect(),
+            notes_title: "then:",
+            notes: vec![
+                format!(
+                    "{} finding(s) of {code} in {path} stop being reported",
+                    issues.len()
+                ),
+                format!(
+                    "pipechecker --baseline {store} hides them too; without that flag they stay"
+                ),
+            ],
+            scroll: 0,
+            original: String::new(),
+            updated: String::new(),
+            issue: issues.first().cloned(),
+            store,
+            path,
+            target: None,
+            choices: Vec::new(),
+            pick: 0,
+            batch: issues,
+        });
     }
 
     /// Use `editor` (as `$EDITOR` would hold it) for `e`, whatever the environment says.
@@ -483,26 +932,21 @@ impl App {
         self
     }
 
-    /// Open the question "is this PC006 value a real secret?" for the selected finding.
-    pub fn preview_label(&mut self) {
-        let Some(issue) = self.selected_issue().cloned() else {
-            self.notice = Some("no finding selected".into());
-            return;
-        };
-        if issue.rule_code != Some("PC006") {
-            self.notice =
-                Some("v gives a verdict on hardcoded-secret findings (PC006) only".into());
-            return;
-        }
-        let Some((path, source)) = self.selected_source() else {
-            return;
-        };
+    /// The one value in `source` that the PC006 finding `issue` is about. Says why in the footer when there is not
+    /// exactly one; `what` finishes "so ... cannot tell them apart here".
+    fn secret_target(
+        &mut self,
+        issue: &Issue,
+        source: &str,
+        path: &str,
+        what: &str,
+    ) -> Option<gui_ops::LabelTarget> {
         let use_ml = crate::config::try_load().map_or(true, |c| c.rules.ml_secret_detection);
-        let targets = match gui_ops::label_targets(&source, use_ml) {
+        let targets = match gui_ops::label_targets(source, use_ml) {
             Ok(t) => t,
             Err(e) => {
                 self.notice = Some(format!("cannot read the values of {path}: {e}"));
-                return;
+                return None;
             }
         };
         let job = issue.location.as_ref().and_then(|l| l.job.clone());
@@ -515,13 +959,135 @@ impl App {
             .collect();
         if hits.len() > 1 {
             self.notice = Some(format!(
-                "{} values share this name in this job, so a verdict cannot tell them apart here: use the dashboard",
+                "{} values share this name in this job, so {what} cannot tell them apart here: use the dashboard",
                 hits.len()
             ));
+            return None;
+        }
+        let target = hits.pop();
+        if target.is_none() {
+            self.notice = Some("this value is not in the file any more: press r to rescan".into());
+        }
+        target
+    }
+
+    /// `x`: say what the selected finding means and, for a hardcoded secret, what each part of the detector made of it.
+    pub fn open_explain(&mut self) {
+        let Some(issue) = self.selected_issue().cloned() else {
+            self.notice = Some("no finding selected".into());
+            return;
+        };
+        let Some(code) = issue.rule_code else {
+            self.notice = Some("this finding has no rule code to explain".into());
+            return;
+        };
+        let Some(rule) = crate::explain::rule(code) else {
+            self.notice = Some(format!("no explanation for {code}"));
+            return;
+        };
+        let mut lines = wrap_text(rule.detail, EXPLAIN_WIDTH);
+        lines.push(String::new());
+        lines.extend(wrap_text(
+            &format!("This finding: {}", issue.message),
+            EXPLAIN_WIDTH,
+        ));
+        if let Some(l) = &issue.location {
+            let job = l
+                .job
+                .as_deref()
+                .map_or(String::new(), |j| format!(", job {j}"));
+            lines.push(format!("  line {}{job}", l.line));
+        }
+        if let Some(why) = self.selected_why() {
+            lines.push(format!(
+                "  hidden: {}",
+                match why {
+                    Why::Comment => "a # pipechecker: ignore comment in the file silences it",
+                    Why::Baseline => "the baseline file already records it",
+                    Why::RuleOff => "its rule is off in .pipecheckerrc.yml (or off by default)",
+                }
+            ));
+        }
+        if code == "PC006" {
+            lines.push(String::new());
+            lines.extend(self.detector_lines(&issue));
+        }
+        self.explain = Some(Explain {
+            title: format!("{code}: {}", rule.title),
+            lines,
+            scroll: 0,
+        });
+    }
+
+    /// The learned detector's parts for a PC006 finding, from the same trace the dashboard shows.
+    fn detector_lines(&mut self, issue: &Issue) -> Vec<String> {
+        use crate::auditors::secret_model;
+        let Some(score) = issue.ml_score else {
+            return vec![
+                "The learned detector did not decide this one: the rule-based check flagged it"
+                    .into(),
+                "(or the detector is switched off with ml_secret_detection: false).".into(),
+            ];
+        };
+        let Some((path, source)) = self.selected_source() else {
+            return Vec::new();
+        };
+        let Some(target) = self.secret_target(issue, &source, &path, "the detector's parts") else {
+            return vec![format!(
+                "Detector score {score:.2}; the parts are not shown (see the footer after you close this)."
+            )];
+        };
+        let Some(trace) = gui_ops::trace_of(&source, &target) else {
+            return vec![format!(
+                "Detector score {score:.2}; the value changed since the scan: press r."
+            )];
+        };
+        let pct = |z: f32| format!("{:>3.0}%", 100.0 / (1.0 + (-z).exp()));
+        let mut out = vec![
+            format!(
+                "The detector on {} = {} ({} chars): two models vote.",
+                target.key, target.preview, target.length
+            ),
+            format!("  network   {}   64 hidden units", pct(trace.z)),
+            format!("  forest    {}   200 trees", pct(trace.forest_z)),
+        ];
+        if trace.user_shift != 0.0 {
+            out.push(format!(
+                "  team head shifts the combined logit by {:+.2} (ml_user_weights)",
+                trace.user_shift
+            ));
+        }
+        out.push(format!("  together  {:>3.0}%", 100.0 * trace.score));
+        out.push(format!(
+            "A value the rule-based check also suspects is flagged from {:.0}%; any value from {:.0}%.",
+            100.0 * secret_model::confirm_threshold(),
+            100.0 * secret_model::sure_threshold()
+        ));
+        out.push("The forest looked mostly at (+ toward secret, - toward not):".into());
+        for r in &trace.forest_top {
+            out.push(format!("  {:+.2}  {}", r.push, r.input));
+        }
+        out
+    }
+
+    /// Open the question "is this PC006 value a real secret?" for the selected finding.
+    pub fn preview_label(&mut self) {
+        let Some(issue) = self.selected_issue().cloned() else {
+            self.notice = Some("no finding selected".into());
+            return;
+        };
+        if issue.rule_code != Some("PC006") {
+            self.notice =
+                Some("v gives a verdict on hardcoded-secret findings (PC006) only".into());
             return;
         }
-        let Some(target) = hits.pop() else {
-            self.notice = Some("this value is not in the file any more: press r to rescan".into());
+        if self.refuse_hidden("v gives a verdict") {
+            return;
+        }
+        let Some((path, source)) = self.selected_source() else {
+            return;
+        };
+        let Some(target) = self.secret_target(&issue, &source, &path, "a verdict") else {
             return;
         };
         let store = self
@@ -555,6 +1121,9 @@ impl App {
             store: String::new(),
             path,
             target: Some(target),
+            choices: Vec::new(),
+            pick: 0,
+            batch: Vec::new(),
         });
     }
 
@@ -604,6 +1173,11 @@ impl App {
         let Some(path) = self.current_file().map(|f| f.path.clone()) else {
             return;
         };
+        let why = self.selected_why();
+        if matches!(why, Some(Why::Comment | Why::RuleOff)) {
+            self.refuse_hidden("b records a finding");
+            return;
+        }
         let store = self
             .baseline
             .clone()
@@ -613,23 +1187,46 @@ impl App {
             .as_ref()
             .and_then(|l| l.job.as_deref())
             .unwrap_or("-");
+        let entry = format!(
+            "{}  job {job}  {}",
+            issue.rule_code.unwrap_or("-"),
+            issue.message
+        );
+        let forget = why == Some(Why::Baseline);
         self.preview = Some(Preview {
-            kind: Kind::Baseline,
+            kind: if forget {
+                Kind::Unbaseline
+            } else {
+                Kind::Baseline
+            },
             count: 1,
-            edits: vec![Edit {
-                line: 0,
-                old: String::new(),
-                new: format!(
-                    "{}  job {job}  {}",
-                    issue.rule_code.unwrap_or("-"),
-                    issue.message
-                ),
+            edits: vec![if forget {
+                Edit {
+                    line: 0,
+                    old: entry,
+                    new: String::new(),
+                }
+            } else {
+                Edit {
+                    line: 0,
+                    old: String::new(),
+                    new: entry,
+                }
             }],
             notes_title: "then:",
-            notes: vec![
-                format!("this finding in {path} stops being reported"),
-                format!("pipechecker --baseline {store} hides it too; without that flag it stays"),
-            ],
+            notes: if forget {
+                vec![
+                    format!("one recording of this finding in {path} is taken out of {store}"),
+                    "the finding is reported again, here and with --baseline".to_string(),
+                ]
+            } else {
+                vec![
+                    format!("this finding in {path} stops being reported"),
+                    format!(
+                        "pipechecker --baseline {store} hides it too; without that flag it stays"
+                    ),
+                ]
+            },
             scroll: 0,
             original: String::new(),
             updated: String::new(),
@@ -637,6 +1234,9 @@ impl App {
             store,
             path,
             target: None,
+            choices: Vec::new(),
+            pick: 0,
+            batch: Vec::new(),
         });
     }
 
@@ -647,8 +1247,9 @@ impl App {
         };
         let said = match preview.kind {
             Kind::Baseline => self.record_in_baseline(&preview),
+            Kind::Unbaseline => self.forget_in_baseline(&preview),
             Kind::Label => None,
-            Kind::Fix | Kind::Suppress => self.write_workflow(&preview),
+            Kind::Fix | Kind::Suppress | Kind::Restore => self.write_workflow(&preview),
         };
         if let Some(said) = said {
             self.notice = Some(said);
@@ -658,6 +1259,11 @@ impl App {
     /// Back up the workflow file and write the new text. `None` when it already said why it did not (a rescan notice).
     fn write_workflow(&mut self, preview: &Preview) -> Option<String> {
         let name = &preview.path;
+        if preview.kind == Kind::Restore && preview.updated == preview.original {
+            return Some(format!(
+                "{name} is already the same as that copy: nothing written"
+            ));
+        }
         if std::fs::read_to_string(name).ok().as_deref() != Some(preview.original.as_str()) {
             let _ = self.rescan();
             return Some(format!(
@@ -682,6 +1288,14 @@ impl App {
         };
         let what = match preview.kind {
             Kind::Fix => format!("fixed {} in {name}", preview.count),
+            Kind::Restore => {
+                let when = preview
+                    .choices
+                    .get(preview.pick)
+                    .map_or(String::new(), |c| format!(" taken {}", ago(c.taken)));
+                format!("restored {name} to the copy{when}")
+            }
+            _ if preview.count > 1 => format!("added {} comments to {name}", preview.count),
             _ => format!("added a comment to {name}"),
         };
         Some(match self.rescan() {
@@ -702,12 +1316,25 @@ impl App {
         } else {
             Baseline::default()
         };
-        baseline.add(&preview.path, issue);
+        let all = if preview.batch.is_empty() {
+            std::slice::from_ref(issue)
+        } else {
+            &preview.batch
+        };
+        for one in all {
+            baseline.add(&preview.path, one);
+        }
         if let Err(e) = baseline.write(store) {
             return Some(format!("{e}: nothing written"));
         }
         self.baseline = Some(store.clone());
         Some(match self.rescan() {
+            Ok(()) if all.len() > 1 => format!(
+                "baselined {} {} findings in {}: recorded in {store}",
+                all.len(),
+                issue.rule_code.unwrap_or(""),
+                preview.path
+            ),
             Ok(()) => format!(
                 "baselined {} in {}: recorded in {store}",
                 issue.rule_code.unwrap_or("finding"),
@@ -715,6 +1342,72 @@ impl App {
             ),
             Err(e) => format!("recorded in {store}, but the rescan failed: {e}"),
         })
+    }
+
+    /// Take the finding of `preview` out of the baseline file again.
+    fn forget_in_baseline(&mut self, preview: &Preview) -> Option<String> {
+        let issue = preview.issue.as_ref()?;
+        let store = &preview.store;
+        let mut baseline = match Baseline::read(store) {
+            Ok(b) => b,
+            Err(e) => return Some(format!("{e}: nothing written")),
+        };
+        if !baseline.remove(&preview.path, issue) {
+            let _ = self.rescan();
+            return Some(format!(
+                "{store} has no recording of this finding any more: nothing written, rescanned"
+            ));
+        }
+        if let Err(e) = baseline.write(store) {
+            return Some(format!("{e}: nothing written"));
+        }
+        Some(match self.rescan() {
+            Ok(()) => format!(
+                "{} in {} is reported again: taken out of {store}",
+                issue.rule_code.unwrap_or("finding"),
+                preview.path
+            ),
+            Err(e) => format!("taken out of {store}, but the rescan failed: {e}"),
+        })
+    }
+
+    /// `H`: show or hide the findings that comments, the baseline and `off` rules keep out of the list.
+    pub fn toggle_hidden(&mut self) {
+        let total: usize = self.files.iter().map(|f| f.hidden.len()).sum();
+        if total == 0 && !self.show_hidden {
+            self.notice =
+                Some("nothing is hidden: no comments, baseline or off rules apply".into());
+            return;
+        }
+        let kept = self.selected_issue().map(fingerprint);
+        self.show_hidden = !self.show_hidden;
+        let shown = self.visible();
+        let same = kept.and_then(|want| {
+            let file = self.current_file()?;
+            shown
+                .iter()
+                .position(|n| fingerprint(self.row(file, *n).0) == want)
+        });
+        self.finding_sel = same
+            .unwrap_or(self.finding_sel)
+            .min(shown.len().saturating_sub(1));
+        self.notice = Some(if self.show_hidden {
+            "hidden findings shown after the others, tagged with why".into()
+        } else {
+            "hidden findings are out of the list again".into()
+        });
+    }
+
+    /// Say that a write is not offered for a hidden finding. `true` when the selected finding is hidden.
+    fn refuse_hidden(&mut self, what: &str) -> bool {
+        let Some(why) = self.selected_why() else {
+            return false;
+        };
+        self.notice = Some(format!(
+            "this finding is hidden ({}): {what} only for findings in the list; H hides these again",
+            why.label()
+        ));
+        true
     }
 
     fn preview_key(&mut self, code: KeyCode) {
@@ -726,6 +1419,21 @@ impl App {
                     let label = if c == 'y' { "secret" } else { "not_secret" };
                     self.notice = self.record_label(&preview, label);
                 }
+                return;
+            }
+        }
+        if self
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.kind == Kind::Restore)
+        {
+            let step = match code {
+                KeyCode::Char('[') => Some(1isize),
+                KeyCode::Char(']') => Some(-1),
+                _ => None,
+            };
+            if let Some(step) = step {
+                self.step_restore(step);
                 return;
             }
         }
@@ -769,14 +1477,31 @@ impl App {
         self.files.get(self.file_sel)
     }
 
-    /// Indices into the current file's issues that pass the severity filter and the search text.
+    /// The findings of `file` the browser lists: its own, and with `H` the hidden ones after them, each with the
+    /// reason it is hidden (`None` for a finding the command line prints too).
+    pub fn rows<'a>(&self, file: &'a FileEntry) -> Vec<(&'a Issue, Option<Why>)> {
+        let own = file.issues.iter().map(|i| (i, None));
+        if self.show_hidden {
+            own.chain(file.hidden.iter().map(|h| (&h.issue, Some(h.why))))
+                .collect()
+        } else {
+            own.collect()
+        }
+    }
+
+    fn row<'a>(&self, file: &'a FileEntry, n: usize) -> (&'a Issue, Option<Why>) {
+        self.rows(file)[n]
+    }
+
+    /// Indices into [`App::rows`] that pass the severity filter and the search text.
     pub fn visible(&self) -> Vec<usize> {
         let Some(file) = self.current_file() else {
             return Vec::new();
         };
         let needle = self.query.to_lowercase();
-        file.issues
-            .iter()
+        self.rows(file)
+            .into_iter()
+            .map(|(i, _)| i)
             .enumerate()
             .filter(|(_, i)| self.severity.is_none() || self.severity.as_ref() == Some(&i.severity))
             .filter(|(_, i)| {
@@ -795,7 +1520,14 @@ impl App {
     pub fn selected_issue(&self) -> Option<&Issue> {
         let file = self.current_file()?;
         let n = *self.visible().get(self.finding_sel)?;
-        file.issues.get(n)
+        self.rows(file).get(n).map(|(i, _)| *i)
+    }
+
+    /// Why the selected finding is hidden, or `None` for one the command line prints too.
+    pub fn selected_why(&self) -> Option<Why> {
+        let file = self.current_file()?;
+        let n = *self.visible().get(self.finding_sel)?;
+        self.rows(file).get(n).and_then(|(_, w)| *w)
     }
 
     /// Source lines around the selected finding as (line number, text, is the finding's own line).
@@ -855,6 +1587,16 @@ impl App {
             self.preview_key(code);
             return true;
         }
+        if let Some(e) = &mut self.explain {
+            match code {
+                KeyCode::Down | KeyCode::Char('j') => {
+                    e.scroll = (e.scroll + 1).min(e.lines.len().saturating_sub(1));
+                }
+                KeyCode::Up | KeyCode::Char('k') => e.scroll = e.scroll.saturating_sub(1),
+                _ => self.explain = None,
+            }
+            return true;
+        }
         if self.searching {
             match code {
                 KeyCode::Enter => self.searching = false,
@@ -899,6 +1641,11 @@ impl App {
             KeyCode::Char('r') => self.reload("rescanned"),
             KeyCode::Char('?') => self.help = true,
             KeyCode::Char('e') => self.request_edit(),
+            KeyCode::Char('x') => self.open_explain(),
+            KeyCode::Char('H') => self.toggle_hidden(),
+            KeyCode::Char('S') => self.preview_suppress_all(),
+            KeyCode::Char('B') => self.preview_baseline_all(),
+            KeyCode::Char('u') => self.preview_restore(),
             KeyCode::Char('f') => self.preview_fix(),
             KeyCode::Char('s') => self.preview_suppress(),
             KeyCode::Char('b') => self.preview_baseline(),
@@ -1057,6 +1804,7 @@ mod tests {
             error: None,
             modified: None,
             baselined: 0,
+            hidden: Vec::new(),
         }
     }
 
@@ -1998,6 +2746,311 @@ mod tests {
         assert!(shown.contains("Keys") && shown.contains("preview a fix"));
     }
 
+    fn explain_text(app: &App) -> String {
+        app.explain
+            .as_ref()
+            .map(|e| e.lines.join("\n"))
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn x_explains_the_rule_and_the_finding_and_no_key_in_it_writes() {
+        let dir = Folder::new("explain-rule");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('x'));
+        let e = app.explain.as_ref().expect("the explanation opens");
+        assert!(e.title.starts_with("PC011"), "{}", e.title);
+        let text = explain_text(&app);
+        assert!(text.contains("timeout"), "{text}");
+        assert!(text.contains("This finding:"), "{text}");
+        assert!(frame(&app, 120, 30).contains("nothing here changes a file"));
+        // y and Enter close it and write nothing
+        let before = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        assert!(app.key(KeyCode::Char('y')));
+        assert!(app.explain.is_none() && app.preview.is_none());
+        assert_eq!(std::fs::read_to_string(dir.path("a.yml")).unwrap(), before);
+        assert!(!dir.0.join(".pipechecker-backups").exists());
+        // q closes it without quitting
+        app.key(KeyCode::Char('x'));
+        assert!(app.key(KeyCode::Char('q')));
+        assert!(app.explain.is_none());
+    }
+
+    #[test]
+    fn x_scrolls_inside_its_bounds_and_renders_at_any_size() {
+        let mut app = sample();
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Char('x'));
+        for _ in 0..200 {
+            app.key(KeyCode::Down);
+        }
+        let n = app.explain.as_ref().unwrap().lines.len();
+        assert!(app.explain.as_ref().unwrap().scroll < n);
+        for _ in 0..200 {
+            app.key(KeyCode::Up);
+        }
+        assert_eq!(app.explain.as_ref().unwrap().scroll, 0);
+        for (w, h) in [(20, 6), (60, 12), (80, 24), (200, 60)] {
+            frame(&app, w, h);
+        }
+    }
+
+    #[test]
+    fn x_with_no_finding_or_typed_into_the_search_does_nothing_odd() {
+        let mut app = App::from_files(vec![entry("a.yml", Vec::new())]);
+        app.key(KeyCode::Char('x'));
+        assert!(app.explain.is_none());
+        assert_eq!(app.notice.as_deref(), Some("no finding selected"));
+        let mut app = sample();
+        app.key(KeyCode::Enter);
+        app.key(KeyCode::Char('/'));
+        app.key(KeyCode::Char('x'));
+        assert!(app.explain.is_none(), "x while searching is text");
+        assert_eq!(app.query, "x");
+    }
+
+    #[test]
+    fn x_on_a_secret_shows_the_same_numbers_as_the_detector_trace() {
+        use crate::auditors::secret_model;
+        let dir = Folder::new("explain-secret");
+        let mut app = secret_app(&dir);
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('x'));
+        let text = explain_text(&app);
+        let t = secret_model::trace("DB_PASSWORD", RAW, "env-job");
+        let pct = |z: f32| format!("{:>3.0}%", 100.0 / (1.0 + (-z).exp()));
+        assert!(text.contains(&format!("network   {}", pct(t.z))), "{text}");
+        assert!(
+            text.contains(&format!("forest    {}", pct(t.forest_z))),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("together  {:>3.0}%", 100.0 * t.score)),
+            "{text}"
+        );
+        assert_eq!(
+            text.lines()
+                .filter(|l| l.starts_with("  +") || l.starts_with("  -"))
+                .count(),
+            t.forest_top.len()
+        );
+        for r in &t.forest_top {
+            assert!(
+                text.contains(&format!("{:+.2}  {}", r.push, r.input)),
+                "{text}"
+            );
+        }
+        // the same score the finding carries
+        let score = app.selected_issue().unwrap().ml_score.unwrap();
+        assert!((score - t.score).abs() < 1e-6);
+        // the value is masked, never whole
+        assert!(!text.contains(RAW) && !text.contains(&RAW[..8]), "{text}");
+        assert!(text.contains("Xk93"), "{text}");
+    }
+
+    #[test]
+    fn x_on_a_secret_the_model_did_not_score_says_the_rule_flagged_it() {
+        let mut app = sample();
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('x'));
+        let text = explain_text(&app);
+        assert!(text.contains("rule-based check flagged it"), "{text}");
+    }
+
+    #[test]
+    fn x_on_two_values_with_one_name_does_not_guess_which() {
+        let dir = Folder::new("explain-two");
+        dir.write(
+            "a.yml",
+            &format!(
+                "on:\n  push: {{}}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: echo 1\n        env:\n          DB_PASSWORD: {RAW}\n      - run: echo 2\n        env:\n          DB_PASSWORD: {RAW}\n"
+            ),
+        );
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('x'));
+        let text = explain_text(&app);
+        assert!(text.contains("parts are not shown"), "{text}");
+        assert!(app.notice.as_deref().unwrap().contains("use the dashboard"));
+    }
+
+    fn backup_texts(dir: &Folder) -> Vec<String> {
+        let file = dir.0.join("a.yml");
+        gui_ops::backups_of(&dir.0, &file)
+            .iter()
+            .map(|c| std::fs::read_to_string(&c.path).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn the_line_diff_names_added_removed_and_changed_lines() {
+        assert!(line_diff("a\nb\n", "a\nb\n").is_empty());
+        let added = line_diff("a\nc\n", "a\nb\nc\n");
+        assert_eq!(added.len(), 1);
+        assert_eq!((added[0].line, added[0].new.as_str()), (2, "b"));
+        assert!(added[0].old.is_empty() && added[0].shows_new() && !added[0].shows_old());
+        let removed = line_diff("a\nb\nc\n", "a\nc\n");
+        assert_eq!(removed.len(), 1);
+        assert_eq!((removed[0].line, removed[0].old.as_str()), (2, "b"));
+        assert!(removed[0].shows_old() && !removed[0].shows_new());
+        let changed = line_diff("a\nb\nc\n", "a\nB\nc\n");
+        assert_eq!(changed.len(), 2, "one line out, one line in");
+        // everything is replaced when nothing is shared, and an empty side works
+        assert_eq!(line_diff("x\ny\n", "p\nq\nr\n").len(), 5);
+        assert_eq!(line_diff("", "a\n").len(), 1);
+        assert_eq!(line_diff("a\n", "").len(), 1);
+    }
+
+    #[test]
+    fn u_with_no_earlier_copy_says_so() {
+        let dir = Folder::new("undo-none");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('u'));
+        assert!(app.preview.is_none());
+        assert!(app.notice.as_deref().unwrap().contains("no earlier copy"));
+    }
+
+    #[test]
+    fn u_puts_the_earlier_file_back_and_a_second_u_undoes_that() {
+        let dir = Folder::new("undo-roundtrip");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        let fixed = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        assert_ne!(fixed, UNPINNED);
+        // u shows what changes and writes nothing yet
+        app.key(KeyCode::Char('u'));
+        let p = app.preview.as_ref().expect("the restore opens");
+        assert_eq!(p.kind, Kind::Restore);
+        assert!(p.edits.iter().any(|e| e.old.contains("checkout@v7")));
+        assert!(p.edits.iter().any(|e| e.new.ends_with("actions/checkout")));
+        let shown = frame(&app, 120, 30);
+        assert!(shown.contains("Restore preview"), "{shown}");
+        assert!(shown.contains("copy 1 of 1"), "{shown}");
+        assert_eq!(std::fs::read_to_string(dir.path("a.yml")).unwrap(), fixed);
+        app.key(KeyCode::Char('y'));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("a.yml")).unwrap(),
+            UNPINNED
+        );
+        assert!(app.notice.as_deref().unwrap().starts_with("restored"));
+        // the file as it was before the restore is kept, so the restore can be undone
+        assert_eq!(backup_texts(&dir), [fixed.clone(), UNPINNED.to_string()]);
+        app.key(KeyCode::Char('u'));
+        app.key(KeyCode::Char('y'));
+        assert_eq!(std::fs::read_to_string(dir.path("a.yml")).unwrap(), fixed);
+    }
+
+    #[test]
+    fn declining_a_restore_changes_nothing() {
+        let dir = Folder::new("undo-decline");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        let fixed = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        let kept = backup_texts(&dir);
+        for key in [KeyCode::Char('n'), KeyCode::Esc, KeyCode::Char('q')] {
+            app.key(KeyCode::Char('u'));
+            app.key(KeyCode::Enter);
+            assert!(app.preview.is_some(), "Enter does not answer it");
+            app.key(key);
+            assert!(app.preview.is_none());
+            assert_eq!(std::fs::read_to_string(dir.path("a.yml")).unwrap(), fixed);
+            assert_eq!(backup_texts(&dir), kept);
+        }
+    }
+
+    #[test]
+    fn two_writes_in_a_row_keep_the_original_and_u_can_reach_it() {
+        let dir = Folder::new("undo-two-writes");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        let fixed = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('s'));
+        app.key(KeyCode::Char('y'));
+        // newest first: the file between the two writes, then the original
+        assert_eq!(backup_texts(&dir), [fixed.clone(), UNPINNED.to_string()]);
+        app.key(KeyCode::Char('u'));
+        assert!(frame(&app, 120, 30).contains("copy 1 of 2"));
+        app.key(KeyCode::Char(']'));
+        assert!(app.notice.as_deref().unwrap().contains("newest"));
+        app.key(KeyCode::Char('['));
+        assert!(frame(&app, 120, 30).contains("copy 2 of 2"));
+        app.key(KeyCode::Char('['));
+        assert!(app.notice.as_deref().unwrap().contains("oldest"));
+        assert_eq!(app.preview.as_ref().unwrap().pick, 1);
+        app.key(KeyCode::Char('y'));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("a.yml")).unwrap(),
+            UNPINNED
+        );
+    }
+
+    #[test]
+    fn a_file_edited_after_the_restore_preview_is_not_overwritten() {
+        let dir = Folder::new("undo-stale");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        app.key(KeyCode::Char('u'));
+        dir.write("a.yml", "on: push\njobs: {}\n");
+        let kept = backup_texts(&dir);
+        app.key(KeyCode::Char('y'));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("a.yml")).unwrap(),
+            "on: push\njobs: {}\n"
+        );
+        assert!(app
+            .notice
+            .as_deref()
+            .unwrap()
+            .contains("changed since the preview"));
+        assert_eq!(backup_texts(&dir), kept);
+    }
+
+    #[test]
+    fn restoring_a_copy_equal_to_the_file_writes_nothing() {
+        let dir = Folder::new("undo-same");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        // a copy that equals the file as it is now
+        let file = std::fs::canonicalize(dir.path("a.yml")).unwrap();
+        let _ = gui_ops::backup(&dir.0.canonicalize().unwrap(), &file).unwrap();
+        app.key(KeyCode::Char('u'));
+        assert!(frame(&app, 120, 30).contains("nothing would change"));
+        let before = backup_texts(&dir).len();
+        app.key(KeyCode::Char('y'));
+        assert!(app.notice.as_deref().unwrap().contains("nothing written"));
+        assert_eq!(backup_texts(&dir).len(), before);
+    }
+
+    #[test]
+    fn the_restore_preview_renders_at_any_size_and_scrolls() {
+        let dir = Folder::new("undo-render");
+        dir.write("a.yml", UNPINNED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        app.key(KeyCode::Char('y'));
+        app.key(KeyCode::Char('u'));
+        for _ in 0..50 {
+            app.key(KeyCode::Down);
+        }
+        for (w, h) in [(20, 6), (60, 12), (80, 24), (200, 60)] {
+            frame(&app, w, h);
+        }
+    }
+
     #[test]
     fn a_panic_with_the_hook_installed_unwinds_instead_of_aborting() {
         // The hook is process-wide, so this only checks that installing and dropping it around a panic is survivable.
@@ -2012,5 +3065,375 @@ mod tests {
     fn restoring_the_terminal_twice_is_harmless_without_a_terminal() {
         restore_terminal();
         restore_terminal();
+    }
+
+    const COMMENTED: &str = "on:\n  push: {}\njobs:\n  # pipechecker: ignore PC011\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n";
+    const USES_SECRET: &str = "on:\n  push: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: deploy --token ${{ secrets.TOKEN }}\n";
+
+    fn codes_listed(app: &App) -> Vec<&'static str> {
+        let file = app.current_file().unwrap();
+        let rows = app.rows(file);
+        app.visible()
+            .iter()
+            .map(|n| rows[*n].0.rule_code.unwrap_or("-"))
+            .collect()
+    }
+
+    #[test]
+    fn h_lists_what_a_comment_hides_after_the_others_and_h_again_puts_it_away() {
+        let dir = Folder::new("hide-comment");
+        dir.write("a.yml", COMMENTED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Enter);
+        assert!(!codes_listed(&app).contains(&"PC011"));
+        let before = codes_listed(&app).len();
+        app.key(KeyCode::Char('H'));
+        assert!(app.show_hidden);
+        let listed = codes_listed(&app);
+        assert_eq!(listed.len(), before + 1);
+        assert_eq!(listed.last(), Some(&"PC011"), "hidden ones come after");
+        let text = frame(&app, 120, 30);
+        assert!(text.contains("[comment]"), "{text}");
+        assert!(text.contains("incl. 1 hidden"));
+        app.key(KeyCode::Char('H'));
+        assert!(!codes_listed(&app).contains(&"PC011"));
+        assert!(!frame(&app, 120, 30).contains("[comment]"));
+    }
+
+    #[test]
+    fn a_rule_that_is_off_by_default_is_listed_as_rule_off() {
+        let dir = Folder::new("hide-rule");
+        dir.write("a.yml", USES_SECRET);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Enter);
+        assert!(!codes_listed(&app).contains(&"PC007"));
+        app.key(KeyCode::Char('H'));
+        select(&mut app, "PC007");
+        assert_eq!(app.selected_why(), Some(Why::RuleOff));
+        assert!(frame(&app, 120, 30).contains("[rule off]"));
+    }
+
+    #[test]
+    fn h_with_nothing_hidden_says_so_and_changes_nothing() {
+        let dir = Folder::new("hide-none");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('H'));
+        assert!(!app.show_hidden);
+        assert!(app.notice.as_deref().unwrap().contains("nothing is hidden"));
+    }
+
+    #[test]
+    fn h_is_text_while_searching() {
+        let dir = Folder::new("hide-search");
+        dir.write("a.yml", COMMENTED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('/'));
+        app.key(KeyCode::Char('H'));
+        assert!(!app.show_hidden);
+        assert_eq!(app.query, "H");
+    }
+
+    #[test]
+    fn s_and_v_and_b_refuse_a_finding_that_comments_or_rules_hide() {
+        let dir = Folder::new("hide-refuse");
+        dir.write("a.yml", COMMENTED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('H'));
+        select(&mut app, "PC011");
+        for key in ['s', 'b', 'v'] {
+            app.notice = None;
+            app.key(KeyCode::Char(key));
+            assert!(app.preview.is_none(), "{key} opened a preview");
+        }
+        app.key(KeyCode::Char('s'));
+        assert!(app.notice.as_deref().unwrap().contains("hidden (comment)"));
+        assert_eq!(
+            std::fs::read(dir.path("a.yml")).unwrap(),
+            COMMENTED.as_bytes()
+        );
+    }
+
+    #[test]
+    fn b_on_a_baselined_finding_takes_it_out_again_and_the_file_is_as_before() {
+        let dir = Folder::new("hide-unbaseline");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        let all = app.files[0].issues.len();
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('b'));
+        app.key(KeyCode::Char('y'));
+        assert_eq!(app.files[0].issues.len(), all - 1);
+        app.key(KeyCode::Char('H'));
+        select(&mut app, "PC011");
+        assert_eq!(app.selected_why(), Some(Why::Baseline));
+        app.key(KeyCode::Char('b'));
+        let p = app.preview.as_ref().unwrap();
+        assert_eq!(p.kind, Kind::Unbaseline);
+        let before = std::fs::read_to_string(dir.path("base.json")).unwrap();
+        assert!(frame(&app, 120, 30).contains("take it out"));
+        app.key(KeyCode::Char('n'));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("base.json")).unwrap(),
+            before,
+            "declining writes nothing"
+        );
+        app.key(KeyCode::Char('b'));
+        app.key(KeyCode::Char('y'));
+        assert_eq!(Baseline::read(&dir.path("base.json")).unwrap().total(), 0);
+        assert_eq!(app.files[0].issues.len(), all);
+        assert_eq!(app.files[0].baselined, 0);
+        assert!(app.files[0].hidden.is_empty());
+        assert!(app.notice.as_deref().unwrap().contains("reported again"));
+        assert_eq!(
+            std::fs::read(dir.path("a.yml")).unwrap(),
+            NO_TIMEOUT.as_bytes(),
+            "the workflow is never touched"
+        );
+    }
+
+    #[test]
+    fn taking_one_finding_out_keeps_the_other_one_hidden() {
+        let dir = Folder::new("hide-two");
+        dir.write("a.yml", TWO_JOBS);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        for _ in 0..2 {
+            select(&mut app, "PC011");
+            app.key(KeyCode::Char('b'));
+            app.key(KeyCode::Char('y'));
+        }
+        assert_eq!(app.files[0].baselined, 2);
+        app.key(KeyCode::Char('H'));
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('b'));
+        app.key(KeyCode::Char('y'));
+        assert_eq!(Baseline::read(&dir.path("base.json")).unwrap().total(), 1);
+        assert_eq!(app.files[0].baselined, 1);
+        assert_eq!(count(&app, "PC011"), 1);
+    }
+
+    #[test]
+    fn unbaselining_when_the_baseline_changed_underneath_writes_nothing() {
+        let dir = Folder::new("hide-stale");
+        dir.write("a.yml", NO_TIMEOUT);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('b'));
+        app.key(KeyCode::Char('y'));
+        app.key(KeyCode::Char('H'));
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('b'));
+        Baseline::default().write(&dir.path("base.json")).unwrap();
+        let before = std::fs::read_to_string(dir.path("base.json")).unwrap();
+        app.key(KeyCode::Char('y'));
+        assert!(app.notice.as_deref().unwrap().contains("no recording"));
+        assert_eq!(
+            std::fs::read_to_string(dir.path("base.json")).unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn x_on_a_hidden_finding_says_why_it_is_hidden() {
+        let dir = Folder::new("hide-explain");
+        dir.write("a.yml", COMMENTED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('H'));
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('x'));
+        let lines = app.explain.as_ref().unwrap().lines.join("\n");
+        assert!(
+            lines.contains("hidden: a # pipechecker: ignore comment"),
+            "{lines}"
+        );
+    }
+
+    #[test]
+    fn with_h_off_the_list_is_what_the_command_line_prints_and_with_h_on_it_adds_the_hidden() {
+        let dir = Folder::new("hide-parity");
+        dir.write("a.yml", COMMENTED);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        let mut cli = crate::audit_file(&dir.path("a.yml"), AuditOptions::default())
+            .unwrap()
+            .issues;
+        Config::default().apply_levels(&mut cli);
+        assert_eq!(app.files[0].issues.len(), cli.len());
+        let active = app.files[0].issues.len();
+        app.key(KeyCode::Char('H'));
+        let file = app.current_file().unwrap();
+        assert_eq!(app.rows(file).len(), active + file.hidden.len());
+        assert!(file.hidden.iter().all(|h| h.why == Why::Comment));
+    }
+
+    fn others(app: &App, code: &str) -> Vec<(Option<&'static str>, Option<String>, String)> {
+        let mut v: Vec<_> = app.files[0]
+            .issues
+            .iter()
+            .filter(|i| i.rule_code != Some(code))
+            .map(fingerprint)
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn big_s_previews_one_comment_per_job_and_y_silences_exactly_that_rule() {
+        let dir = Folder::new("batch-s");
+        dir.write("a.yml", TWO_JOBS);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        assert_eq!(count(&app, "PC011"), 2);
+        let rest = others(&app, "PC011");
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('S'));
+        let p = app.preview.as_ref().unwrap();
+        assert_eq!(p.kind, Kind::Suppress);
+        assert_eq!(p.edits.len(), 2);
+        assert!(frame(&app, 120, 30).contains("2 comments"));
+        assert_eq!(
+            std::fs::read(dir.path("a.yml")).unwrap(),
+            TWO_JOBS.as_bytes(),
+            "nothing is written before y"
+        );
+        app.key(KeyCode::Char('y'));
+        assert_eq!(count(&app, "PC011"), 0);
+        assert_eq!(others(&app, "PC011"), rest, "no other finding changed");
+        let text = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        assert_eq!(text.matches("# pipechecker: ignore PC011").count(), 2);
+        let kept: Vec<&str> = text
+            .lines()
+            .filter(|l| !l.contains("pipechecker:"))
+            .collect();
+        assert_eq!(kept, TWO_JOBS.lines().collect::<Vec<_>>());
+        assert_eq!(backup_texts(&dir), vec![TWO_JOBS.to_string()]);
+        assert!(app.notice.as_deref().unwrap().contains("added 2 comments"));
+    }
+
+    #[test]
+    fn big_s_on_a_rule_with_no_job_adds_one_file_wide_comment() {
+        let dir = Folder::new("batch-s-file");
+        dir.write("a.yml", TWO_JOBS);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC021");
+        let rest = others(&app, "PC021");
+        app.key(KeyCode::Char('S'));
+        assert_eq!(app.preview.as_ref().unwrap().edits.len(), 1);
+        app.key(KeyCode::Char('y'));
+        assert_eq!(count(&app, "PC021"), 0);
+        assert_eq!(others(&app, "PC021"), rest);
+        assert!(std::fs::read_to_string(dir.path("a.yml"))
+            .unwrap()
+            .starts_with("# pipechecker: ignore-file PC021\n"));
+    }
+
+    #[test]
+    fn big_b_records_every_finding_of_the_rule_in_one_go() {
+        let dir = Folder::new("batch-b");
+        dir.write("a.yml", TWO_JOBS);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        let rest = others(&app, "PC011");
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('B'));
+        let p = app.preview.as_ref().unwrap();
+        assert_eq!(p.kind, Kind::Baseline);
+        assert_eq!(p.count, 2);
+        assert!(frame(&app, 120, 30).contains("record 2 findings"));
+        assert!(!dir.0.join("base.json").exists(), "nothing before y");
+        app.key(KeyCode::Char('y'));
+        assert_eq!(Baseline::read(&dir.path("base.json")).unwrap().total(), 2);
+        assert_eq!(count(&app, "PC011"), 0);
+        assert_eq!(app.files[0].baselined, 2);
+        assert_eq!(others(&app, "PC011"), rest);
+        assert!(app
+            .notice
+            .as_deref()
+            .unwrap()
+            .contains("baselined 2 PC011 findings"));
+        assert_eq!(
+            std::fs::read(dir.path("a.yml")).unwrap(),
+            TWO_JOBS.as_bytes()
+        );
+    }
+
+    #[test]
+    fn declining_s_or_b_in_bulk_writes_nothing_and_hidden_findings_are_refused() {
+        let dir = Folder::new("batch-no");
+        dir.write("a.yml", COMMENTED);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        select(&mut app, "PC014");
+        for key in ['S', 'B'] {
+            app.key(KeyCode::Char(key));
+            assert!(app.preview.is_some());
+            app.key(KeyCode::Char('n'));
+        }
+        assert!(!dir.0.join("base.json").exists());
+        assert_eq!(
+            std::fs::read(dir.path("a.yml")).unwrap(),
+            COMMENTED.as_bytes()
+        );
+        app.key(KeyCode::Char('H'));
+        select(&mut app, "PC011");
+        for key in ['S', 'B'] {
+            app.key(KeyCode::Char(key));
+            assert!(app.preview.is_none(), "{key} acted on a hidden finding");
+        }
+        assert!(app.notice.as_deref().unwrap().contains("hidden (comment)"));
+    }
+
+    #[test]
+    fn big_s_and_big_b_are_text_while_searching_and_do_nothing_with_no_finding() {
+        let dir = Folder::new("batch-text");
+        dir.write("a.yml", CLEAN);
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        for key in ['S', 'B'] {
+            app.files[0].issues.clear();
+            app.key(KeyCode::Char(key));
+            assert!(app.preview.is_none());
+            assert!(app
+                .notice
+                .as_deref()
+                .unwrap()
+                .contains("no finding selected"));
+        }
+        app.key(KeyCode::Char('/'));
+        app.key(KeyCode::Char('S'));
+        app.key(KeyCode::Char('B'));
+        assert_eq!(app.query, "SB");
+        assert!(app.preview.is_none());
+    }
+    #[test]
+    fn big_s_still_works_when_the_same_rule_has_a_baselined_finding_in_another_job() {
+        let dir = Folder::new("batch-s-baselined");
+        dir.write("a.yml", TWO_JOBS);
+        let mut app = open_with_baseline(&dir, "a.yml");
+        // baseline the PC011 of the second job only
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('j'));
+        while app
+            .selected_issue()
+            .and_then(|i| i.location.as_ref()?.job.as_deref())
+            != Some("deploy")
+            || app.selected_issue().and_then(|i| i.rule_code) != Some("PC011")
+        {
+            app.key(KeyCode::Char('j'));
+        }
+        app.key(KeyCode::Char('b'));
+        app.key(KeyCode::Char('y'));
+        assert_eq!(count(&app, "PC011"), 1);
+        select(&mut app, "PC011");
+        app.key(KeyCode::Char('S'));
+        let p = app.preview.as_ref().expect("the preview opens");
+        assert_eq!(
+            p.edits.len(),
+            1,
+            "only the listed finding's job gets a comment"
+        );
+        app.key(KeyCode::Char('y'));
+        assert_eq!(count(&app, "PC011"), 0);
+        assert_eq!(
+            app.files[0].baselined, 1,
+            "the baselined one stays baselined"
+        );
+        let text = std::fs::read_to_string(dir.path("a.yml")).unwrap();
+        assert_eq!(text.matches("# pipechecker: ignore PC011").count(), 1);
     }
 }

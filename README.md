@@ -70,7 +70,7 @@ The dashboard (`pipechecker gui`) draws every pipeline's jobs as a graph, lists 
 | | Command | What you get |
 |---|---|---|
 | **Terminal report** | `pipechecker` | Findings with line numbers and a suggested fix |
-| **Findings browser** | `pipechecker tui` | Files, findings and the source around each one in your terminal. `f` previews a fix, `s` silences a finding with a comment, `b` records it in a baseline, `v` keeps your verdict on a secret finding, `e` opens your editor at the line. Each shows what it will do and writes only after you answer it |
+| **Findings browser** | `pipechecker tui` | Files, findings and the source around each one in your terminal. `f` previews a fix, `s` silences a finding with a comment (`S` every one of its rule in the file), `b` records it in a baseline (`B` likewise), `u` puts an earlier copy of the file back, `x` explains a finding and what each part of the secret detector made of it, `H` lists what comments and the baseline hide, `v` keeps your verdict on a secret finding, `e` opens your editor at the line. Each shows what it will do and writes only after you answer it |
 | **Hacker TUI** | `pipechecker hack` | Animated scan: beam over the source, job graph, check tiles, the neural core firing |
 | **Web dashboard** | `pipechecker gui` | Pick a folder: every pipeline with its problems, the jobs as an animated graph, a terminal that runs the real command, and for every value that could be a password the old rule next to the neural network |
 

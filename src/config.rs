@@ -389,23 +389,36 @@ impl Config {
     ///
     /// Codes in [`OFF_BY_DEFAULT`] are dropped unless the config sets a level for them.
     pub fn apply_levels(&self, issues: &mut Vec<Issue>) {
+        let _ = self.split_levels(issues);
+    }
+
+    /// Like [`Config::apply_levels`], and hands back the findings it dropped, in their order.
+    pub fn split_levels(&self, issues: &mut Vec<Issue>) -> Vec<Issue> {
+        let mut dropped = Vec::new();
         issues.retain_mut(|issue| {
             let Some(code) = issue.rule_code else {
                 return true;
             };
             let level = match self.codes.get(code) {
                 Some(level) => level,
-                None if OFF_BY_DEFAULT.contains(&code) => return false,
+                None if OFF_BY_DEFAULT.contains(&code) => {
+                    dropped.push(issue.clone());
+                    return false;
+                }
                 None => return true,
             };
             match level {
-                Level::Off => return false,
+                Level::Off => {
+                    dropped.push(issue.clone());
+                    return false;
+                }
                 Level::Info => issue.severity = Severity::Info,
                 Level::Warning => issue.severity = Severity::Warning,
                 Level::Error => issue.severity = Severity::Error,
             }
             true
         });
+        dropped
     }
 }
 
@@ -626,5 +639,42 @@ mod tests {
             .unwrap_err()
             .contains("c.yml"));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn split_levels_hands_back_what_apply_levels_drops() {
+        let mut c = Config::default();
+        c.codes.insert("PC011".into(), Level::Off);
+        c.codes.insert("PC014".into(), Level::Error);
+        let make = || {
+            vec![
+                Issue::with_code(Severity::Warning, "a", None, "PC011"),
+                Issue::with_code(Severity::Warning, "b", None, "PC014"),
+                Issue::with_code(Severity::Info, "c", None, "PC007"),
+                Issue::with_code(Severity::Info, "d", None, "PC009"),
+            ]
+        };
+        let (mut applied, mut split) = (make(), make());
+        c.apply_levels(&mut applied);
+        let dropped = c.split_levels(&mut split);
+        assert_eq!(applied.len(), split.len());
+        assert!(applied
+            .iter()
+            .zip(&split)
+            .all(|(a, b)| a.message == b.message && a.severity == b.severity));
+        let codes: Vec<_> = dropped.iter().map(|i| i.rule_code).collect();
+        assert_eq!(
+            codes,
+            [Some("PC011"), Some("PC007")],
+            "an off rule and a rule that is off by default"
+        );
+        assert_eq!(
+            split
+                .iter()
+                .find(|i| i.rule_code == Some("PC014"))
+                .unwrap()
+                .severity,
+            Severity::Error
+        );
     }
 }
