@@ -3,10 +3,12 @@
 //! The model in this file has no terminal in it: it audits files with the same options the command line uses,
 //! holds the selection and the filters, and answers `key` presses. `ui` draws it, so every screen can be tested
 //! with a fake terminal. `r` audits everything again, and the run loop does the same when a listed file changes on
-//! disk, keeping the cursor on the same finding. Four keys change something on disk, and each shows exactly what it
-//! will do first; only `y` goes ahead, and `n`, Esc or `q` cancel: `f` fixes the file, `s` adds the comment that
-//! silences the finding, `b` records the finding in the baseline file, and `v` keeps a verdict on a secret finding
-//! (`y` real secret, `h` harmless; `n` still cancels). `f` and `s` copy the old workflow file into `.pipechecker-backups/`.
+//! disk, keeping the cursor on the same finding. These keys change something on disk, and each shows exactly what it
+//! will do first; only `y` goes ahead, and `n`, Esc or `q` cancel: `f` fixes the file, `s` and `S` add the comment
+//! that silences one finding or every finding of its rule in the file, `b` and `B` record them in the baseline file
+//! (`b` on a baselined finding takes it out again), `u` puts an earlier copy of the file back, and `v` keeps a verdict
+//! on a secret finding (`y` real secret, `h` harmless; `n` still cancels). `f`, `s`, `S` and `u` copy the old workflow
+//! file into `.pipechecker-backups/` first. `x` explains a finding and `H` lists the hidden ones; neither writes.
 
 mod ui;
 
