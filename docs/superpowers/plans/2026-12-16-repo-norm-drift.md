@@ -93,7 +93,7 @@ Common to both attributes:
 **A1, action version (behind only).**
 - A `uses: owner/name@ref` fact is a major version. `v4`, `4.1.0` and `v4.4.0` are major 4.
 - A 40-hex SHA ref takes its major from a same-line comment such as `# v4.4.0`, else from the same repository's other lines that pin the same action at the same SHA with such a comment. A SHA with no resolvable comment is skipped.
-- Branch or other non-version refs (`main`, `stable`, `master`) are skipped. Local and reusable-workflow uses are skipped.
+- Branch or other non-version refs (`main`, `stable`, `master`) are skipped. Local and reusable-workflow uses are skipped. `dtolnay/rust-toolchain` is skipped as well: its ref names a toolchain (`1.100.1`), not an action version, which round 1 misread as major 1. (Added before any round-2 run.)
 - The norm is the highest major carried by at least 80% of the siblings that use the action. The file is flagged only if the highest major it uses is **below** the norm. A file that is ahead of its siblings, or equal, is never flagged.
 
 **A4, `persist-credentials`.**
