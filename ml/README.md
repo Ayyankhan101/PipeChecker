@@ -595,7 +595,7 @@ All 9 credential-shaped flags (passwords, database URLs, a Stripe test key and o
 
 Not retrained: the budget was met, so the retrain and the provider-token step of the plan were not needed. Caveats: the filter was designed after reading the same files it is measured on, so the GitLab figure is not an independent test of it; the hand review is mine and uses the looser "credential-shaped" notion; one search-based sample, biased to mirrors and small projects; CircleCI cannot be settled without more values.
 
-## Does a workflow's own folder tell us which differences are mistakes? (`norms.py`, repo-norm drift, planned rule PC030)
+## Does a workflow's own folder tell us which differences are mistakes? (`norms.py`, repo-norm drift; its planned code PC030 went to a different rule)
 
 Question: when one workflow differs from the rest of its folder on a named policy fact, is that usually an accident worth a one-line fix? Plan and thresholds, fixed and committed before any run: [`docs/superpowers/plans/2026-12-16-repo-norm-drift.md`](../docs/superpowers/plans/2026-12-16-repo-norm-drift.md). This is not the earlier whole-workflow anomaly study; it compares a file only with its siblings in the same repository.
 

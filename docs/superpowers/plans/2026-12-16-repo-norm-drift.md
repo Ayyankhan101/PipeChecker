@@ -4,6 +4,8 @@
 
 **Why this is not the failed anomaly study.** `ml/anomaly.py` scored whole workflows against thousands of unrelated ones and measured size and rare words (see `ml/README.md`, "Anomaly detection"). This plan compares a workflow with its siblings in the same folder, on a short list of named policy attributes. It does not look at tokens, and it never compares across repositories.
 
+**Note.** The code PC030 named in this document was never used for folder drift; PC030 shipped in 0.6.7 as a different, opt-in rule (checkout keeps the job token). A folder-drift rule would need a new code.
+
 **Status.** Round 2 (A1 and A4, development half) met the pooled G2 bar (93.8% accidental) but A1 has 19 flagged findings against the minimum of 20, the controls were 100% accidental, and the review was one reviewer with disclosed deviations from the rubric; nothing ships, see `ml/README.md`. Round 1: gate G2 failed on 2026-12-16 (28.8% of flagged findings accidental against a 65% bar; near-miss controls 46%). The flat rule does not ship and no Rust was written; results in `ml/README.md` ("Does a workflow's own folder tell us which differences are mistakes?"). The gate below was committed before any result was computed.
 
 ## What is not new
