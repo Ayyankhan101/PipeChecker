@@ -1,0 +1,23 @@
+Repo-norm drift, round 2 rubric. Written and committed before the review sample exists.
+
+Each item is a workflow file that the rule says differs from its folder (or a near-miss control).
+Label every item with one letter:
+
+A  accidental drift worth a one-line fix on THIS file
+D  deliberate or acceptable: the difference is explained or needed
+C  cannot tell
+
+A1 (action version, this file is behind its siblings):
+  A  the file uses an older major of the action than the folder's norm and nothing in the excerpt or the file explains it.
+  D  a comment or the surrounding steps give a reason (compatibility, a pinned dependency, a matching upload and download
+     pair that must stay on one major, a legacy or backport purpose).
+  C  anything else, including when the version cannot be compared sensibly.
+
+A4 (checkout without persist-credentials: false, folder's non-pushing workflows set it):
+  A  nothing in the file needs the checkout's stored credentials: no later step that pushes, fetches a private
+     repository or submodule, or runs git with authentication.
+  D  a later step needs the credentials, or the file is a security-sensitive workflow whose comments say it keeps them.
+  C  anything else.
+
+The reviewer is blind to whether an item is flagged or a near-miss control. "C" counts against the rule.
+Rubric is not edited after the sample is drawn.
