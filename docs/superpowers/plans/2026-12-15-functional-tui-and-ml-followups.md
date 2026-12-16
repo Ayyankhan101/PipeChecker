@@ -50,7 +50,7 @@ Each phase is a separate, reviewable commit with its own tests. Stop after any p
 - [ ] **A7. Explain (`x`).** A popup with the rule's explanation (the same text as `--explain`, moved into the library). On a PC006 finding it also shows the detector's parts from `secret_model::trace`: network, forest, team head, combined, and the forest's top five reasons. Test: the popup's numbers equal the trace's.
 - [x] **A8. Undo (`u`).** Restore the selected file from `.pipechecker-backups/` with a diff first, a backup of the current file, and the stale-file guard. Covers `f`, `s` and dashboard saves, not `b` or `v`. Needs backup names that cannot collide within one second.
 - [x] **A9. Show hidden (`H`).** Toggle back in what suppression comments, the baseline and rule levels hide, each tagged. CLI output stays byte-identical. On a baselined finding `b` previews removing it from the baseline.
-- [ ] **A10. Batch (`S`, `B`).** Silence or baseline every finding of the selected rule in the current file with one preview. Test: exactly those findings disappear.
+- [x] **A10. Batch (`S`, `B`).** Silence or baseline every finding of the selected rule in the current file with one preview. Test: exactly those findings disappear.
 
 ### Risks
 

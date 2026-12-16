@@ -128,6 +128,10 @@ const KEYS: &[(&str, &str)] = &[
         "explain this finding; on a secret, what the network and the forest each made of it",
     ),
     (
+        "S  B",
+        "like s and b, for every finding of the selected rule in this file at once",
+    ),
+    (
         "H",
         "show / hide what comments, the baseline and off rules keep out; b on a baselined one takes it out again",
     ),
@@ -229,7 +233,11 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
             "y write it (a backup is kept) · n cancel · ↑↓ scroll",
         ),
         Kind::Suppress => (
-            format!("Suppress preview: one comment added to {file}"),
+            if p.count > 1 {
+                format!("Suppress preview: {} comments added to {file}", p.count)
+            } else {
+                format!("Suppress preview: one comment added to {file}")
+            },
             "y write it (a backup is kept) · n cancel · ↑↓ scroll",
         ),
         Kind::Label => (
@@ -237,7 +245,11 @@ fn draw_preview(f: &mut Frame, area: Rect, app: &App) {
             "y real secret · h harmless · n cancel",
         ),
         Kind::Baseline => (
-            format!("Baseline preview: record a finding of {file}"),
+            if p.count > 1 {
+                format!("Baseline preview: record {} findings of {file}", p.count)
+            } else {
+                format!("Baseline preview: record a finding of {file}")
+            },
             "y record it · n cancel · ↑↓ scroll",
         ),
         Kind::Unbaseline => (

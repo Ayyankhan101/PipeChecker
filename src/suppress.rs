@@ -144,6 +144,49 @@ pub fn add_comment(source: &str, issue: &Issue) -> Result<Suppression, String> {
     Err("no comment would silence this finding".into())
 }
 
+/// Comments that silence every finding in `issues` at once: one per job (or one `ignore-file` line when a finding has
+/// no job), each placed the way [`add_comment`] places it. `lines` of the result are in the returned file.
+pub struct BatchSuppression {
+    /// The whole file with the comments in it; every other byte is as it was.
+    pub text: String,
+    /// Each comment with the 1-based line it takes in `text`, top to bottom.
+    pub comments: Vec<(usize, String)>,
+    /// What each comment silences, in words, in the same order.
+    pub scopes: Vec<String>,
+}
+
+/// Add the comments that silence all of `issues` (findings of one file). Positions are found in `source` as it is
+/// and inserted bottom-up, so no insertion moves another one. A file-wide comment makes the per-job ones redundant.
+/// The caller checks the result by auditing `text`; `add_comment` only vouches for each finding on its own.
+pub fn add_comments(source: &str, issues: &[Issue]) -> Result<BatchSuppression, String> {
+    let mut at: std::collections::BTreeMap<usize, (String, String)> = Default::default();
+    for issue in issues {
+        let s = add_comment(source, issue)?;
+        at.entry(s.line - 1).or_insert((s.comment, s.scope));
+    }
+    if at.is_empty() {
+        return Err("no findings to silence".into());
+    }
+    if at.values().any(|(c, _)| c.contains("ignore-file")) {
+        at.retain(|_, (c, _)| c.contains("ignore-file"));
+    }
+    let mut text = source.to_string();
+    for (line, (comment, _)) in at.iter().rev() {
+        text = insert_line(&text, *line, comment);
+    }
+    let comments = at
+        .iter()
+        .enumerate()
+        .map(|(rank, (line, (comment, _)))| (line + 1 + rank, comment.clone()))
+        .collect();
+    let scopes = at.values().map(|(_, scope)| scope.clone()).collect();
+    Ok(BatchSuppression {
+        text,
+        comments,
+        scopes,
+    })
+}
+
 /// Drop every finding the file's own comments silence.
 pub(crate) fn apply(source: &str, issues: &mut Vec<Issue>) {
     let _ = split(source, issues);
@@ -389,5 +432,72 @@ mod tests {
             Some("build")
         );
         assert!(super::split("jobs: {}\n", &mut make()).is_empty());
+    }
+
+    #[test]
+    fn one_comment_per_job_goes_in_without_moving_the_others() {
+        let src = "jobs:\n  one:\n    steps: []\n  two:\n    steps: []\n  three:\n    steps: []\n";
+        let issues = [
+            issue("PC011", "one", 2),
+            issue("PC011", "three", 6),
+            issue("PC011", "one", 3),
+        ];
+        let b = add_comments(src, &issues).unwrap();
+        assert_eq!(b.comments.len(), 2, "two jobs, three findings");
+        let lines: Vec<&str> = b.text.lines().collect();
+        for (line, comment) in &b.comments {
+            assert_eq!(
+                lines[line - 1],
+                comment,
+                "the reported line holds the comment"
+            );
+        }
+        // every other line is as it was, in order
+        let kept: Vec<&str> = lines
+            .iter()
+            .copied()
+            .filter(|l| !l.contains("pipechecker:"))
+            .collect();
+        assert_eq!(kept, src.lines().collect::<Vec<_>>());
+        // the job it is above is the job it names
+        assert!(lines[b.comments[0].0].trim_start().starts_with("one:"));
+        assert!(lines[b.comments[1].0].trim_start().starts_with("three:"));
+        let mut probe: Vec<Issue> = vec![
+            issue("PC011", "one", b.comments[0].0 + 2),
+            issue("PC011", "three", b.comments[1].0 + 2),
+            issue("PC011", "two", 6),
+        ];
+        apply(&b.text, &mut probe);
+        assert_eq!(probe.len(), 1);
+        assert_eq!(
+            probe[0].location.as_ref().unwrap().job.as_deref(),
+            Some("two")
+        );
+    }
+
+    #[test]
+    fn a_finding_with_no_job_makes_one_file_wide_comment_enough() {
+        let src = "jobs:\n  one:\n    steps: []\n";
+        let mut no_job = issue("PC021", "x", 0);
+        no_job.location = None;
+        let issues = [issue("PC021", "one", 2), no_job];
+        let b = add_comments(src, &issues).unwrap();
+        assert_eq!(b.comments.len(), 1);
+        assert_eq!(
+            b.comments[0],
+            (1, "# pipechecker: ignore-file PC021".to_string())
+        );
+        assert!(add_comments(src, &[]).is_err());
+    }
+
+    #[test]
+    fn crlf_files_get_crlf_batch_comments() {
+        let src = "jobs:\r\n  one:\r\n    steps: []\r\n  two:\r\n    steps: []\r\n";
+        let b = add_comments(src, &[issue("PC011", "one", 2), issue("PC011", "two", 4)]).unwrap();
+        assert!(b.text.lines().count() == 7);
+        assert!(
+            !b.text.replace("\r\n", "").contains('\n'),
+            "no bare line feeds"
+        );
     }
 }
