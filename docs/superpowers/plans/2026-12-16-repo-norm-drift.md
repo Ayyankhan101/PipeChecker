@@ -29,7 +29,7 @@ Each attribute is read from a workflow as a small set of (key, value) facts. A f
 | A1 | `uses:` action name (`owner/name`) | major version, else the raw ref | local (`./`) and `docker://` uses are skipped |
 | A2 | `setup-node`, `setup-python`, `setup-go`, `setup-java`, `setup-dotnet` input (`node-version` and so on) | literal value | skipped when the value is an expression or comes from a matrix |
 | A3 | `runs-on` family (`ubuntu`, `windows`, `macos`) | literal label | compared only within one family; `*-latest` against a pinned image is the drift; matrix and expression values are skipped |
-| A4 | `actions/checkout` input `persist-credentials` | `false` or absent | |
+| A4 | `actions/checkout` input `persist-credentials` | `false` or absent | one direction only: flag a checkout that lacks `false` when the norm is `false`; never flag a file for being stricter than its folder |
 
 Deliberately left out because they differ legitimately between CI, release and bot workflows: cache use, step counts, triggers, `environment:`, secrets used.
 
@@ -54,7 +54,7 @@ All numbers are fixed here, before any run.
 
 **G1, volume.** At most 8% of eligible workflows get any PC030 finding, and at most 12 findings per 100 eligible workflows. Counted separately per attribute; an attribute that alone breaks the budget is dropped, not tuned.
 
-**G2, precision by blind hand review.** 80 flagged findings, sampled evenly across attributes and shuffled together with 80 unflagged facts from the same repositories that match the norm. The reviewer sees the workflow, the sibling values and nothing else, and marks "accidental drift worth a one-line fix", "deliberate", or "cannot tell". Pass: at least 65% of flagged findings are "accidental" and at most 10% of the unflagged control facts are marked "accidental" when shown as if flagged. Ties and "cannot tell" count against the rule. The labeller is the author, so a reviewer who did not write the rule should repeat 20 of them before release.
+**G2, precision by blind hand review.** 80 flagged findings, sampled evenly across attributes and shuffled together with 80 unflagged facts from the same repositories that match the norm. The reviewer sees the workflow, the sibling values and nothing else, and marks "accidental drift worth a one-line fix", "deliberate", or "cannot tell". Amended before any run: a fact that matches the norm cannot be shown as a deviation, so the control is instead a **near miss**: a fact where the workflow differs from the plurality of at least 4 sibling files, but the plurality share is between 50% and 80%, so the rule stays silent. Pass: at least 65% of flagged findings are "accidental" and at most 35% of near-miss controls are marked "accidental" (the threshold has to separate the two groups, not only look plausible). Ties and "cannot tell" count against the rule. The labeller is the author, so a reviewer who did not write the rule should repeat 20 of them before release.
 
 **G3, sanity only.** Replace one fact's value with a value taken from another repository's workflow, versus from a sibling of the same repository. The scorer must rank the other-repository value above the same-repository one at 0.9 or better. This passes by construction for any drift scorer, so it cannot count as evidence; it only catches bugs. It is the same shape of test the old anomaly study failed at about 0.5.
 
