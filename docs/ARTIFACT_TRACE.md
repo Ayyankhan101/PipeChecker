@@ -20,9 +20,11 @@ An eligible upload is declared in a job reachable through `needs:` or earlier in
 
 The command reads one local workflow and returns `0` after a successful report, including unresolved requests. Invalid or unreadable input returns `2`.
 
+In the terminal inside `pipechecker gui`, run `artifact-trace WORKFLOW.yml` with a workflow file inside the selected folder. The trace appears in that terminal.
+
 ## Browser demo
 
-Build the CLI and generate an offline demo from four synthetic workflows. The generator embeds the actual CLI JSON and the aggregate neural-ranker benchmark in one page. It prints the browser URL.
+Try the [hosted artifact demo](https://ayyankhan101.github.io/PipeChecker/artifact-trace.html), or build the CLI and generate an offline copy from four synthetic workflows. The generator embeds the actual CLI JSON and the aggregate neural-ranker benchmark in one page. It prints the browser URL.
 
 ```sh
 cargo build --locked
