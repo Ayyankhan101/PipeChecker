@@ -1182,6 +1182,34 @@ fn using_a_secret_is_not_reported_unless_asked_for() {
     assert!(seen(&p), "`PC007: info` should turn it on");
 }
 
+#[test]
+fn a_checkout_that_keeps_its_token_is_not_reported_unless_asked_for() {
+    // CLEAN checks out without `persist-credentials: false` and pushes nothing.
+    let p = Proj::new();
+    p.wf("ci.yml", CLEAN);
+    let seen = |p: &Proj| {
+        json(&p.run(&["--format", "json", ".github/workflows/ci.yml"]))["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["rule_code"] == "PC030")
+    };
+    assert!(!seen(&p), "PC030 should be off by default");
+    assert_eq!(p.run(&["--strict", "--all"]).status.code(), Some(0));
+    p.write(".pipecheckerrc.yml", "rules:\n  PC030: info\n");
+    assert!(seen(&p), "`PC030: info` should turn it on");
+    // Info never fails a run, even with --strict.
+    assert_eq!(p.run(&["--strict", "--all"]).status.code(), Some(0));
+    p.wf(
+        "ci.yml",
+        &CLEAN.replace(
+            "      - uses: actions/checkout@v7\n",
+            "      - uses: actions/checkout@v7\n        with:\n          persist-credentials: false\n",
+        ),
+    );
+    assert!(!seen(&p), "setting it to false clears the finding");
+}
+
 // ---------------------------------------------------------------------------
 // Housekeeping that protects users
 // ---------------------------------------------------------------------------

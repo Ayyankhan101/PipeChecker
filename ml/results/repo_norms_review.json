@@ -1,0 +1,4357 @@
+[
+ {
+  "id": 0,
+  "repo": "warpdotdev__warp",
+  "file": "sync-pr-checks.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-slim"
+  ],
+  "other_files_use": [
+   "ubuntu-latest",
+   "ubuntu-latest-large",
+   "ubuntu-slim"
+  ],
+  "other_files_n": 9,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "17: jobs:",
+   "18:   check:",
+   "19:     name: Verify PR base is the default branch",
+   "20:     runs-on: ubuntu-slim",
+   "21:     if: github.repository_owner == 'warpdotdev'",
+   "22:     steps:"
+  ]
+ },
+ {
+  "id": 1,
+  "repo": "nexu-io__open-design",
+  "file": "cut-patch-release.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v4",
+   "v6"
+  ],
+  "other_files_n": 41,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "58:           app-id: ${{ secrets.RELEASE_BOT_APP_ID }}",
+   "59:           private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}",
+   "60: ",
+   "61:       - uses: actions/checkout@v4",
+   "62:         with:",
+   "63:           # Smoke is advisory; release cuts always use the current main tip."
+  ]
+ },
+ {
+  "id": 2,
+  "repo": "zed-industries__zed",
+  "file": "maintainer_edits_nudge.yml",
+  "attribute": "A1",
+  "key": "actions/github-script",
+  "this_file_uses": [
+   "60a0d83039c74a4aee543508d2ffcb1c3799cdea"
+  ],
+  "other_files_use": [
+   "60a0d83039c74a4aee543508d2ffcb1c3799cdea",
+   "f28e40c7f34bde8b3046d885e986cb6290c5673b"
+  ],
+  "other_files_n": 10,
+  "triggers": [
+   "pull_request_target"
+  ],
+  "snippet": [
+   "28: ",
+   "29:     steps:",
+   "30:       - name: Nudge contributor to allow maintainer edits",
+   "31:         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1",
+   "32:         with:",
+   "33:           script: |"
+  ]
+ },
+ {
+  "id": 3,
+  "repo": "boykopovar__AnyPS5",
+  "file": "pr-ready.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 17,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "15:       pull-requests: write",
+   "16:       issues: write",
+   "17:     steps:",
+   "18:       - uses: actions/checkout@v7",
+   "19:       - env:",
+   "20:           GH_TOKEN: ${{ github.token }}"
+  ]
+ },
+ {
+  "id": 4,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "weighted-approval.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "v6",
+   "v7"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "issue_comment",
+   "pull_request_target",
+   "workflow_run"
+  ],
+  "snippet": [
+   "46:       # SECURITY: the status-writing job executes policy from the trusted default",
+   "47:       # branch and reads pull-request reviews and comments only as API data.",
+   "48:       - name: Check out trusted approval policy",
+   "49:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "50:         with:",
+   "51:           ref: ${{ github.event.repository.default_branch }}"
+  ]
+ },
+ {
+  "id": 5,
+  "repo": "shadcn-ui__ui",
+  "file": "release.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v3",
+   "v4"
+  ],
+  "other_files_n": 6,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "57:             core.setOutput(\"label\", selectedLabels[0].name);",
+   "58: ",
+   "59:       - name: Checkout Repo",
+   "60:         uses: actions/checkout@v4",
+   "61:         with:",
+   "62:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 6,
+  "repo": "grpc__grpc",
+  "file": "pr-auto-fix.yaml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "v7"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "74:           pip install pyyaml mako virtualenv absl-py",
+   "75:           pip list",
+   "76:       - name: Check out repository code",
+   "77:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "78:         with:",
+   "79:           submodules: True"
+  ]
+ },
+ {
+  "id": 7,
+  "repo": "Niko1221__Strata",
+  "file": "terminal-minimal-server.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-latest"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "31: jobs:",
+   "32:   fake-engine:",
+   "33:     name: Linux / runtime requirements only",
+   "34:     runs-on: ubuntu-latest",
+   "35:     timeout-minutes: 20",
+   "36:     steps:"
+  ]
+ },
+ {
+  "id": 8,
+  "repo": "astral-sh__uv",
+  "file": "test-integration.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.12",
+   "3.12.7",
+   "3.13t",
+   "3.14"
+  ],
+  "other_files_use": [
+   "3.10",
+   "3.12",
+   "3.13",
+   "3.15",
+   "graalpy24.1",
+   "pypy3.9"
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "workflow_call"
+  ],
+  "snippet": [
+   "80:           miniconda-version: latest",
+   "81:           channels: defaults",
+   "82:           activate-environment: uv",
+   "83:           python-version: \"3.12\"",
+   "84: ",
+   "85:       - name: \"Download binary\""
+  ]
+ },
+ {
+  "id": 9,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "release-publish.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 21,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "39:   pack:",
+   "40:     name: Pack npm tarballs",
+   "41:     needs: cua-helper-macos",
+   "42:     runs-on: ubuntu-24.04",
+   "43:     permissions:",
+   "44:       contents: read"
+  ]
+ },
+ {
+  "id": 10,
+  "repo": "tensorflow__tensorflow",
+  "file": "issue-on-pr-rollback.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "33:       startsWith(github.event.head_commit.message, 'Rollback of PR #')",
+   "34:     steps:",
+   "35:       - name: Checkout repo",
+   "36:         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1",
+   "37:       - name: Create a new Github Issue",
+   "38:         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0"
+  ]
+ },
+ {
+  "id": 11,
+  "repo": "huggingface__transformers",
+  "file": "build_pr_documentation.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 28,
+  "triggers": [
+   "merge_group",
+   "pull_request"
+  ],
+  "snippet": [
+   "22:       python_version: ${{ steps.python_version.outputs.version }}",
+   "23:     steps:",
+   "24:       - name: Checkout repository",
+   "25:         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0",
+   "26: ",
+   "27:       - name: Read Python version"
+  ]
+ },
+ {
+  "id": 12,
+  "repo": "astral-sh__uv",
+  "file": "release.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+  ],
+  "other_files_use": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_n": 40,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "65:     env:",
+   "66:       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
+   "67:     steps:",
+   "68:       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+   "69:         with:",
+   "70:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 13,
+  "repo": "garrytan__gstack",
+  "file": "arm-setup-smoke.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04-arm"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04"
+  ],
+  "other_files_n": 26,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "22: ",
+   "23: jobs:",
+   "24:   native-arm-setup:",
+   "25:     runs-on: ubuntu-24.04-arm",
+   "26:     timeout-minutes: 35",
+   "27:     steps:"
+  ]
+ },
+ {
+  "id": 14,
+  "repo": "langflow-ai__langflow",
+  "file": "sqlite-runtime.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "v6",
+   "v7"
+  ],
+  "other_files_n": 46,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "57:     runs-on: windows-latest",
+   "58:     timeout-minutes: 25",
+   "59:     steps:",
+   "60:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "61:         with:",
+   "62:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 15,
+  "repo": "opf__openproject",
+  "file": "sync-internal-fork.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 32,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "15:       contents: write",
+   "16:     steps:",
+   "17:       - name: Checkout repository",
+   "18:         uses: actions/checkout@v7.0.1",
+   "19:         with:",
+   "20:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 16,
+  "repo": "NousResearch__hermes-agent",
+  "file": "pm-bundle.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.13"
+  ],
+  "other_files_use": [
+   "3.11",
+   "3.14"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "pull_request",
+   "workflow_call",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "88:       # trusting the image.",
+   "89:       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0",
+   "90:         with:",
+   "91:           python-version: \"3.13\"",
+   "92: ",
+   "93:       - name: Restore native dependency candidates"
+  ]
+ },
+ {
+  "id": 17,
+  "repo": "langchain-ai__langchain",
+  "file": "codspeed.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.11",
+   "3.13.11"
+  ],
+  "other_files_use": [
+   "3.11",
+   "3.12",
+   "3.13"
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "36:       - name: \"\ud83d\udc0d Setup Python 3.11\"",
+   "37:         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0",
+   "38:         with:",
+   "39:           python-version: \"3.11\"",
+   "40:       - name: \"\ud83d\udcc2 Get Changed Files\"",
+   "41:         id: files"
+  ]
+ },
+ {
+  "id": 18,
+  "repo": "spring-projects__spring-framework",
+  "file": "publish-milestone.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "v6"
+  ],
+  "other_files_use": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "v6"
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "29:     runs-on: ubuntu-latest",
+   "30:     steps:",
+   "31:       - name: Check Out Code",
+   "32:         uses: actions/checkout@v6",
+   "33:       - name: Create GitHub Release",
+   "34:         uses: ./.github/actions/create-github-release"
+  ]
+ },
+ {
+  "id": 19,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "platform-single-container-docker.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 40,
+  "triggers": [
+   "pull_request",
+   "push",
+   "release",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "51: jobs:",
+   "52:   authorize-publication:",
+   "53:     name: Evaluate publication eligibility",
+   "54:     runs-on: ubuntu-24.04",
+   "55:     outputs:",
+   "56:       allowed: ${{ steps.policy.outputs.allowed }}"
+  ]
+ },
+ {
+  "id": 20,
+  "repo": "openai__codex",
+  "file": "rust-release-argument-comment-lint.yml",
+  "attribute": "A1",
+  "key": "dtolnay/rust-toolchain",
+  "this_file_uses": [
+   "3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9"
+  ],
+  "other_files_use": [
+   "3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9",
+   "d124f86f28ff42855784ff3319f48ac182c248f8"
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "workflow_call"
+  ],
+  "snippet": [
+   "65:         with:",
+   "66:           persist-credentials: false",
+   "67: ",
+   "68:       - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master",
+   "69:         with:",
+   "70:           toolchain: nightly-2026-08-20"
+  ]
+ },
+ {
+  "id": 21,
+  "repo": "ggml-org__llama.cpp",
+  "file": "hip-quality-check.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": [
+   "v7"
+  ],
+  "other_files_use": [
+   "bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+   "v6",
+   "v7"
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "263:       - name: Upload kernel metrics report",
+   "264:         if: ${{ github.event_name == 'pull_request' }}",
+   "265:         id: metrics_report",
+   "266:         uses: actions/upload-artifact@v7",
+   "267:         with:",
+   "268:           name: hip-kernel-metrics-report"
+  ]
+ },
+ {
+  "id": 22,
+  "repo": "denoland__deno",
+  "file": "start_release.generated.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-24.04-arm",
+   "ubuntu-24.04-xl",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 9,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "16: jobs:",
+   "17:   build:",
+   "18:     name: start release",
+   "19:     runs-on: ubuntu-24.04",
+   "20:     timeout-minutes: 30",
+   "21:     env:"
+  ]
+ },
+ {
+  "id": 23,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "release-vendor-publish.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 21,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "24: jobs:",
+   "25:   pack:",
+   "26:     name: Pack npm tarballs",
+   "27:     runs-on: ubuntu-24.04",
+   "28:     steps:",
+   "29:       # Complete history: the release scripts read tags."
+  ]
+ },
+ {
+  "id": 24,
+  "repo": "immich-app__immich",
+  "file": "backport.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 17,
+  "triggers": [
+   "pull_request_target"
+  ],
+  "snippet": [
+   "25:           permission-workflows: write",
+   "26: ",
+   "27:       - name: Checkout code",
+   "28:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "29:         with:",
+   "30:           token: ${{ steps.token.outputs.token }}"
+  ]
+ },
+ {
+  "id": 25,
+  "repo": "ruby__ruby",
+  "file": "sync_default_gems.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "34:     if: ${{ github.repository == 'ruby/ruby' }}",
+   "35: ",
+   "36:     steps:",
+   "37:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "38:         name: Check out ruby/ruby",
+   "39:         with:"
+  ]
+ },
+ {
+  "id": 26,
+  "repo": "nexu-io__open-design",
+  "file": "autofix.atom.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 50,
+  "triggers": [
+   "workflow_run"
+  ],
+  "snippet": [
+   "19:   autofix:",
+   "20:     name: Apply handoff fixes",
+   "21:     if: ${{ github.repository == 'nexu-io/open-design' && github.event.workflow_run.event == 'pull_request' }}",
+   "22:     runs-on: ubuntu-24.04",
+   "23:     timeout-minutes: 15",
+   "24: "
+  ]
+ },
+ {
+  "id": 27,
+  "repo": "ruby__ruby",
+  "file": "default_gems_list.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "merge_group",
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "23:     if: ${{ github.repository == 'ruby/ruby' }}",
+   "24: ",
+   "25:     steps:",
+   "26:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "27:         with:",
+   "28:           token: ${{ (github.repository == 'ruby/ruby' && !startsWith(github.event_name, 'pull')) && secrets.MATZBOT_AUTO_UPDATE_TOKEN || secrets.GITHUB_TOKEN }}"
+  ]
+ },
+ {
+  "id": 28,
+  "repo": "langflow-ai__langflow",
+  "file": "extension-migration-checks.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.13"
+  ],
+  "other_files_use": [
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.14",
+   "3.15"
+  ],
+  "other_files_n": 20,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "28:           persist-credentials: false",
+   "29:       - uses: actions/setup-python@v7",
+   "30:         with:",
+   "31:           python-version: \"3.13\"",
+   "32:       - name: Install version parser",
+   "33:         run: pip install packaging"
+  ]
+ },
+ {
+  "id": 29,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "classic-forge-ci.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 40,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "33:       contents: read",
+   "34:     timeout-minutes: 30",
+   "35:     # Pinned: Playwright has no Chromium build for ubuntu-latest's 26.04 image.",
+   "36:     runs-on: ubuntu-24.04",
+   "37: ",
+   "38:     steps:"
+  ]
+ },
+ {
+  "id": 30,
+  "repo": "boykopovar__AnyPS5",
+  "file": "pages.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 17,
+  "triggers": [
+   "push",
+   "release",
+   "schedule",
+   "workflow_dispatch",
+   "workflow_run"
+  ],
+  "snippet": [
+   "50:       name: github-pages",
+   "51:       url: ${{ steps.deployment.outputs.page_url }}",
+   "52:     steps:",
+   "53:       - uses: actions/checkout@v7",
+   "54:         with:",
+   "55:           ref: main"
+  ]
+ },
+ {
+  "id": 31,
+  "repo": "nexu-io__open-design",
+  "file": "critique-conformance.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v4",
+   "v6"
+  ],
+  "other_files_n": 41,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "31:       contents: read",
+   "32:     steps:",
+   "33:       - name: Checkout",
+   "34:         uses: actions/checkout@v4",
+   "35: ",
+   "36:       - name: Setup pnpm"
+  ]
+ },
+ {
+  "id": 32,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "classic-autogpt-ci.yml",
+  "attribute": "A1",
+  "key": "actions/cache",
+  "this_file_uses": [
+   "0057852bfaa89a56745cba8c7296529d2fc39830"
+  ],
+  "other_files_use": [
+   "0057852bfaa89a56745cba8c7296529d2fc39830",
+   "caa296126883cff596d87d8935842f9db880ef25"
+  ],
+  "other_files_n": 11,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "64:         run: echo \"date=$(date +'%Y-%m-%d')\" >> $GITHUB_OUTPUT",
+   "65: ",
+   "66:       - name: Set up Python dependency cache",
+   "67:         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0",
+   "68:         with:",
+   "69:           path: ~/.cache/pypoetry"
+  ]
+ },
+ {
+  "id": 33,
+  "repo": "NousResearch__hermes-agent",
+  "file": "js-autofix.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": [
+   "ea165f8d65b6e75b540449e92b4886f43607fa02"
+  ],
+  "other_files_use": [
+   "043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
+  ],
+  "other_files_n": 18,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "121:           fi",
+   "122: ",
+   "123:       - name: Upload patch artifact",
+   "124:         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4",
+   "125:         with:",
+   "126:           name: js-fix-patch"
+  ]
+ },
+ {
+  "id": 34,
+  "repo": "huggingface__transformers",
+  "file": "build_pr_documentation.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-latest"
+  ],
+  "other_files_use": [
+   "ubuntu-22.04",
+   "ubuntu-latest",
+   "ubuntu-slim"
+  ],
+  "other_files_n": 35,
+  "triggers": [
+   "merge_group",
+   "pull_request"
+  ],
+  "snippet": [
+   "17:       contents: read",
+   "18:     name: Check documentation links",
+   "19:     if: github.event_name == 'pull_request'",
+   "20:     runs-on: ubuntu-latest",
+   "21:     outputs:",
+   "22:       python_version: ${{ steps.python_version.outputs.version }}"
+  ]
+ },
+ {
+  "id": 35,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "pr-ai-slop-review.lock.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "24"
+  ],
+  "other_files_use": [
+   "24",
+   "26.13.1"
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "1903:       - name: Setup Node.js",
+   "1904:         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+   "1905:         with:",
+   "1906:           node-version: '24'",
+   "1907:           package-manager-cache: false",
+   "1908:       - name: Install GitHub Copilot CLI"
+  ]
+ },
+ {
+  "id": 36,
+  "repo": "nexu-io__open-design",
+  "file": "bake-plugin-previews-pr.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 50,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "33: jobs:",
+   "34:   bake:",
+   "35:     name: Bake plugin previews (pre-merge)",
+   "36:     runs-on: ubuntu-24.04",
+   "37:     timeout-minutes: 90",
+   "38:     steps:"
+  ]
+ },
+ {
+  "id": 37,
+  "repo": "Comfy-Org__ComfyUI",
+  "file": "windows_arm64_release_dependencies.yml",
+  "attribute": "A3",
+  "key": "windows",
+  "this_file_uses": [
+   "windows-11-arm"
+  ],
+  "other_files_use": [
+   "windows-latest"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "16: ",
+   "17: jobs:",
+   "18:   build_dependencies:",
+   "19:     runs-on: windows-11-arm",
+   "20:     steps:",
+   "21:       - uses: actions/checkout@v4"
+  ]
+ },
+ {
+  "id": 38,
+  "repo": "Comfy-Org__ComfyUI",
+  "file": "test-launch.yml",
+  "attribute": "A1",
+  "key": "actions/setup-python",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v2",
+   "v4",
+   "v5"
+  ],
+  "other_files_n": 10,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "15:       with:",
+   "16:         repository: \"Comfy-Org/ComfyUI\"",
+   "17:         path: \"ComfyUI\"",
+   "18:     - uses: actions/setup-python@v4",
+   "19:       with:",
+   "20:         python-version: '3.10'"
+  ]
+ },
+ {
+  "id": 39,
+  "repo": "rapid7__metasploit-framework",
+  "file": "weekly-data-and-external-tool-updater.yml",
+  "attribute": "A1",
+  "key": "ruby/setup-ruby",
+  "this_file_uses": [
+   "14594264cd68ce8a2345dd349bc3d138a4ef85c8"
+  ],
+  "other_files_use": [
+   "14594264cd68ce8a2345dd349bc3d138a4ef85c8",
+   "7f797815d8adceb1c412e7abefdd1ab4abc47a5f",
+   "be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18"
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "50:         with:",
+   "51:           fetch-depth: 0",
+   "52: ",
+   "53:       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1",
+   "54:         with:",
+   "55:           ruby-version: '${{ matrix.ruby }}'"
+  ]
+ },
+ {
+  "id": 40,
+  "repo": "Comfy-Org__ComfyUI",
+  "file": "update-api-stubs.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.10"
+  ],
+  "other_files_use": [
+   "3",
+   "3.10",
+   "3.11",
+   "3.12"
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "16:       - name: Set up Python",
+   "17:         uses: actions/setup-python@v4",
+   "18:         with:",
+   "19:           python-version: '3.10'",
+   "20:       ",
+   "21:       - name: Install dependencies"
+  ]
+ },
+ {
+  "id": 41,
+  "repo": "Niko1221__Strata",
+  "file": "scripts-test.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-latest"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "12: ",
+   "13: jobs:",
+   "14:   node-test:",
+   "15:     runs-on: ubuntu-latest",
+   "16:     steps:",
+   "17:       - uses: actions/checkout@v4"
+  ]
+ },
+ {
+  "id": 42,
+  "repo": "opf__openproject",
+  "file": "create-merge-release-into-dev-pr.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 32,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "28:     timeout-minutes: 5",
+   "29:     steps:",
+   "30:       - name: Checkout repository",
+   "31:         uses: actions/checkout@v7.0.1",
+   "32:         with:",
+   "33:           ref: ${{ env.BASE_BRANCH }}"
+  ]
+ },
+ {
+  "id": 43,
+  "repo": "nexu-io__open-design",
+  "file": "bake-plugin-previews-release.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 50,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "32:     # straight to main and bypass the release back-merge/review path. Hard-gate",
+   "33:     # the whole job to release branches.",
+   "34:     if: ${{ startsWith(github.ref, 'refs/heads/release/') }}",
+   "35:     runs-on: ubuntu-24.04",
+   "36:     timeout-minutes: 90",
+   "37:     steps:"
+  ]
+ },
+ {
+  "id": 44,
+  "repo": "tensorflow__tensorflow",
+  "file": "cffconvert.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "30:     runs-on: ubuntu-latest",
+   "31:     steps:",
+   "32:       - name: Check out a copy of the repository",
+   "33:         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1",
+   "34: ",
+   "35:       - name: Check whether the citation metadata from CITATION.cff is valid"
+  ]
+ },
+ {
+  "id": 45,
+  "repo": "yt-dlp__yt-dlp",
+  "file": "wiki.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "18:       contents: write  # Needed to git-push to the wiki",
+   "19:     runs-on: ubuntu-latest",
+   "20:     steps:",
+   "21:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1",
+   "22:         with:",
+   "23:           repository: yt-dlp/yt-dlp-wiki"
+  ]
+ },
+ {
+  "id": 46,
+  "repo": "huginn__huginn",
+  "file": "actions-lock.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-latest"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "11:   cancel-in-progress: true",
+   "12: jobs:",
+   "13:   verify:",
+   "14:     runs-on: ubuntu-latest",
+   "15:     timeout-minutes: 10",
+   "16:     steps:"
+  ]
+ },
+ {
+  "id": 47,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "e2e.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request",
+   "push",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "67:     # and retry 2; 45m still bounds retry storms against a slow API.",
+   "68:     timeout-minutes: 45",
+   "69:     steps:",
+   "70:       - uses: actions/checkout@v7.0.1",
+   "71: ",
+   "72:       - uses: pnpm/action-setup@v5.0.0"
+  ]
+ },
+ {
+  "id": 48,
+  "repo": "nexu-io__open-design",
+  "file": "cache-maintenance.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 50,
+  "triggers": [
+   "pull_request_target",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "40:   # is enough for the whole fleet; no per-size matrix required.",
+   "41:   seed-pnpm-linux:",
+   "42:     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.pack_cache_run_id == '')",
+   "43:     runs-on: ubuntu-24.04",
+   "44:     timeout-minutes: 15",
+   "45:     steps:"
+  ]
+ },
+ {
+  "id": 49,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "platform-installer-ci.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 40,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "31: jobs:",
+   "32:   shell:",
+   "33:     name: Shell installer",
+   "34:     runs-on: ubuntu-24.04",
+   "35:     steps:",
+   "36:       - name: Check out repository"
+  ]
+ },
+ {
+  "id": 50,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "pr-verify-fix.lock.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "24"
+  ],
+  "other_files_use": [
+   "24",
+   "26.13.1"
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "issue_comment",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "1905:       - name: Setup Node.js",
+   "1906:         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+   "1907:         with:",
+   "1908:           node-version: '24'",
+   "1909:           package-manager-cache: false",
+   "1910:       - name: Install GitHub Copilot CLI"
+  ]
+ },
+ {
+  "id": 51,
+  "repo": "shadcn-ui__ui",
+  "file": "release.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "24"
+  ],
+  "other_files_use": [
+   "20",
+   "20.19.1",
+   "22",
+   "22.23.4"
+  ],
+  "other_files_n": 6,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "70:       - name: Use Node.js 24",
+   "71:         uses: actions/setup-node@v4",
+   "72:         with:",
+   "73:           node-version: 24",
+   "74:           registry-url: \"https://registry.npmjs.org\"",
+   "75:           cache: \"pnpm\""
+  ]
+ },
+ {
+  "id": 52,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "docs-gitbook-openapi.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "22"
+  ],
+  "other_files_use": [
+   "24.18.0",
+   "24.22.1"
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "84: ",
+   "85:       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0",
+   "86:         with:",
+   "87:           node-version: \"22\"",
+   "88: ",
+   "89:       - name: Publish to GitBook"
+  ]
+ },
+ {
+  "id": 53,
+  "repo": "huggingface__transformers",
+  "file": "release.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-latest"
+  ],
+  "other_files_use": [
+   "ubuntu-22.04",
+   "ubuntu-latest",
+   "ubuntu-slim"
+  ],
+  "other_files_n": 35,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "14:     permissions:",
+   "15:       contents: read",
+   "16:     name: build release",
+   "17:     runs-on: ubuntu-latest",
+   "18:     steps:",
+   "19:       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2"
+  ]
+ },
+ {
+  "id": 54,
+  "repo": "tensorflow__tensorflow",
+  "file": "check_license.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+  ],
+  "other_files_use": [
+   "11bd71901bbe5b1630ceea73d27597364c9af683",
+   "692973e3d937129bcbf40652eb9f2f61becf3332",
+   "8e8c483db84b4bee98b60c0593521ed34d9990e8",
+   "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "31:     timeout-minutes: 10",
+   "32:     steps:",
+   "33:       - name: \"Checking out repository\"",
+   "34:         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2",
+   "35:         with:",
+   "36:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 55,
+  "repo": "react__react-native",
+  "file": "expo-code-review-dismiss.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "v6"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "issue_comment"
+  ],
+  "snippet": [
+   "82:       # no model secret.",
+   "83:       - name: Checkout (base ref only)",
+   "84:         if: steps.cmd.outputs.run == 'true'",
+   "85:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "86:         with:",
+   "87:           fetch-depth: 1"
+  ]
+ },
+ {
+  "id": 56,
+  "repo": "nexu-io__open-design",
+  "file": "release-exact.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 50,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "34:   plan:",
+   "35:     name: Plan release-neutral Terminal scenes",
+   "36:     if: github.ref == 'refs/heads/main'",
+   "37:     runs-on: ubuntu-24.04",
+   "38:     outputs:",
+   "39:       run: ${{ steps.convergence.outputs.run }}"
+  ]
+ },
+ {
+  "id": 57,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "refresh-anthropic-rates.yml",
+  "attribute": "A1",
+  "key": "actions/setup-python",
+  "this_file_uses": [
+   "ece7cb06caefa5fff74198d8649806c4678c61a1"
+  ],
+  "other_files_use": [
+   "a26af69be951a213d495a4c3e4e4022e16d87065"
+  ],
+  "other_files_n": 19,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "17:         with:",
+   "18:           persist-credentials: false",
+   "19: ",
+   "20:       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0",
+   "21:         with:",
+   "22:           python-version: \"3.13\""
+  ]
+ },
+ {
+  "id": 58,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "pr-check-on-head-branch.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request_target"
+  ],
+  "snippet": [
+   "20:       since: ${{ steps.check.outputs.since }}",
+   "21:     steps:",
+   "22:       # The head checkout is only the Git repository the check fetches into; it needs no files and runs no code.",
+   "23:       - uses: actions/checkout@v7.0.1",
+   "24:         with:",
+   "25:           ref: ${{ github.event.pull_request.head.sha }}"
+  ]
+ },
+ {
+  "id": 59,
+  "repo": "garrytan__gstack",
+  "file": "dependency-review.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 31,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "23:       contents: read",
+   "24:       pull-requests: write",
+   "25:     steps:",
+   "26:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "27:       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1",
+   "28:         with:"
+  ]
+ },
+ {
+  "id": 60,
+  "repo": "Comfy-Org__ComfyUI",
+  "file": "test-unit.yml",
+  "attribute": "A1",
+  "key": "actions/setup-python",
+  "this_file_uses": [
+   "v5"
+  ],
+  "other_files_use": [
+   "v2",
+   "v4",
+   "v5"
+  ],
+  "other_files_n": 10,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "16:     steps:",
+   "17:     - uses: actions/checkout@v4",
+   "18:     - name: Set up Python      ",
+   "19:       uses: actions/setup-python@v5",
+   "20:       with:",
+   "21:         python-version: '3.12'"
+  ]
+ },
+ {
+  "id": 61,
+  "repo": "shadcn-ui__ui",
+  "file": "release.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v3",
+   "v4"
+  ],
+  "other_files_n": 6,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "68:           version: 10.33.4",
+   "69: ",
+   "70:       - name: Use Node.js 24",
+   "71:         uses: actions/setup-node@v4",
+   "72:         with:",
+   "73:           node-version: 24"
+  ]
+ },
+ {
+  "id": 62,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "batch-reconcile.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "34e114876b0b11c390a56381ad16ebd13914f8d5"
+  ],
+  "other_files_use": [
+   "11d5960a326750d5838078e36cf38b85af677262",
+   "34e114876b0b11c390a56381ad16ebd13914f8d5",
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "d23441a48e516b6c34aea4fa41551a30e30af803",
+   "fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "46:           permission-issues: write # member comments/labels",
+   "47:       # The bot pushes batch and rollup branches with the token this checkout",
+   "48:       # stores, so it keeps it.",
+   "49:       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1",
+   "50:         with:",
+   "51:           token: ${{ steps.app-token.outputs.token }} # zizmor: ignore[artipacked]"
+  ]
+ },
+ {
+  "id": 63,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "node-addon-system.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "48:     outputs:",
+   "49:       ci: ${{ steps.matrix.outputs.ci }}",
+   "50:     steps:",
+   "51:       - uses: actions/checkout@v7.0.1",
+   "52: ",
+   "53:       - id: matrix"
+  ]
+ },
+ {
+  "id": 64,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "contract-parity.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-26.04"
+  ],
+  "other_files_use": [
+   "ubuntu-latest",
+   "ubuntu-slim"
+  ],
+  "other_files_n": 20,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "32: ",
+   "33: jobs:",
+   "34:   contract-parity:",
+   "35:     runs-on: ubuntu-26.04",
+   "36:     steps:",
+   "37:       - uses: actions/checkout@v7"
+  ]
+ },
+ {
+  "id": 65,
+  "repo": "nexu-io__open-design",
+  "file": "critique-conformance.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v4",
+   "v6"
+  ],
+  "other_files_n": 24,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "39:           run_install: false",
+   "40: ",
+   "41:       - name: Setup Node",
+   "42:         uses: actions/setup-node@v4",
+   "43:         with:",
+   "44:           node-version: 24"
+  ]
+ },
+ {
+  "id": 66,
+  "repo": "huggingface__transformers",
+  "file": "pr-ci-caller.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-slim"
+  ],
+  "other_files_use": [
+   "ubuntu-22.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 35,
+  "triggers": [
+   "merge_group",
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "27:   concurrency-key:",
+   "28:     if: github.event_name == 'merge_group'",
+   "29:     permissions: {}",
+   "30:     runs-on: ubuntu-slim",
+   "31:     outputs:",
+   "32:       key: ${{ steps.key.outputs.key }}"
+  ]
+ },
+ {
+  "id": 67,
+  "repo": "garrytan__gstack",
+  "file": "make-pdf-gate.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 31,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "49:     runs-on: ${{ matrix.os }}",
+   "50:     timeout-minutes: 15",
+   "51:     steps:",
+   "52:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "53: ",
+   "54:       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2"
+  ]
+ },
+ {
+  "id": 68,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "pr-overlap-check.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "11d5960a326750d5838078e36cf38b85af677262"
+  ],
+  "other_files_use": [
+   "11d5960a326750d5838078e36cf38b85af677262",
+   "34e114876b0b11c390a56381ad16ebd13914f8d5",
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "d23441a48e516b6c34aea4fa41551a30e30af803",
+   "fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "22:     runs-on: ubuntu-latest",
+   "23:     steps:",
+   "24:       - name: Checkout repository",
+   "25:         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0",
+   "26:         with:",
+   "27:           fetch-depth: 0  # Need full history for merge testing"
+  ]
+ },
+ {
+  "id": 69,
+  "repo": "huggingface__transformers",
+  "file": "vllm-ci-caller.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-latest"
+  ],
+  "other_files_use": [
+   "ubuntu-22.04",
+   "ubuntu-latest",
+   "ubuntu-slim"
+  ],
+  "other_files_n": 35,
+  "triggers": [
+   "push",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "26:   # its date. Both are shown in the report (`vllm-ci-report`).",
+   "27:   find-vllm-commit:",
+   "28:     name: Find the vLLM commit to test",
+   "29:     runs-on: ubuntu-latest",
+   "30:     permissions: {}",
+   "31:     outputs:"
+  ]
+ },
+ {
+  "id": 70,
+  "repo": "garrytan__gstack",
+  "file": "release-gate.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 31,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "52:       actions: write",
+   "53:       checks: read",
+   "54:     steps:",
+   "55:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "56:         with:",
+   "57:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 71,
+  "repo": "huggingface__transformers",
+  "file": "pr-ci-post-dashboard-link.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "11d5960a326750d5838078e36cf38b85af677262",
+   "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+  ],
+  "other_files_n": 28,
+  "triggers": [
+   "pull_request_target",
+   "workflow_run"
+  ],
+  "snippet": [
+   "48:     runs-on: ubuntu-22.04",
+   "49:     steps:",
+   "50:       - name: Checkout repo (for post_mlinter_review.py and github_utils.py)",
+   "51:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1",
+   "52: ",
+   "53:       - name: Download mlinter findings artifact"
+  ]
+ },
+ {
+  "id": 72,
+  "repo": "morluto__rea",
+  "file": "release-abandon.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "d23441a48e516b6c34aea4fa41551a30e30af803"
+  ],
+  "other_files_use": [
+   "11d5960a326750d5838078e36cf38b85af677262",
+   "d23441a48e516b6c34aea4fa41551a30e30af803"
+  ],
+  "other_files_n": 32,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "18:     if: github.ref == 'refs/heads/main'",
+   "19:     runs-on: ubuntu-latest",
+   "20:     steps:",
+   "21:       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0",
+   "22:         with:",
+   "23:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 73,
+  "repo": "composer__composer",
+  "file": "conductor.yaml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "false"
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "repository_dispatch"
+  ],
+  "snippet": [
+   "19:             contents: write # for conductor-github-action to push dependency update branches",
+   "20: ",
+   "21:         steps:",
+   "22:             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "23:               with:",
+   "24:                   persist-credentials: true"
+  ]
+ },
+ {
+  "id": 74,
+  "repo": "spring-projects__spring-framework",
+  "file": "release-train-test.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-latest-2-8-usw1"
+  ],
+  "other_files_use": [
+   "ubuntu-latest",
+   "ubuntu-latest-2-8-usw1"
+  ],
+  "other_files_n": 10,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "25: jobs:",
+   "26:   test-release:",
+   "27:     name: \"Test Release\"",
+   "28:     runs-on: \"ubuntu-latest-2-8-usw1\"",
+   "29:     steps:",
+   "30:     - name: \"Prevent Re-runs\""
+  ]
+ },
+ {
+  "id": 75,
+  "repo": "garrytan__gstack",
+  "file": "quality-gate.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 31,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "72:       # take ~12s combined. The one history consumer (the added-lines diff)",
+   "73:       # fetches its exact base/head SHAs below \u2014 an exact-SHA fetch, not a",
+   "74:       # guessed depth, so long-lived branches and merge queues still resolve.",
+   "75:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "76:       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2",
+   "77:         with:"
+  ]
+ },
+ {
+  "id": 76,
+  "repo": "NousResearch__hermes-agent",
+  "file": "docker.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.14"
+  ],
+  "other_files_use": [
+   "3.11",
+   "3.13",
+   "3.14"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_call"
+  ],
+  "snippet": [
+   "183:       # version depends on the runner image. Pin it instead of trusting it.",
+   "184:       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0",
+   "185:         with:",
+   "186:           python-version: \"3.14\"",
+   "187: ",
+   "188:       - name: Write install stamp"
+  ]
+ },
+ {
+  "id": 77,
+  "repo": "garrytan__gstack",
+  "file": "platform-qualification.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 31,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "28:     runs-on: ubuntu-24.04",
+   "29:     timeout-minutes: 20",
+   "30:     steps:",
+   "31:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "32:       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2",
+   "33:         with:"
+  ]
+ },
+ {
+  "id": 78,
+  "repo": "opf__openproject",
+  "file": "create-merge-from-previous-release-branch-pr.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 32,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "28:     timeout-minutes: 5",
+   "29:     steps:",
+   "30:       - name: Checkout repository",
+   "31:         uses: actions/checkout@v7.0.1",
+   "32:         with:",
+   "33:           ref: ${{ env.RELEASE_BRANCH }}"
+  ]
+ },
+ {
+  "id": 79,
+  "repo": "openai__codex",
+  "file": "rust-ci.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 15,
+  "triggers": [
+   "workflow_call",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "11:   # --- Detect changed paths so the fast PR workflow only runs relevant jobs ---",
+   "12:   changed:",
+   "13:     name: Detect changed areas",
+   "14:     runs-on: ubuntu-24.04",
+   "15:     outputs:",
+   "16:       argument_comment_lint: ${{ steps.detect.outputs.argument_comment_lint }}"
+  ]
+ },
+ {
+  "id": 80,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "signpath-test.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": [
+   "v7"
+  ],
+  "other_files_use": [
+   "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+   "v7"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "53: ",
+   "54:       - name: Upload unsigned installer",
+   "55:         id: unsigned",
+   "56:         uses: actions/upload-artifact@v7",
+   "57:         with:",
+   "58:           name: windows-x64-unsigned"
+  ]
+ },
+ {
+  "id": 81,
+  "repo": "immich-app__immich",
+  "file": "fix-format.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 17,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "23:           permission-pull-requests: write",
+   "24: ",
+   "25:       - name: Checkout code",
+   "26:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "27:         with:",
+   "28:           ref: ${{ github.event.pull_request.head.ref }}"
+  ]
+ },
+ {
+  "id": 82,
+  "repo": "morluto__rea",
+  "file": "release-recovery.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "d23441a48e516b6c34aea4fa41551a30e30af803"
+  ],
+  "other_files_use": [
+   "11d5960a326750d5838078e36cf38b85af677262",
+   "d23441a48e516b6c34aea4fa41551a30e30af803"
+  ],
+  "other_files_n": 32,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "32:       github_published: ${{ steps.release.outputs.github_published }}",
+   "33:       release_pr: ${{ steps.release.outputs.release_pr }}",
+   "34:     steps:",
+   "35:       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0",
+   "36:         with:",
+   "37:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 83,
+  "repo": "ggml-org__llama.cpp",
+  "file": "make-release.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": [
+   "v7"
+  ],
+  "other_files_use": [
+   "bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+   "v6",
+   "v7"
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "66: ",
+   "67:       - name: Upload API/ABI reports",
+   "68:         if: ${{ always() && github.event.inputs.skip_apiabi_check != 'true' }}",
+   "69:         uses: actions/upload-artifact@v7",
+   "70:         with:",
+   "71:           name: apiabi-reports"
+  ]
+ },
+ {
+  "id": 84,
+  "repo": "krayin__laravel-crm",
+  "file": "scorecard.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "branch_protection_rule",
+   "push",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "16: ",
+   "17: jobs:",
+   "18:   analysis:",
+   "19:     runs-on: ubuntu-24.04",
+   "20:     name: Scorecard analysis",
+   "21: "
+  ]
+ },
+ {
+  "id": 85,
+  "repo": "krayin__laravel-crm",
+  "file": "js_tests.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "15: ",
+   "16: jobs:",
+   "17:   property_tests:",
+   "18:     runs-on: ubuntu-24.04",
+   "19:     name: JavaScript Property Tests",
+   "20: "
+  ]
+ },
+ {
+  "id": 86,
+  "repo": "krahets__hello-algo",
+  "file": "zig.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v6"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "40:         code-dir: [\"codes/zig\", \"en/codes/zig\", \"ja/codes/zig\", \"ko/codes/zig\"]",
+   "41: ",
+   "42:     steps:",
+   "43:       - uses: actions/checkout@v4",
+   "44: ",
+   "45:       - uses: mlugg/setup-zig@v2"
+  ]
+ },
+ {
+  "id": 87,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "renovate-minor-review.lock.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "24"
+  ],
+  "other_files_use": [
+   "24",
+   "26.13.1"
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "1899:       - name: Setup Node.js",
+   "1900:         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+   "1901:         with:",
+   "1902:           node-version: '24'",
+   "1903:           package-manager-cache: false",
+   "1904:       - name: Install GitHub Copilot CLI"
+  ]
+ },
+ {
+  "id": 88,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "batch-reconcile.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": [
+   "49933ea5288caeca8642d1e84afbd3f7d6820020"
+  ],
+  "other_files_use": [
+   "249970729cb0ef3589644e2896645e5dc5ba9c38",
+   "49933ea5288caeca8642d1e84afbd3f7d6820020"
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "49:       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1",
+   "50:         with:",
+   "51:           token: ${{ steps.app-token.outputs.token }} # zizmor: ignore[artipacked]",
+   "52:       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0",
+   "53:         with:",
+   "54:           node-version: \"24.22.1\""
+  ]
+ },
+ {
+  "id": 89,
+  "repo": "chatwoot__chatwoot",
+  "file": "run_mfa_spec.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-22.04"
+  ],
+  "other_files_use": [
+   "ubuntu-22.04",
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 15,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "12: ",
+   "13: jobs:",
+   "14:   test:",
+   "15:     runs-on: ubuntu-22.04",
+   "16:     # Only run if MFA test keys are available",
+   "17:     if: github.event_name == 'workflow_dispatch' || (github.repository == 'chatwoot/chatwoot' && github.actor != 'dependabot[bot]')"
+  ]
+ },
+ {
+  "id": 90,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "expected-filenames.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "22:       ${{ vars.DSH_CI_FAILOVER_LINUX == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404'",
+   "23:           || 'ubuntu-latest' }}",
+   "24:     steps:",
+   "25:       - uses: actions/checkout@v7.0.1",
+   "26: ",
+   "27:       - name: Check tracked filenames"
+  ]
+ },
+ {
+  "id": 91,
+  "repo": "Comfy-Org__ComfyUI",
+  "file": "update-version.yml",
+  "attribute": "A1",
+  "key": "actions/setup-python",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v2",
+   "v4",
+   "v5"
+  ],
+  "other_files_n": 10,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "22:         uses: actions/checkout@v4",
+   "23: ",
+   "24:       - name: Set up Python",
+   "25:         uses: actions/setup-python@v4",
+   "26:         with:",
+   "27:           python-version: \"3.11\""
+  ]
+ },
+ {
+  "id": 92,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "batch-command-handler.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "34e114876b0b11c390a56381ad16ebd13914f8d5"
+  ],
+  "other_files_use": [
+   "11d5960a326750d5838078e36cf38b85af677262",
+   "34e114876b0b11c390a56381ad16ebd13914f8d5",
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "d23441a48e516b6c34aea4fa41551a30e30af803",
+   "fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "repository_dispatch"
+  ],
+  "snippet": [
+   "58: ",
+   "59:       # The bot pushes batch and rollup branches with the token this checkout",
+   "60:       # stores, so it keeps it.",
+   "61:       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1",
+   "62:         with:",
+   "63:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 93,
+  "repo": "Niko1221__Strata",
+  "file": "intake.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-latest"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "issues",
+   "pull_request_target",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "29: jobs:",
+   "30:   check:",
+   "31:     if: github.event_name == 'issues' || github.event_name == 'pull_request_target'",
+   "32:     runs-on: ubuntu-latest",
+   "33:     steps:",
+   "34:       - uses: actions/checkout@v4"
+  ]
+ },
+ {
+  "id": 94,
+  "repo": "tensorflow__tensorflow",
+  "file": "pr_review.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+  ],
+  "other_files_use": [
+   "11bd71901bbe5b1630ceea73d27597364c9af683",
+   "692973e3d937129bcbf40652eb9f2f61becf3332",
+   "8e8c483db84b4bee98b60c0593521ed34d9990e8",
+   "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "pull_request_target"
+  ],
+  "snippet": [
+   "34: ",
+   "35:     steps:",
+   "36:       - name: Checkout Repository",
+   "37:         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2",
+   "38:         with:",
+   "39:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 95,
+  "repo": "composer__composer",
+  "file": "php32bit.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-latest"
+  ],
+  "other_files_n": 10,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "23:     name: \"CI\"",
+   "24: ",
+   "25:     # ubuntu-26.04 hosts fail to start threads in the i386 container",
+   "26:     runs-on: ubuntu-24.04",
+   "27:     container: shivammathur/node:latest-i386@sha256:4423e9d5afa33b58f0371bc4f857c6ddf06ecc37937ac914dc984ff8d0e5a4b6",
+   "28: "
+  ]
+ },
+ {
+  "id": 96,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "rustfmt.yml",
+  "attribute": "A1",
+  "key": "dtolnay/rust-toolchain",
+  "this_file_uses": [
+   "stable"
+  ],
+  "other_files_use": [
+   "master",
+   "stable",
+   "v1"
+  ],
+  "other_files_n": 9,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "26:       - uses: actions/checkout@v7",
+   "27: ",
+   "28:       - name: install Rust stable and rustfmt",
+   "29:         uses: dtolnay/rust-toolchain@stable",
+   "30:         with:",
+   "31:           components: rustfmt"
+  ]
+ },
+ {
+  "id": 97,
+  "repo": "tensorflow__tensorflow",
+  "file": "update-rbe.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "30:     if: github.repository == 'tensorflow/tensorflow' # Don't do this in forks",
+   "31:     steps:",
+   "32:     - name: Checkout code",
+   "33:       uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1",
+   "34:     - name: Update the RBE Configs",
+   "35:       run: |"
+  ]
+ },
+ {
+  "id": 98,
+  "repo": "morluto__rea",
+  "file": "real-packet-capture.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 30,
+  "triggers": [
+   "workflow_call",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "32:   contents: read",
+   "33: jobs:",
+   "34:   tshark:",
+   "35:     runs-on: ubuntu-24.04",
+   "36:     timeout-minutes: 15",
+   "37:     steps:"
+  ]
+ },
+ {
+  "id": 99,
+  "repo": "Niko1221__Strata",
+  "file": "docker-images.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 11,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "49:     outputs:",
+   "50:       flavors: ${{ steps.list.outputs.flavors }}",
+   "51:     steps:",
+   "52:       - uses: actions/checkout@v4",
+   "53:         with:",
+   "54:           ref: ${{ inputs.source_ref || inputs.release_tag }}"
+  ]
+ },
+ {
+  "id": 100,
+  "repo": "nexu-io__open-design",
+  "file": "cut-patch-release.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v4",
+   "v6"
+  ],
+  "other_files_n": 24,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "65:           fetch-depth: 0",
+   "66:           token: ${{ steps.app.outputs.token }}",
+   "67: ",
+   "68:       - uses: actions/setup-node@v4",
+   "69:         with:",
+   "70:           node-version: 24"
+  ]
+ },
+ {
+  "id": 101,
+  "repo": "Comfy-Org__ComfyUI",
+  "file": "windows_release_nightly_pytorch.yml",
+  "attribute": "A1",
+  "key": "actions/setup-python",
+  "this_file_uses": [
+   "v5"
+  ],
+  "other_files_use": [
+   "v2",
+   "v4",
+   "v5"
+  ],
+  "other_files_n": 10,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "36:           with:",
+   "37:             fetch-depth: 30",
+   "38:             persist-credentials: false",
+   "39:         - uses: actions/setup-python@v5",
+   "40:           with:",
+   "41:             python-version: 3.${{ inputs.python_minor }}.${{ inputs.python_patch }}"
+  ]
+ },
+ {
+  "id": 102,
+  "repo": "nexu-io__open-design",
+  "file": "convergence-exact.atom.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 50,
+  "triggers": [
+   "workflow_run"
+  ],
+  "snippet": [
+   "26:         && github.event.workflow_run.head_repository.full_name == github.repository",
+   "27:         && github.event.workflow_run.event == 'workflow_dispatch'",
+   "28:       }}",
+   "29:     runs-on: ubuntu-24.04",
+   "30:     timeout-minutes: 10",
+   "31: "
+  ]
+ },
+ {
+  "id": 103,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "issue-policy.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "v6",
+   "v7"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request",
+   "pull_request_review"
+  ],
+  "snippet": [
+   "17:     runs-on: ubuntu-latest",
+   "18:     steps:",
+   "19:       - name: Check out trusted policy",
+   "20:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "21:         with:",
+   "22:           ref: ${{ github.event.repository.default_branch }}"
+  ]
+ },
+ {
+  "id": 104,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "pr-overlap-check.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.11"
+  ],
+  "other_files_use": [
+   "3.10",
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.8"
+  ],
+  "other_files_n": 16,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "31:       - name: Set up Python",
+   "32:         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0",
+   "33:         with:",
+   "34:           python-version: '3.11'",
+   "35: ",
+   "36:       - name: Configure git"
+  ]
+ },
+ {
+  "id": 105,
+  "repo": "immich-app__immich",
+  "file": "prepare-release.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 17,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "67:           permission-issues: write",
+   "68: ",
+   "69:       - name: Checkout code",
+   "70:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "71:         with:",
+   "72:           ref: ${{ github.ref_name }}"
+  ]
+ },
+ {
+  "id": 106,
+  "repo": "huggingface__transformers",
+  "file": "build_documentation.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "11d5960a326750d5838078e36cf38b85af677262"
+  ],
+  "other_files_use": [
+   "11d5960a326750d5838078e36cf38b85af677262",
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+  ],
+  "other_files_n": 28,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "22:        version: ${{ steps.python_version.outputs.version }}",
+   "23:      steps:",
+   "24:        - name: Checkout repository",
+   "25:          uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0",
+   "26:          with:",
+   "27:            sparse-checkout: .python-version"
+  ]
+ },
+ {
+  "id": 107,
+  "repo": "Niko1221__Strata",
+  "file": "docs.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "52: jobs:",
+   "53:   docs:",
+   "54:     name: Links, release manifest, capability table",
+   "55:     runs-on: ubuntu-24.04",
+   "56:     timeout-minutes: 10",
+   "57:     steps:"
+  ]
+ },
+ {
+  "id": 108,
+  "repo": "Niko1221__Strata",
+  "file": "terminal-portable-monitor.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "v7"
+  ],
+  "other_files_use": [
+   "v4",
+   "v7"
+  ],
+  "other_files_n": 11,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "40:         os: [ubuntu-latest, windows-latest]",
+   "41:         python: ['3.10', '3.11']",
+   "42:     steps:",
+   "43:       - uses: actions/checkout@v7",
+   "44:         with:",
+   "45:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 109,
+  "repo": "nexu-io__open-design",
+  "file": "cut-release.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v4",
+   "v6"
+  ],
+  "other_files_n": 24,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "39:           fetch-depth: 0",
+   "40:           token: ${{ steps.app.outputs.token }}",
+   "41: ",
+   "42:       - uses: actions/setup-node@v4",
+   "43:         with:",
+   "44:           node-version: 24"
+  ]
+ },
+ {
+  "id": 110,
+  "repo": "Niko1221__Strata",
+  "file": "metal-build.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 11,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "29:       METAL_CPP_URL: https://developer.apple.com/metal/cpp/files/metal-cpp_26.zip",
+   "30:       METAL_CPP_SHA256: 4df3c078b9aadcb516212e9cb03004cbc5ce9a3e9c068fa3144d021db585a3a4",
+   "31:     steps:",
+   "32:       - uses: actions/checkout@v4",
+   "33:       - name: Tools",
+   "34:         run: brew install ninja"
+  ]
+ },
+ {
+  "id": 111,
+  "repo": "spring-projects__spring-framework",
+  "file": "release-train-build.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-latest-2-8-usw1"
+  ],
+  "other_files_use": [
+   "ubuntu-latest",
+   "ubuntu-latest-2-8-usw1"
+  ],
+  "other_files_n": 10,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "25: jobs:",
+   "26:   build-release:",
+   "27:     name: \"Build Release\"",
+   "28:     runs-on: \"ubuntu-latest-2-8-usw1\"",
+   "29:     steps:",
+   "30:     - name: \"Prevent Re-runs\""
+  ]
+ },
+ {
+  "id": 112,
+  "repo": "zed-industries__zed",
+  "file": "release_nightly.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04",
+   "ubuntu-24.04-arm"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-24.04-arm",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "665:     needs:",
+   "666:     - update_nightly_tag",
+   "667:     if: (github.repository_owner == 'zed-industries' || github.repository_owner == 'zed-extensions')",
+   "668:     runs-on: ubuntu-24.04",
+   "669:     steps:",
+   "670:     - name: steps::checkout_repo"
+  ]
+ },
+ {
+  "id": 113,
+  "repo": "ruby__ruby",
+  "file": "bundled_gems.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "merge_group",
+   "pull_request",
+   "push",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "34:     runs-on: ubuntu-latest",
+   "35: ",
+   "36:     steps:",
+   "37:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "38:         with:",
+   "39:           token: ${{ (github.repository == 'ruby/ruby' && !startsWith(github.event_name, 'pull')) && secrets.MATZBOT_AUTO_UPDATE_TOKEN || secrets.GITHUB_TOKEN }}"
+  ]
+ },
+ {
+  "id": 114,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "sandbox.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "66:           || matrix.os }}",
+   "67:     timeout-minutes: 20",
+   "68:     steps:",
+   "69:       - uses: actions/checkout@v7.0.1",
+   "70: ",
+   "71:       - uses: pnpm/action-setup@v5.0.0"
+  ]
+ },
+ {
+  "id": 115,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "pr-ai-slop-review.lock.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": [
+   "949feb2413d6458794dcd2491c4babbbce0c15c1"
+  ],
+  "other_files_use": [
+   "949feb2413d6458794dcd2491c4babbbce0c15c1",
+   "v7"
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "1901:         id: detection_awf_install",
+   "1902:         run: bash \"${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh\" v0.29.21 --rootless",
+   "1903:       - name: Setup Node.js",
+   "1904:         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+   "1905:         with:",
+   "1906:           node-version: '24'"
+  ]
+ },
+ {
+  "id": 116,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "pr-verify-fix.lock.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "v7"
+  ],
+  "other_files_n": 23,
+  "triggers": [
+   "issue_comment",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "253:           GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}",
+   "254:           GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}",
+   "255:       - name: Checkout .github and .agents folders",
+   "256:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "257:         with:",
+   "258:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 117,
+  "repo": "morluto__rea",
+  "file": "release.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "d23441a48e516b6c34aea4fa41551a30e30af803"
+  ],
+  "other_files_use": [
+   "11d5960a326750d5838078e36cf38b85af677262",
+   "d23441a48e516b6c34aea4fa41551a30e30af803"
+  ],
+  "other_files_n": 32,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "83: ",
+   "84:       - name: Check out proposal controller and complete Git history",
+   "85:         if: steps.editorial.outputs.frozen != 'true'",
+   "86:         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0",
+   "87:         with:",
+   "88:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 118,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "platform-native-mobile-ci.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "24.18.0"
+  ],
+  "other_files_use": [
+   "22",
+   "24.22.1"
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "merge_group",
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "73:           package_json_file: autogpt_platform/frontend/package.json",
+   "74:       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0",
+   "75:         with:",
+   "76:           node-version: \"24.18.0\"",
+   "77: ",
+   "78:       - name: Restore Python environment"
+  ]
+ },
+ {
+  "id": 119,
+  "repo": "nexu-io__open-design",
+  "file": "refresh-contributors-wall.yml",
+  "attribute": "A1",
+  "key": "actions/create-github-app-token",
+  "this_file_uses": [
+   "v3"
+  ],
+  "other_files_use": [
+   "v2",
+   "v3"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "40: ",
+   "41:       - name: Generate OpenDesign bot token",
+   "42:         id: open-design-bot-token",
+   "43:         uses: actions/create-github-app-token@v3.2.0",
+   "44:         with:",
+   "45:           client-id: ${{ secrets.BOT_APP_CLIENT_ID }}"
+  ]
+ },
+ {
+  "id": 120,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "publish-ssh-helper.yml",
+  "attribute": "A1",
+  "key": "pnpm/action-setup",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v4",
+   "v5"
+  ],
+  "other_files_n": 23,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "52:       - uses: actions/checkout@v6",
+   "53:         with:",
+   "54:           persist-credentials: false",
+   "55:       - uses: pnpm/action-setup@v4",
+   "56:         with:",
+   "57:           dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}"
+  ]
+ },
+ {
+  "id": 121,
+  "repo": "ggml-org__llama.cpp",
+  "file": "build-apple-daily.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": [
+   "v6"
+  ],
+  "other_files_use": [
+   "bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+   "v6",
+   "v7"
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "60:           ./build-xcframework.sh",
+   "61: ",
+   "62:       - name: Upload xcframework artifact",
+   "63:         uses: actions/upload-artifact@v6",
+   "64:         with:",
+   "65:           name: llama-xcframework"
+  ]
+ },
+ {
+  "id": 122,
+  "repo": "affaan-m__ECC",
+  "file": "issue-submission-guard.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "22"
+  ],
+  "other_files_use": [
+   "20",
+   "22"
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "issues"
+  ],
+  "snippet": [
+   "30:           sparse-checkout-cone-mode: false",
+   "31:       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+   "32:         with:",
+   "33:           node-version: '22.x'",
+   "34:       - name: Enforce Issue submission policy",
+   "35:         env:"
+  ]
+ },
+ {
+  "id": 123,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "node-addon-system.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 21,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "44: jobs:",
+   "45:   matrix:",
+   "46:     name: Matrix",
+   "47:     runs-on: ubuntu-24.04",
+   "48:     outputs:",
+   "49:       ci: ${{ steps.matrix.outputs.ci }}"
+  ]
+ },
+ {
+  "id": 124,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "pr-check-after-approve.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request_review",
+   "pull_request_target"
+  ],
+  "snippet": [
+   "26:       checks: write",
+   "27:     steps:",
+   "28:       # The head checkout is only the Git repository the check fetches into; it needs no files and runs no code.",
+   "29:       - uses: actions/checkout@v7.0.1",
+   "30:         with:",
+   "31:           ref: ${{ github.event.pull_request.head.sha }}"
+  ]
+ },
+ {
+  "id": 125,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "batch-command-handler.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "repository_dispatch"
+  ],
+  "snippet": [
+   "58: ",
+   "59:       # The bot pushes batch and rollup branches with the token this checkout",
+   "60:       # stores, so it keeps it.",
+   "61:       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1",
+   "62:         with:",
+   "63:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 126,
+  "repo": "garrytan__gstack",
+  "file": "pr-title-sync.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 31,
+  "triggers": [
+   "pull_request_target"
+  ],
+  "snippet": [
+   "40:     steps:",
+   "41:       # Base repo only \u2014 trusted infra (the rewrite helper). No PR-head checkout.",
+   "42:       - name: Checkout base repo (trusted)",
+   "43:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "44:         with:",
+   "45:           fetch-depth: 1"
+  ]
+ },
+ {
+  "id": 127,
+  "repo": "boykopovar__AnyPS5",
+  "file": "pr-unchanged.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 17,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "15:       pull-requests: write",
+   "16:       issues: write",
+   "17:     steps:",
+   "18:       - uses: actions/checkout@v7",
+   "19:       - env:",
+   "20:           GH_TOKEN: ${{ github.token }}"
+  ]
+ },
+ {
+  "id": 128,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "platform-autogpt-deploy-dev.yaml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.11"
+  ],
+  "other_files_use": [
+   "3.10",
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.8"
+  ],
+  "other_files_n": 16,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "59:       - name: Set up Python",
+   "60:         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0",
+   "61:         with:",
+   "62:           python-version: '3.11'",
+   "63: ",
+   "64:       - name: Install Python dependencies"
+  ]
+ },
+ {
+  "id": 129,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "publish-ssh-helper.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "v6"
+  ],
+  "other_files_use": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "v6",
+   "v7"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "24:       version: ${{ steps.source.outputs.version }}",
+   "25:       commit: ${{ steps.source.outputs.commit }}",
+   "26:     steps:",
+   "27:       - uses: actions/checkout@v6",
+   "28:         with:",
+   "29:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 130,
+  "repo": "garrytan__gstack",
+  "file": "skill-docs.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 31,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "22:     runs-on: ubuntu-24.04",
+   "23:     timeout-minutes: 10",
+   "24:     steps:",
+   "25:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "26:       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2",
+   "27:         with:"
+  ]
+ },
+ {
+  "id": 131,
+  "repo": "nexu-io__open-design",
+  "file": "ci.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "24.18.0"
+  ],
+  "other_files_use": [
+   "24",
+   "24.18.0"
+  ],
+  "other_files_n": 24,
+  "triggers": [
+   "merge_group",
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "884:       - uses: pnpm/action-setup@v6.0.8",
+   "885:       - uses: actions/setup-node@v6.4.0",
+   "886:         with:",
+   "887:           node-version: 24.18.0",
+   "888:           cache: pnpm",
+   "889:       - name: '[prepare] Platform dependencies'"
+  ]
+ },
+ {
+  "id": 132,
+  "repo": "Niko1221__Strata",
+  "file": "terminal-minimal-server.yml",
+  "attribute": "A1",
+  "key": "actions/setup-python",
+  "this_file_uses": [
+   "v7"
+  ],
+  "other_files_use": [
+   "v5",
+   "v7"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "37:       - uses: actions/checkout@v7",
+   "38:         with:",
+   "39:           persist-credentials: false",
+   "40:       - uses: actions/setup-python@v7",
+   "41:         with:",
+   "42:           python-version: '3.11'"
+  ]
+ },
+ {
+  "id": 133,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "node-addon-system-release.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 21,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "28: jobs:",
+   "29:   matrix:",
+   "30:     name: Matrix",
+   "31:     runs-on: ubuntu-24.04",
+   "32:     outputs:",
+   "33:       prebuilds: ${{ steps.matrix.outputs.prebuilds }}"
+  ]
+ },
+ {
+  "id": 134,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "refresh-anthropic-rates.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.13"
+  ],
+  "other_files_use": [
+   "3.10",
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.8"
+  ],
+  "other_files_n": 16,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "19: ",
+   "20:       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0",
+   "21:         with:",
+   "22:           python-version: \"3.13\"",
+   "23: ",
+   "24:       - name: Refresh anthropic_rates.json"
+  ]
+ },
+ {
+  "id": 135,
+  "repo": "garrytan__gstack",
+  "file": "evals-main-backstop.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 31,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "45:       # Opens the issue a red backstop names.",
+   "46:       issues: write",
+   "47:     steps:",
+   "48:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "49:         with:",
+   "50:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 136,
+  "repo": "boykopovar__AnyPS5",
+  "file": "progress-report.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 17,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "27:     runs-on: ubuntu-latest",
+   "28:     timeout-minutes: 5",
+   "29:     steps:",
+   "30:       - uses: actions/checkout@v7",
+   "31:         with:",
+   "32:           fetch-depth: 2"
+  ]
+ },
+ {
+  "id": 137,
+  "repo": "tensorflow__tensorflow",
+  "file": "release-branch-cherrypick.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "45:     if: github.repository == 'tensorflow/tensorflow' # Don't do this in forks",
+   "46:     steps:",
+   "47:     - name: Checkout code",
+   "48:       uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1",
+   "49:       with:",
+   "50:         ref: ${{ github.event.inputs.release_branch }}"
+  ]
+ },
+ {
+  "id": 138,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "docs-gitbook-sync.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "11d5960a326750d5838078e36cf38b85af677262",
+   "34e114876b0b11c390a56381ad16ebd13914f8d5",
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "d23441a48e516b6c34aea4fa41551a30e30af803",
+   "fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "push",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "40:           private-key: ${{ secrets.BATCH_BOT_PRIVATE_KEY }}",
+   "41:           permission-contents: write # fast-forward gitbook",
+   "42:           permission-issues: write # report commits the sync did not write",
+   "43:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "44:         with:",
+   "45:           sparse-checkout: .github/workflows/scripts"
+  ]
+ },
+ {
+  "id": 139,
+  "repo": "garrytan__gstack",
+  "file": "windows-pregate-e2e.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 31,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "64:     timeout-minutes: 20",
+   "65: ",
+   "66:     steps:",
+   "67:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "68: ",
+   "69:       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2"
+  ]
+ },
+ {
+  "id": 140,
+  "repo": "langflow-ai__langflow",
+  "file": "ci-scripts-test.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.13"
+  ],
+  "other_files_use": [
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.14",
+   "3.15"
+  ],
+  "other_files_n": 20,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "96:       - name: Set up Python",
+   "97:         uses: actions/setup-python@v7",
+   "98:         with:",
+   "99:           python-version: \"3.13\"",
+   "100: ",
+   "101:       - name: Install dependencies"
+  ]
+ },
+ {
+  "id": 141,
+  "repo": "opf__openproject",
+  "file": "crowdin.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 32,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "23:           - dev",
+   "24:           - \"${{ needs.setup.outputs.latest }}\"",
+   "25:     steps:",
+   "26:       - uses: actions/checkout@v7.0.1",
+   "27:         with:",
+   "28:           ref: ${{ matrix.branch }}"
+  ]
+ },
+ {
+  "id": 142,
+  "repo": "nexu-io__open-design",
+  "file": "release-withdraw.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 50,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "95:   # withdrawal that quietly did nothing reads as \"handled\".",
+   "96:   guard:",
+   "97:     name: validate request",
+   "98:     runs-on: ubuntu-24.04",
+   "99:     steps:",
+   "100:       - name: Assert the dispatch ref is main"
+  ]
+ },
+ {
+  "id": 143,
+  "repo": "shadcn-ui__ui",
+  "file": "templates.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "22.23.4"
+  ],
+  "other_files_use": [
+   "20",
+   "20.19.1",
+   "22",
+   "24"
+  ],
+  "other_files_n": 6,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "51:       - name: Install Node.js",
+   "52:         uses: actions/setup-node@v4",
+   "53:         with:",
+   "54:           node-version: 22.23.4",
+   "55: ",
+   "56:       - uses: pnpm/action-setup@v4"
+  ]
+ },
+ {
+  "id": 144,
+  "repo": "nexu-io__open-design",
+  "file": "refresh-plugin-popularity.yml",
+  "attribute": "A1",
+  "key": "pnpm/action-setup",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v4",
+   "v5",
+   "v6"
+  ],
+  "other_files_n": 12,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "31:         uses: actions/checkout@v6.0.2",
+   "32: ",
+   "33:       - name: Setup pnpm",
+   "34:         uses: pnpm/action-setup@v4",
+   "35: ",
+   "36:       - name: Setup Node"
+  ]
+ },
+ {
+  "id": 145,
+  "repo": "nexu-io__open-design",
+  "file": "catalog-publish.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 50,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "34:   pack:",
+   "35:     name: export render pack",
+   "36:     if: github.repository == 'nexu-io/open-design' && github.ref == 'refs/heads/main'",
+   "37:     runs-on: ubuntu-24.04",
+   "38:     # Preview bytes are published below a commit-addressed immutable prefix.",
+   "39:     # Pin the complete browser/font/system environment so rerunning one commit"
+  ]
+ },
+ {
+  "id": 146,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "pi-ai-provider-e2e.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "30:     name: Azure OpenAI Responses + Anthropic Messages",
+   "31:     timeout-minutes: 20",
+   "32:     steps:",
+   "33:       - uses: actions/checkout@v7.0.1",
+   "34: ",
+   "35:       - uses: pnpm/action-setup@v5.0.0"
+  ]
+ },
+ {
+  "id": 147,
+  "repo": "nexu-io__open-design",
+  "file": "refresh-plugin-popularity.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v4",
+   "v6"
+  ],
+  "other_files_n": 24,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "34:         uses: pnpm/action-setup@v4",
+   "35: ",
+   "36:       - name: Setup Node",
+   "37:         uses: actions/setup-node@v4",
+   "38:         with:",
+   "39:           node-version: 24"
+  ]
+ },
+ {
+  "id": 148,
+  "repo": "astral-sh__uv",
+  "file": "test-system.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.10",
+   "3.12",
+   "3.13",
+   "graalpy24.1",
+   "pypy3.9"
+  ],
+  "other_files_use": [
+   "3.12",
+   "3.12.7",
+   "3.13t",
+   "3.14",
+   "3.15"
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "workflow_call"
+  ],
+  "snippet": [
+   "91: ",
+   "92:       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0",
+   "93:         with:",
+   "94:           python-version: \"3.12\"",
+   "95: ",
+   "96:       - name: \"Download binary\""
+  ]
+ },
+ {
+  "id": 149,
+  "repo": "nexu-io__open-design",
+  "file": "cut-release.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "v4"
+  ],
+  "other_files_use": [
+   "v4",
+   "v6"
+  ],
+  "other_files_n": 41,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "32:           app-id: ${{ secrets.RELEASE_BOT_APP_ID }}",
+   "33:           private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}",
+   "34: ",
+   "35:       - uses: actions/checkout@v4",
+   "36:         with:",
+   "37:           # Smoke is advisory; release cuts always use the current main tip."
+  ]
+ },
+ {
+  "id": 150,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "dev.yml",
+  "attribute": "A1",
+  "key": "dtolnay/rust-toolchain",
+  "this_file_uses": [
+   "v1"
+  ],
+  "other_files_use": [
+   "master",
+   "stable"
+  ],
+  "other_files_n": 9,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "74: ",
+   "75:       - name: Install Rust Stable",
+   "76:         if: github.event.inputs[matrix.input] == 'true'",
+   "77:         uses: dtolnay/rust-toolchain@1.100.1",
+   "78: ",
+   "79:       - name: Rust Cache"
+  ]
+ },
+ {
+  "id": 151,
+  "repo": "clash-verge-rev__clash-verge-rev",
+  "file": "pr-ai-slop-review.lock.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "v7"
+  ],
+  "other_files_n": 23,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "240:           GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}",
+   "241:           GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}",
+   "242:       - name: Checkout .github and .agents folders",
+   "243:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "244:         with:",
+   "245:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 152,
+  "repo": "nektos__act",
+  "file": "promote.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "false"
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "28:           app-id: ${{ vars.RELEASE_APP_ID || secrets.RELEASE_APP_ID }}",
+   "29:           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
+   "30:           permission-contents: write",
+   "31:       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 zizmor: ignore[artipacked]",
+   "32:         id: checkout",
+   "33:         if: steps.app-token.conclusion == 'success'"
+  ]
+ },
+ {
+  "id": 153,
+  "repo": "yt-dlp__yt-dlp",
+  "file": "label-handler.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-slim"
+  ],
+  "other_files_use": [
+   "ubuntu-latest"
+  ],
+  "other_files_n": 10,
+  "triggers": [
+   "issues",
+   "pull_request_target"
+  ],
+  "snippet": [
+   "32:     if: github.event.issue.state == 'open' && contains(github.event.issue.labels.*.name, 'ai-policy-violation')",
+   "33:     permissions:",
+   "34:       issues: write  # Needed to comment on, close, and lock issues",
+   "35:     runs-on: ubuntu-slim",
+   "36:     env:",
+   "37:       GH_TOKEN: ${{ github.token }}"
+  ]
+ },
+ {
+  "id": 154,
+  "repo": "nexu-io__open-design",
+  "file": "release-exact.yml",
+  "attribute": "A2",
+  "key": "node-version",
+  "this_file_uses": [
+   "24.18.0"
+  ],
+  "other_files_use": [
+   "24",
+   "24.18.0"
+  ],
+  "other_files_n": 24,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "175:       - uses: actions/setup-node@v6",
+   "176:         if: ${{ fromJSON(needs.plan.outputs.run)[matrix.workload] }}",
+   "177:         with:",
+   "178:           node-version: 24.18.0",
+   "179:           cache: pnpm",
+   "180: "
+  ]
+ },
+ {
+  "id": 155,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "stale-pull-requests.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ],
+  "other_files_use": [
+   "3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "v6",
+   "v7"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "23:       pull-requests: write",
+   "24:     steps:",
+   "25:       - name: Check out reminder rules",
+   "26:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+   "27:         with:",
+   "28:           sparse-checkout: .github/stale-pull-requests"
+  ]
+ },
+ {
+  "id": 156,
+  "repo": "yt-dlp__yt-dlp",
+  "file": "core.yml",
+  "attribute": "A2",
+  "key": "python-version",
+  "this_file_uses": [
+   "3.11"
+  ],
+  "other_files_use": [
+   "3.11",
+   "3.14"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "48:         python-version: ['3.12', '3.13', '3.14', '3.15', pypy-3.11, pypy-3.12]",
+   "49:         include:",
+   "50:         - os: windows-latest",
+   "51:           python-version: '3.11'",
+   "52: ",
+   "53:     steps:"
+  ]
+ },
+ {
+  "id": 157,
+  "repo": "Significant-Gravitas__AutoGPT",
+  "file": "classic-python-checks.yml",
+  "attribute": "A1",
+  "key": "actions/cache",
+  "this_file_uses": [
+   "0057852bfaa89a56745cba8c7296529d2fc39830"
+  ],
+  "other_files_use": [
+   "0057852bfaa89a56745cba8c7296529d2fc39830",
+   "caa296126883cff596d87d8935842f9db880ef25"
+  ],
+  "other_files_n": 11,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "56:           python-version: ${{ env.min-python-version }}",
+   "57: ",
+   "58:       - name: Set up Python dependency cache",
+   "59:         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0",
+   "60:         with:",
+   "61:           path: ~/.cache/pypoetry"
+  ]
+ },
+ {
+  "id": 158,
+  "repo": "deepseek-ai__deepseek-harness",
+  "file": "ci-python.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": [
+   "default"
+  ],
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "28:     runs-on: ubuntu-latest",
+   "29:     name: python 3.10 / keyless SDK",
+   "30:     steps:",
+   "31:       - uses: actions/checkout@v7.0.1",
+   "32: ",
+   "33:       - uses: actions/setup-python@v6.3.0"
+  ]
+ },
+ {
+  "id": 159,
+  "repo": "zed-industries__zed",
+  "file": "after_release.yml",
+  "attribute": "A3",
+  "key": "ubuntu",
+  "this_file_uses": [
+   "ubuntu-24.04",
+   "ubuntu-24.04-arm"
+  ],
+  "other_files_use": [
+   "ubuntu-24.04",
+   "ubuntu-24.04-arm",
+   "ubuntu-latest"
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "release",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "121:         token: ${{ secrets.WINGET_TOKEN }}",
+   "122:   publish_snap_x86_64:",
+   "123:     if: (github.repository_owner == 'zed-industries' || github.repository_owner == 'zed-extensions')",
+   "124:     runs-on: ubuntu-24.04",
+   "125:     steps:",
+   "126:     - name: steps::checkout_repo"
+  ]
+ }
+]

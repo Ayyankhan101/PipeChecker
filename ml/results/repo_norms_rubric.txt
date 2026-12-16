@@ -1,0 +1,5 @@
+Labels: A accidental drift worth a one-line fix on THIS file; D deliberate / acceptable; C cannot tell.
+A1: older or different version than siblings, no reason -> A. Same version pinned by SHA vs tag (pin style) -> D. This file ahead of siblings -> C.
+A2: version differs, no compat/legacy/test purpose visible -> C unless clearly stale -> A; test matrix/compat purpose -> D.
+A3: this=latest while norm pinned -> A. this pinned while norm=latest -> C (fix direction doubtful). Comment/arch/os-specific reason -> D.
+A4: no git push/commit in file -> A. pushes/commits or token needed -> D (or C if unclear).

@@ -1,0 +1,186 @@
+{
+ "workflows": 3413,
+ "repos": 230,
+ "unparsed_yaml": 2,
+ "eligible_repos": 155,
+ "thresholds": {
+  "min_siblings": 4,
+  "share": 0.8,
+  "near_low": 0.5,
+  "min_repo_workflows": 5,
+  "budget_workflows_pct": 8.0,
+  "budget_per_100": 12.0
+ },
+ "development": {
+  "eligible_repos": 87,
+  "eligible_workflows": 1866,
+  "attributes": {
+   "A1": {
+    "judged_facts": 3559,
+    "findings": 85,
+    "workflows_flagged": 59,
+    "workflows_flagged_pct": 3.16,
+    "findings_per_100": 4.56
+   },
+   "A2": {
+    "judged_facts": 344,
+    "findings": 15,
+    "workflows_flagged": 15,
+    "workflows_flagged_pct": 0.8,
+    "findings_per_100": 0.8
+   },
+   "A3": {
+    "judged_facts": 1327,
+    "findings": 45,
+    "workflows_flagged": 45,
+    "workflows_flagged_pct": 2.41,
+    "findings_per_100": 2.41
+   },
+   "A4": {
+    "judged_facts": 1394,
+    "findings": 53,
+    "workflows_flagged": 53,
+    "workflows_flagged_pct": 2.84,
+    "findings_per_100": 2.84
+   }
+  },
+  "dropped_attributes": [],
+  "kept_attributes": [
+   "A1",
+   "A2",
+   "A3",
+   "A4"
+  ],
+  "total": {
+   "findings": 198,
+   "workflows_flagged": 159,
+   "workflows_flagged_pct": 8.52,
+   "findings_per_100": 10.61,
+   "passes_g1": false,
+   "top5_repos_share_of_findings": 0.455,
+   "repos_with_a_finding": 48
+  }
+ },
+ "evaluation": {
+  "eligible_repos": 68,
+  "eligible_workflows": 1377,
+  "attributes": {
+   "A1": {
+    "judged_facts": 2347,
+    "findings": 66,
+    "workflows_flagged": 53,
+    "workflows_flagged_pct": 3.85,
+    "findings_per_100": 4.79
+   },
+   "A2": {
+    "judged_facts": 228,
+    "findings": 11,
+    "workflows_flagged": 11,
+    "workflows_flagged_pct": 0.8,
+    "findings_per_100": 0.8
+   },
+   "A3": {
+    "judged_facts": 919,
+    "findings": 20,
+    "workflows_flagged": 20,
+    "workflows_flagged_pct": 1.45,
+    "findings_per_100": 1.45
+   },
+   "A4": {
+    "judged_facts": 983,
+    "findings": 25,
+    "workflows_flagged": 25,
+    "workflows_flagged_pct": 1.82,
+    "findings_per_100": 1.82
+   }
+  },
+  "dropped_attributes": [],
+  "kept_attributes": [
+   "A1",
+   "A2",
+   "A3",
+   "A4"
+  ],
+  "total": {
+   "findings": 122,
+   "workflows_flagged": 101,
+   "workflows_flagged_pct": 7.33,
+   "findings_per_100": 8.86,
+   "passes_g1": true,
+   "top5_repos_share_of_findings": 0.484,
+   "repos_with_a_finding": 32
+  }
+ },
+ "all": {
+  "eligible_repos": 155,
+  "eligible_workflows": 3243,
+  "attributes": {
+   "A1": {
+    "judged_facts": 5906,
+    "findings": 151,
+    "workflows_flagged": 112,
+    "workflows_flagged_pct": 3.45,
+    "findings_per_100": 4.66
+   },
+   "A2": {
+    "judged_facts": 572,
+    "findings": 26,
+    "workflows_flagged": 26,
+    "workflows_flagged_pct": 0.8,
+    "findings_per_100": 0.8
+   },
+   "A3": {
+    "judged_facts": 2246,
+    "findings": 65,
+    "workflows_flagged": 65,
+    "workflows_flagged_pct": 2.0,
+    "findings_per_100": 2.0
+   },
+   "A4": {
+    "judged_facts": 2377,
+    "findings": 78,
+    "workflows_flagged": 78,
+    "workflows_flagged_pct": 2.41,
+    "findings_per_100": 2.41
+   }
+  },
+  "dropped_attributes": [],
+  "kept_attributes": [
+   "A1",
+   "A2",
+   "A3",
+   "A4"
+  ],
+  "total": {
+   "findings": 320,
+   "workflows_flagged": 260,
+   "workflows_flagged_pct": 8.02,
+   "findings_per_100": 9.87,
+   "passes_g1": false,
+   "top5_repos_share_of_findings": 0.281,
+   "repos_with_a_finding": 80
+  }
+ },
+ "review_sample": {
+  "flagged": 80,
+  "near_miss_controls": 80,
+  "flagged_by_attr": {
+   "A1": 28,
+   "A2": 11,
+   "A3": 20,
+   "A4": 21
+  },
+  "near_pool_by_attr": {
+   "A1": 99,
+   "A2": 35,
+   "A3": 79,
+   "A4": 21
+  }
+ },
+ "g3_sanity": {
+  "pairs": 2444,
+  "other_repo_ranked_higher": 1.0,
+  "ties": 0,
+  "note": "passes by construction, only catches bugs"
+ }
+}

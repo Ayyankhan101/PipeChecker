@@ -1,0 +1,2596 @@
+[
+ {
+  "id": 0,
+  "repo": "stablyai__orca",
+  "file": "main-push-lint.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 36,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "17:       pull-requests: read",
+   "18:     steps:",
+   "19:       # Keep the fetch credentials: the plan fetches the push's old tip into this shallow checkout.",
+   "20:       - uses: actions/checkout@v6",
+   "21:       # Built-ins and Git only, on the runner's own Node: a push with no lintable file and no lint",
+   "22:       # policy change stops here, before dependency setup. An unusable range fails here."
+  ]
+ },
+ {
+  "id": 1,
+  "repo": "stablyai__orca",
+  "file": "cloud-verify.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": {
+   "4": "v4"
+  },
+  "other_files_use": [
+   6
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "93:         with:",
+   "94:           package-json-file: cloud/package.json",
+   "95: ",
+   "96:       - uses: actions/setup-node@v4",
+   "97:         with:",
+   "98:           node-version: 24"
+  ]
+ },
+ {
+  "id": 2,
+  "repo": "openclaw__openclaw",
+  "file": "node-runtime-compat.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "16:     timeout-minutes: 60",
+   "17:     steps:",
+   "18:       - name: Checkout repository",
+   "19:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "20: ",
+   "21:       - name: Setup Node environment"
+  ]
+ },
+ {
+  "id": 3,
+  "repo": "openclaw__openclaw",
+  "file": "codeql.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "pull_request",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "71:         id: checkout",
+   "72:         continue-on-error: true",
+   "73:         if: github.event_name == 'pull_request'",
+   "74:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "75:         with:",
+   "76:           ref: ${{ github.sha }}"
+  ]
+ },
+ {
+  "id": 4,
+  "repo": "stablyai__orca",
+  "file": "cloud-verify.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 36,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "37:     runs-on: ubuntu-22.04",
+   "38:     timeout-minutes: 180",
+   "39:     steps:",
+   "40:       - uses: actions/checkout@v4",
+   "41:         with:",
+   "42:           fetch-depth: 1"
+  ]
+ },
+ {
+  "id": 5,
+  "repo": "dotnet__maui",
+  "file": "maestro-changelog.yml",
+  "attribute": "A1",
+  "key": "actions/github-script",
+  "this_file_uses": {
+   "6": "v6.3.3"
+  },
+  "other_files_use": [
+   7,
+   9
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "27:         cp \"$CHANGELOG_FILE\" /tmp/changelog.txt",
+   "28: ",
+   "29:     - name: 'Add changelog'",
+   "30:       uses: actions/github-script@v6.3.3",
+   "31:       with:",
+   "32:         github-token: ${{secrets.GITHUB_TOKEN}}"
+  ]
+ },
+ {
+  "id": 6,
+  "repo": "microsoft__TypeScript",
+  "file": "copilot-setup-steps.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "10:   copilot-setup-steps:",
+   "11:     runs-on: ubuntu-latest",
+   "12:     steps:",
+   "13:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "14:       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+   "15:         with:"
+  ]
+ },
+ {
+  "id": 7,
+  "repo": "paperclipai__paperclip",
+  "file": "release.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "ea165f8d65b6e75b540449e92b4886f43607fa02"
+  },
+  "other_files_use": [
+   4,
+   7
+  ],
+  "other_files_n": 25,
+  "triggers": [
+   "push",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "150:         env:",
+   "151:           SOURCE_SHA: ${{ inputs.source_ref }}",
+   "152:         run: node trusted/scripts/preview-artifacts.mjs pack source packages \"$SOURCE_SHA\"",
+   "153:       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4",
+   "154:         with:",
+   "155:           name: preview-packages"
+  ]
+ },
+ {
+  "id": 8,
+  "repo": "openclaw__openclaw",
+  "file": "openclaw-repo-e2e-reusable.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "workflow_call"
+  ],
+  "snippet": [
+   "79:     steps:",
+   "80:       - &checkout_target",
+   "81:         name: Checkout selected ref",
+   "82:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "83:         with:",
+   "84:           ref: ${{ inputs.ref }}"
+  ]
+ },
+ {
+  "id": 9,
+  "repo": "stablyai__orca",
+  "file": "e2e.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 36,
+  "triggers": [
+   "schedule",
+   "workflow_call",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "62: ",
+   "63:     steps:",
+   "64:       - name: Checkout",
+   "65:         uses: actions/checkout@v6",
+   "66:         with:",
+   "67:           ref: ${{ inputs.ref || github.ref }}"
+  ]
+ },
+ {
+  "id": 10,
+  "repo": "firecrawl__firecrawl",
+  "file": "test-php-sdk.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 29,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "25:       github.event_name == 'pull_request' ||",
+   "26:       (github.event_name == 'push' && github.ref == 'refs/heads/main')",
+   "27:     steps:",
+   "28:       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5",
+   "29: ",
+   "30:       - name: Set up PHP"
+  ]
+ },
+ {
+  "id": 11,
+  "repo": "openinterpreter__openinterpreter",
+  "file": "public-ci.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 18,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "21:     runs-on: ubuntu-24.04",
+   "22:     timeout-minutes: 20",
+   "23:     steps:",
+   "24:       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+   "25: ",
+   "26:       - name: Validate workflow YAML"
+  ]
+ },
+ {
+  "id": 12,
+  "repo": "paperclipai__paperclip",
+  "file": "docker.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 30,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "57:       build_args: ${{ steps.verify.outputs.build_args }}",
+   "58:     steps:",
+   "59:       - name: Checkout",
+   "60:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "61:         with:",
+   "62:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 13,
+  "repo": "paperclipai__paperclip",
+  "file": "commitperclip-review.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 30,
+  "triggers": [
+   "pull_request_target"
+  ],
+  "snippet": [
+   "21:     timeout-minutes: 5",
+   "22:     steps:",
+   "23:       - name: Checkout base branch (never PR code)",
+   "24:         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0",
+   "25:         with:",
+   "26:           ref: master"
+  ]
+ },
+ {
+  "id": 14,
+  "repo": "paperclipai__paperclip",
+  "file": "release-smoke.yml",
+  "attribute": "A1",
+  "key": "actions/download-artifact",
+  "this_file_uses": {
+   "4": "d3f86a106a0bac45b974a628896c90dbdf5c8093"
+  },
+  "other_files_use": [
+   4,
+   7,
+   8
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "workflow_call",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "237:       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+   "238:         with:",
+   "239:           node-version: 24",
+   "240:       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+   "241:         with:",
+   "242:           pattern: ${{ needs.qualification_daemons.outputs.runner_artifact_prefix }}-*"
+  ]
+ },
+ {
+  "id": 15,
+  "repo": "firecrawl__firecrawl",
+  "file": "test-server.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 29,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "73:       PARSE_UPLOAD_REF_TEST_REQUIRED: true",
+   "74:       IDMUX_URL: ${{ secrets.IDMUX_URL }}",
+   "75:     steps:",
+   "76:       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5",
+   "77: ",
+   "78:       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4"
+  ]
+ },
+ {
+  "id": 16,
+  "repo": "stablyai__orca",
+  "file": "mobile-ios-release.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 36,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "51: ",
+   "52:     steps:",
+   "53:       - name: Checkout",
+   "54:         uses: actions/checkout@v6",
+   "55: ",
+   "56:       - name: Select Xcode"
+  ]
+ },
+ {
+  "id": 17,
+  "repo": "anomalyco__opencode",
+  "file": "check-cli-rs.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 12,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "39:       run:",
+   "40:         working-directory: packages/cli-rs",
+   "41:     steps:",
+   "42:       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1",
+   "43:       # Bun and node_modules: the tests and check:drift run the TypeScript side they compare against.",
+   "44:       - uses: ./.github/actions/setup-bun"
+  ]
+ },
+ {
+  "id": 18,
+  "repo": "zen-browser__desktop",
+  "file": "issue-metrics.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "2": "v2"
+  },
+  "other_files_use": [
+   3,
+   4,
+   5
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "14: ",
+   "15:     steps:",
+   "16:       - name: Checkout code",
+   "17:         uses: actions/checkout@v2",
+   "18:         with:",
+   "19:           token: ${{ secrets.DEPLOY_KEY }}"
+  ]
+ },
+ {
+  "id": 19,
+  "repo": "openclaw__openclaw",
+  "file": "sticky-disk-cleanup.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "38:     timeout-minutes: 10",
+   "39:     steps:",
+   "40:       - name: Checkout protected manifest",
+   "41:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "42:         with:",
+   "43:           # A rerun keeps its original workflow_dispatch SHA. Read the latest"
+  ]
+ },
+ {
+  "id": 20,
+  "repo": "anomalyco__opencode",
+  "file": "check-docs.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 12,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "30:       run:",
+   "31:         working-directory: services/site",
+   "32:     steps:",
+   "33:       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1",
+   "34: ",
+   "35:       - uses: ./.github/actions/setup-bun"
+  ]
+ },
+ {
+  "id": 21,
+  "repo": "openclaw__openclaw",
+  "file": "codeql-android-critical-security.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "28:     timeout-minutes: 45",
+   "29:     steps:",
+   "30:       - name: Checkout",
+   "31:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "32:         with:",
+   "33:           submodules: false"
+  ]
+ },
+ {
+  "id": 22,
+  "repo": "stablyai__orca",
+  "file": "cloud-verify.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "4": "v4"
+  },
+  "other_files_use": [
+   6
+  ],
+  "other_files_n": 47,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "37:     runs-on: ubuntu-22.04",
+   "38:     timeout-minutes: 180",
+   "39:     steps:",
+   "40:       - uses: actions/checkout@v4",
+   "41:         with:",
+   "42:           fetch-depth: 1"
+  ]
+ },
+ {
+  "id": 23,
+  "repo": "anomalyco__opencode",
+  "file": "check-process-daemon.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 12,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "33:     env:",
+   "34:       CARGO_TARGET_DIR: target/miri",
+   "35:     steps:",
+   "36:       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2",
+   "37:       - name: Install Miri",
+   "38:         run: rustup toolchain install nightly-2026-09-02 --profile minimal --component miri --component rust-src"
+  ]
+ },
+ {
+  "id": 24,
+  "repo": "dotnet__maui",
+  "file": "spellcheck.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "17:         name: \"Docs: Spellcheck\"",
+   "18:         runs-on: ubuntu-latest",
+   "19:         steps:",
+   "20:             - uses: actions/checkout@v2",
+   "21:               name: Check out the code",
+   "22:             - uses: actions/setup-node@v4"
+  ]
+ },
+ {
+  "id": 25,
+  "repo": "earendil-works__pi",
+  "file": "issue-analysis.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "issue_comment",
+   "issues"
+  ],
+  "snippet": [
+   "273:             core.setOutput('name', `pi-ci-${crypto.randomBytes(16).toString('hex')}`);",
+   "274: ",
+   "275:       - name: Checkout",
+   "276:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "277:         with:",
+   "278:           path: ${{ steps.workdir.outputs.name }}"
+  ]
+ },
+ {
+  "id": 26,
+  "repo": "microsoft__TypeScript",
+  "file": "codeql.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "pull_request",
+   "push",
+   "schedule"
+  ],
+  "snippet": [
+   "18:     permissions:",
+   "19:       security-events: write",
+   "20:     steps:",
+   "21:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "22:       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+   "23:         with:"
+  ]
+ },
+ {
+  "id": 27,
+  "repo": "stablyai__orca",
+  "file": "main-blocking-work.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 36,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "13:     runs-on: ubuntu-latest",
+   "14:     timeout-minutes: 15",
+   "15:     steps:",
+   "16:       - uses: actions/checkout@v6",
+   "17:       - uses: ./.github/actions/install-node-dependencies",
+   "18:       # Run the blocking-work ratchets over the full tree after every main merge."
+  ]
+ },
+ {
+  "id": 28,
+  "repo": "firecrawl__firecrawl",
+  "file": "deploy-image.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "4": "11d5960a326750d5838078e36cf38b85af677262"
+  },
+  "other_files_use": [
+   4,
+   5,
+   6
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "41:       image: ${{ steps.version.outputs.image }}",
+   "42:     steps:",
+   "43:       - name: Checkout repository",
+   "44:         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4",
+   "45:         with:",
+   "46:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 29,
+  "repo": "stablyai__orca",
+  "file": "cloud-verify.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "v4"
+  },
+  "other_files_use": [
+   4,
+   7
+  ],
+  "other_files_n": 24,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "101:       - run: pnpm install --frozen-lockfile",
+   "102:       - name: Audit production and development dependencies",
+   "103:         run: pnpm audit --json > security-dependencies.json",
+   "104:       - uses: actions/upload-artifact@v4",
+   "105:         if: always()",
+   "106:         with:"
+  ]
+ },
+ {
+  "id": 30,
+  "repo": "firecrawl__firecrawl",
+  "file": "deploy-nuq-postgres.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 29,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "29:         working-directory: './apps/nuq-postgres'",
+   "30:     steps:",
+   "31:       - name: 'Checkout GitHub Action'",
+   "32:         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5",
+   "33: ",
+   "34:       - name: Setup Blacksmith Builder"
+  ]
+ },
+ {
+  "id": 31,
+  "repo": "microsoft__semantic-kernel",
+  "file": "python-lint.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "23:       UV_CACHE_DIR: /tmp/.uv-cache",
+   "24:       UV_PYTHON: ${{ matrix.python-version }}",
+   "25:     steps:",
+   "26:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "27:       - name: Set up uv",
+   "28:         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0"
+  ]
+ },
+ {
+  "id": 32,
+  "repo": "anomalyco__opencode",
+  "file": "triage-close-prs.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 12,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "24:       issues: write",
+   "25:       pull-requests: write",
+   "26:     steps:",
+   "27:       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1",
+   "28: ",
+   "29:       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0"
+  ]
+ },
+ {
+  "id": 33,
+  "repo": "JuliusBrussee__caveman",
+  "file": "ci.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "21:     runs-on: ubuntu-latest",
+   "22:     timeout-minutes: 15",
+   "23:     steps:",
+   "24:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4",
+   "25:       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+   "26:         with:"
+  ]
+ },
+ {
+  "id": 34,
+  "repo": "openclaw__openclaw",
+  "file": "crabbox-hydrate.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "42:     runs-on: [self-hosted, \"${{ inputs.crabbox_runner_label }}\"]",
+   "43:     timeout-minutes: 120",
+   "44:     steps:",
+   "45:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "46:         with:",
+   "47:           ref: ${{ inputs.ref || github.ref }}"
+  ]
+ },
+ {
+  "id": 35,
+  "repo": "stablyai__orca",
+  "file": "pullfrog.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 36,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "40:       number: ${{ steps.scope.outputs.number }}",
+   "41:       head: ${{ steps.scope.outputs.head }}",
+   "42:     steps:",
+   "43:       - uses: actions/checkout@v6",
+   "44:         with:",
+   "45:           sparse-checkout: config/scripts/workflow/pr-admission/pullfrog-review-scope.cjs"
+  ]
+ },
+ {
+  "id": 36,
+  "repo": "stablyai__orca",
+  "file": "hourly-mac-build.yml",
+  "attribute": "A1",
+  "key": "actions/create-github-app-token",
+  "this_file_uses": {
+   "2": "v2"
+  },
+  "other_files_use": [
+   2,
+   3
+  ],
+  "other_files_n": 6,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "38:     steps:",
+   "39:       - name: Mint hourly repo token",
+   "40:         id: app_token",
+   "41:         uses: actions/create-github-app-token@v2",
+   "42:         with:",
+   "43:           app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}"
+  ]
+ },
+ {
+  "id": 37,
+  "repo": "paperclipai__paperclip",
+  "file": "release-smoke.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 30,
+  "triggers": [
+   "workflow_call",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "63: ",
+   "64:     steps:",
+   "65:       - name: Checkout repository",
+   "66:         uses: actions/checkout@v7",
+   "67: ",
+   "68:       - name: Setup Node.js"
+  ]
+ },
+ {
+  "id": 38,
+  "repo": "anomalyco__opencode",
+  "file": "triage-pr-standards.yml",
+  "attribute": "A1",
+  "key": "actions/github-script",
+  "this_file_uses": {
+   "7": "f28e40c7f34bde8b3046d885e986cb6290c5673b"
+  },
+  "other_files_use": [
+   7,
+   8
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "pull_request_target"
+  ],
+  "snippet": [
+   "12:       pull-requests: write",
+   "13:     steps:",
+   "14:       - name: Check PR standards",
+   "15:         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0",
+   "16:         with:",
+   "17:           script: |"
+  ]
+ },
+ {
+  "id": 39,
+  "repo": "paperclipai__paperclip",
+  "file": "release-verify.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "ea165f8d65b6e75b540449e92b4886f43607fa02"
+  },
+  "other_files_use": [
+   4,
+   7
+  ],
+  "other_files_n": 25,
+  "triggers": [
+   "workflow_call"
+  ],
+  "snippet": [
+   "912:         run: |",
+   "913:           node packages/paperclip-runner/scripts/stage-release-runner-binaries.mjs record \"$SOURCE_SHA\" \"$TARGET\" \\",
+   "914:             packages/paperclip-runner/dist/bin/paperclip-runnerd \"$RUNNER_TEMP/runner-release/$TARGET\"",
+   "915:       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+   "916:         with:",
+   "917:           name: ${{ steps.identity.outputs.artifact_prefix }}-${{ matrix.target }}"
+  ]
+ },
+ {
+  "id": 40,
+  "repo": "n8n-io__n8n",
+  "file": "ci-docs-backend.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "6": "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+  },
+  "other_files_use": [
+   7
+  ],
+  "other_files_n": 82,
+  "triggers": [
+   "pull_request",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "24:     runs-on: ubuntu-latest",
+   "25:     timeout-minutes: 10",
+   "26:     steps:",
+   "27:       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2",
+   "28:         with:",
+   "29:           persist-credentials: false"
+  ]
+ },
+ {
+  "id": 41,
+  "repo": "firecrawl__firecrawl",
+  "file": "docker-build.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 29,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "55:             cache_from: ''",
+   "56:     steps:",
+   "57:       - name: Checkout repository",
+   "58:         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4",
+   "59: ",
+   "60:       - name: Setup Blacksmith Builder"
+  ]
+ },
+ {
+  "id": 42,
+  "repo": "earendil-works__pi",
+  "file": "ci.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "18:     runs-on: ubuntu-latest",
+   "19:     steps:",
+   "20:       - name: Checkout",
+   "21:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "22: ",
+   "23:       - name: Setup Node.js"
+  ]
+ },
+ {
+  "id": 43,
+  "repo": "langgenius__dify",
+  "file": "pyrefly-type-coverage.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 25,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "17:       pull-requests: write",
+   "18:     steps:",
+   "19:       - name: Checkout PR branch",
+   "20:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "21:         with:",
+   "22:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 44,
+  "repo": "firecrawl__firecrawl",
+  "file": "publish-js-sdk.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": {
+   "4": "49933ea5288caeca8642d1e84afbd3f7d6820020"
+  },
+  "other_files_use": [
+   4,
+   6
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "30:         with:",
+   "31:           version: 10",
+   "32:       - name: Set up Node.js",
+   "33:         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4",
+   "34:         with:",
+   "35:           node-version: \"24\""
+  ]
+ },
+ {
+  "id": 45,
+  "repo": "firecrawl__firecrawl",
+  "file": "deploy-go-service.yaml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 29,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "25:         working-directory: \"./apps/go-html-to-md-service\"",
+   "26:     steps:",
+   "27:       - name: \"Checkout GitHub Action\"",
+   "28:         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main",
+   "29: ",
+   "30:       - name: Setup Blacksmith Builder"
+  ]
+ },
+ {
+  "id": 46,
+  "repo": "JuliusBrussee__caveman",
+  "file": "provider-catalog.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "17:     runs-on: ubuntu-latest",
+   "18:     timeout-minutes: 10",
+   "19:     steps:",
+   "20:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4",
+   "21:         with:",
+   "22:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 47,
+  "repo": "firecrawl__firecrawl",
+  "file": "test-go-sdk.yml",
+  "attribute": "A1",
+  "key": "actions/setup-go",
+  "this_file_uses": {
+   "5": "d35c59abb061a4a6fb18e82ac0862c26744d6ab5"
+  },
+  "other_files_use": [
+   5,
+   6
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "31:           persist-credentials: false",
+   "32: ",
+   "33:       - name: Set up Go",
+   "34:         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0",
+   "35:         with:",
+   "36:           go-version: \"1.23\""
+  ]
+ },
+ {
+  "id": 48,
+  "repo": "firecrawl__firecrawl",
+  "file": "deploy-image-staging.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "4": "11d5960a326750d5838078e36cf38b85af677262"
+  },
+  "other_files_use": [
+   4,
+   5,
+   6
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "21:       staging_image: ${{ steps.staging_image.outputs.image }}",
+   "22:     steps:",
+   "23:       - name: Checkout repository",
+   "24:         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4",
+   "25:         with:",
+   "26:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 49,
+  "repo": "firecrawl__firecrawl",
+  "file": "test-dotnet-sdk.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 29,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "23:       github.event_name == 'pull_request' ||",
+   "24:       (github.event_name == 'push' && github.ref == 'refs/heads/main')",
+   "25:     steps:",
+   "26:       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4",
+   "27: ",
+   "28:       - name: Set up .NET 8"
+  ]
+ },
+ {
+  "id": 50,
+  "repo": "firecrawl__firecrawl",
+  "file": "publish-go-sdk.yml",
+  "attribute": "A1",
+  "key": "actions/setup-go",
+  "this_file_uses": {
+   "5": "40f1582b2485089dde7abd97c1529aa768e1baff"
+  },
+  "other_files_use": [
+   5,
+   6
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "87:           fetch-depth: 0",
+   "88: ",
+   "89:       - name: Set up Go",
+   "90:         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5",
+   "91:         with:",
+   "92:           go-version: \"1.23\""
+  ]
+ },
+ {
+  "id": 51,
+  "repo": "unionlabs__union",
+  "file": "release-component.yml",
+  "attribute": "A1",
+  "key": "cachix/install-nix-action",
+  "this_file_uses": {
+   "30": "v30"
+  },
+  "other_files_use": [
+   31
+  ],
+  "other_files_n": 8,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "104:       - uses: actions/checkout@v4",
+   "105:         with:",
+   "106:           lfs: true",
+   "107:       - uses: cachix/install-nix-action@v30",
+   "108:         with:",
+   "109:           extra_nix_config: |"
+  ]
+ },
+ {
+  "id": 52,
+  "repo": "zen-browser__desktop",
+  "file": "check-candidate-release.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "3": "v3"
+  },
+  "other_files_use": [
+   2,
+   3,
+   4,
+   5
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "14: ",
+   "15:     steps:",
+   "16:       - name: Check out repository",
+   "17:         uses: actions/checkout@v3",
+   "18: ",
+   "19:       - name: Check for any updates"
+  ]
+ },
+ {
+  "id": 53,
+  "repo": "paperclipai__paperclip",
+  "file": "cloud-migrator-artifacts.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "ea165f8d65b6e75b540449e92b4886f43607fa02"
+  },
+  "other_files_use": [
+   4,
+   7
+  ],
+  "other_files_n": 25,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "62:           node scripts/preview-artifacts.mjs pack . migrator-artifacts \"$SOURCE_SHA\"",
+   "63:           node scripts/cloud-migrator-artifacts.mjs build migrator-artifacts \"$SOURCE_SHA\"",
+   "64:           node scripts/cloud-migrator-artifacts.mjs verify-install migrator-artifacts \"$SOURCE_SHA\"",
+   "65:       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4",
+   "66:         with:",
+   "67:           name: cloud-migrator-bundle"
+  ]
+ },
+ {
+  "id": 54,
+  "repo": "openclaw__openclaw",
+  "file": "duplicate-after-merge.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "35:     runs-on: ubuntu-24.04",
+   "36:     steps:",
+   "37:       - name: Checkout",
+   "38:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "39:       - name: Setup supported Node runtime",
+   "40:         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0"
+  ]
+ },
+ {
+  "id": 55,
+  "repo": "langgenius__dify",
+  "file": "pyrefly-type-coverage-comment.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 25,
+  "triggers": [
+   "workflow_run"
+  ],
+  "snippet": [
+   "21:     if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.pull_requests[0].head.repo.full_name != github.repository }}",
+   "22:     steps:",
+   "23:       - name: Checkout default branch (trusted code)",
+   "24:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "25: ",
+   "26:       - name: Setup Python & UV"
+  ]
+ },
+ {
+  "id": 56,
+  "repo": "unionlabs__union",
+  "file": "package-snapshot.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": {
+   "4": "v4"
+  },
+  "other_files_use": [
+   6
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "32:           rm -rf ./snapshot-pkg",
+   "33:           rsync -a --copy-links ./result/ ./snapshot-pkg/",
+   "34:           chmod -R u+w ./snapshot-pkg",
+   "35:       - uses: actions/setup-node@v4",
+   "36:         with: {node-version: 22}",
+   "37:       - uses: pnpm/action-setup@v3"
+  ]
+ },
+ {
+  "id": 57,
+  "repo": "openclaw__openclaw",
+  "file": "codeql-critical-quality.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "pull_request",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "337:     timeout-minutes: 25",
+   "338:     steps:",
+   "339:       - name: Checkout",
+   "340:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "341:         with:",
+   "342:           submodules: false"
+  ]
+ },
+ {
+  "id": 58,
+  "repo": "anomalyco__opencode",
+  "file": "deploy.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "3": "f43a0e5ff2bd294095638e18286ca9a3d1956744"
+  },
+  "other_files_use": [
+   3,
+   4,
+   6
+  ],
+  "other_files_n": 17,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "34:     outputs:",
+   "35:       digest: ${{ steps.upload.outputs.digest }}",
+   "36:     steps:",
+   "37:       - uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3.6.0",
+   "38:         with:",
+   "39:           ref: ${{ github.sha }}"
+  ]
+ },
+ {
+  "id": 59,
+  "repo": "grafana__grafana",
+  "file": "external-pr-status-trigger.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08"
+  },
+  "other_files_use": [
+   4,
+   5,
+   7
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "pull_request_review",
+   "pull_request_target"
+  ],
+  "snippet": [
+   "36:           echo \"PR number: $(cat pr-number.txt)\"",
+   "37: ",
+   "38:       - name: Upload PR number",
+   "39:         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08  # v4.6.0",
+   "40:         with:",
+   "41:           name: pr-number"
+  ]
+ },
+ {
+  "id": 60,
+  "repo": "openclaw__openclaw",
+  "file": "vitest-cache-warm.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "push",
+   "repository_dispatch",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "38:         platform: ${{ fromJSON(vars.OPENCLAW_CI_RUNNER_BACKEND == 'boat' && '[\"linux-hosted\", \"macos\"]' || vars.OPENCLAW_CI_RUNNER_BACKEND == 'hybrid' && '[\"linux\", \"linux-hosted\", \"macos\"]' || '[\"linux\", \"macos\"]') }}",
+   "39:     steps:",
+   "40:       - name: Checkout",
+   "41:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "42: ",
+   "43:       - name: Setup Node environment"
+  ]
+ },
+ {
+  "id": 61,
+  "repo": "openclaw__openclaw",
+  "file": "sandbox-common-smoke.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "pull_request",
+   "push",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "40:     timeout-minutes: 45",
+   "41:     steps:",
+   "42:       - name: Checkout",
+   "43:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "44:         with:",
+   "45:           submodules: false"
+  ]
+ },
+ {
+  "id": 62,
+  "repo": "grafana__grafana",
+  "file": "pr-frontend-unit-tests.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "v4"
+  },
+  "other_files_use": [
+   4,
+   5,
+   7
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "55:       run: make generate-golden-files",
+   "56:       working-directory: apps/dashboard",
+   "57:     - name: Upload golden files",
+   "58:       uses: actions/upload-artifact@v4",
+   "59:       with:",
+   "60:         name: golden-files"
+  ]
+ },
+ {
+  "id": 63,
+  "repo": "openclaw__openclaw",
+  "file": "plugin-init-scaffold-validation.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "pull_request",
+   "push",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "56:       changed: ${{ steps.scope.outputs.changed }}",
+   "57:     steps:",
+   "58:       - name: Checkout scheduled admission",
+   "59:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "60:         with:",
+   "61:           sparse-checkout: .github/actions/detect-scheduled-changes"
+  ]
+ },
+ {
+  "id": 64,
+  "repo": "firecrawl__firecrawl",
+  "file": "test-ci-scripts.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 29,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "23:     name: Test CI scripts",
+   "24:     runs-on: blacksmith-2vcpu-ubuntu-2404",
+   "25:     steps:",
+   "26:       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5",
+   "27: ",
+   "28:       - name: Install Node.js"
+  ]
+ },
+ {
+  "id": 65,
+  "repo": "stablyai__orca",
+  "file": "mobile.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 36,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "270: ",
+   "271:     steps:",
+   "272:       - name: Checkout",
+   "273:         uses: actions/checkout@v6",
+   "274:         with:",
+   "275:           fetch-depth: 2"
+  ]
+ },
+ {
+  "id": 66,
+  "repo": "zen-browser__desktop",
+  "file": "design-tokens.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "4": "v4"
+  },
+  "other_files_use": [
+   2,
+   3,
+   5
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "pull_request",
+   "repository_dispatch",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "23:     runs-on: ubuntu-latest",
+   "24:     steps:",
+   "25:       - name: Check out repository",
+   "26:         uses: actions/checkout@v4",
+   "27: ",
+   "28:       - name: Setup Node.js"
+  ]
+ },
+ {
+  "id": 67,
+  "repo": "microsoft__TypeScript",
+  "file": "ci.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "merge_group",
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "19:   build:",
+   "20:     runs-on: ubuntu-latest",
+   "21:     steps:",
+   "22:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "23:       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+   "24:         with:"
+  ]
+ },
+ {
+  "id": 68,
+  "repo": "tauri-apps__tauri",
+  "file": "deploy-schema-worker.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "6": "v6"
+  },
+  "other_files_use": [
+   6,
+   7
+  ],
+  "other_files_n": 21,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "19:   deploy:",
+   "20:     runs-on: ubuntu-latest",
+   "21:     steps:",
+   "22:       - uses: actions/checkout@v6",
+   "23:       - uses: cloudflare/wrangler-action@v4",
+   "24:         with:"
+  ]
+ },
+ {
+  "id": 69,
+  "repo": "firecrawl__firecrawl",
+  "file": "test-dotnet-sdk.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "4": "11d5960a326750d5838078e36cf38b85af677262"
+  },
+  "other_files_use": [
+   4,
+   5,
+   6
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "23:       github.event_name == 'pull_request' ||",
+   "24:       (github.event_name == 'push' && github.ref == 'refs/heads/main')",
+   "25:     steps:",
+   "26:       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4",
+   "27: ",
+   "28:       - name: Set up .NET 8"
+  ]
+ },
+ {
+  "id": 70,
+  "repo": "paperclipai__paperclip",
+  "file": "canary-finalize.yml",
+  "attribute": "A1",
+  "key": "actions/download-artifact",
+  "this_file_uses": {
+   "4": "d3f86a106a0bac45b974a628896c90dbdf5c8093"
+  },
+  "other_files_use": [
+   4,
+   7,
+   8
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "121:           node-version: 24",
+   "122: ",
+   "123:       - name: Restore canary smoke lockfile",
+   "124:         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4",
+   "125:         with:",
+   "126:           name: canary-smoke-lockfile-${{ needs.confirm_canary.outputs.source_sha }}"
+  ]
+ },
+ {
+  "id": 71,
+  "repo": "langgenius__dify",
+  "file": "hotfix-cherry-pick.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 25,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "24:     name: Require cherry-pick provenance",
+   "25:     runs-on: depot-ubuntu-24.04",
+   "26:     steps:",
+   "27:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "28:         with:",
+   "29:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 72,
+  "repo": "dotnet__maui",
+  "file": "copilot-setup-steps.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "17:     steps:",
+   "18: ",
+   "19:       - name: Checkout code",
+   "20:         uses: actions/checkout@v4",
+   "21: ",
+   "22:       - name: Setup .NET"
+  ]
+ },
+ {
+  "id": 73,
+  "repo": "grafana__grafana",
+  "file": "external-pr-notify-trigger.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08"
+  },
+  "other_files_use": [
+   4,
+   5,
+   7
+  ],
+  "other_files_n": 14,
+  "triggers": [
+   "pull_request_target"
+  ],
+  "snippet": [
+   "64:           echo \"PR number: $(cat pr-number.txt)\"",
+   "65: ",
+   "66:       - name: Upload PR number",
+   "67:         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08  # v4.6.0",
+   "68:         with:",
+   "69:           name: pr-number"
+  ]
+ },
+ {
+  "id": 74,
+  "repo": "grafana__grafana",
+  "file": "update-schema-types.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "false"
+  ],
+  "other_files_n": 34,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "19:       contents: read",
+   "20:       id-token: write",
+   "21:     steps:",
+   "22:       - uses: actions/checkout@v5",
+   "23: ",
+   "24:       - name: Setup Node.js"
+  ]
+ },
+ {
+  "id": 75,
+  "repo": "stablyai__orca",
+  "file": "release-mirror-r2.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 36,
+  "triggers": [
+   "workflow_call",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "42:       contents: read",
+   "43:     steps:",
+   "44:       - name: Checkout",
+   "45:         uses: actions/checkout@v6",
+   "46: ",
+   "47:       - name: Mirror release assets"
+  ]
+ },
+ {
+  "id": 76,
+  "repo": "openinterpreter__openinterpreter",
+  "file": "rust-release-publish-existing.yml",
+  "attribute": "A1",
+  "key": "actions/download-artifact",
+  "this_file_uses": {
+   "4": "3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c"
+  },
+  "other_files_use": [
+   8
+  ],
+  "other_files_n": 9,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "58:             open-interpreter-release-provenance | sort)\"",
+   "59:           [[ \"$actual\" == \"$expected\" ]]",
+   "60: ",
+   "61:       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v4.3.0",
+   "62:         with:",
+   "63:           github-token: ${{ github.token }}"
+  ]
+ },
+ {
+  "id": 77,
+  "repo": "openclaw__openclaw",
+  "file": "openclaw-npm-release.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "142:       parent_approval: ${{ steps.receipt.outputs.parent_approval }}",
+   "143:     steps:",
+   "144:       - name: Checkout",
+   "145:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "146:         with:",
+   "147:           ref: ${{ inputs.release_candidate_branch != '' && format('refs/tags/{0}', inputs.tag) || github.sha }}"
+  ]
+ },
+ {
+  "id": 78,
+  "repo": "godotengine__godot",
+  "file": "visionos_builds.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "6": "v6"
+  },
+  "other_files_use": [
+   7
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "workflow_call",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "19: ",
+   "20:     steps:",
+   "21:       - name: Checkout",
+   "22:         uses: actions/checkout@v6",
+   "23:         with:",
+   "24:           submodules: recursive"
+  ]
+ },
+ {
+  "id": 79,
+  "repo": "JuliusBrussee__caveman",
+  "file": "profiles.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "17:     runs-on: ubuntu-latest",
+   "18:     timeout-minutes: 10",
+   "19:     steps:",
+   "20:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4",
+   "21:         with:",
+   "22:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 80,
+  "repo": "paperclipai__paperclip",
+  "file": "backup-checkpoint-qualification.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "ea165f8d65b6e75b540449e92b4886f43607fa02"
+  },
+  "other_files_use": [
+   4,
+   7
+  ],
+  "other_files_n": 25,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "74:         run: pnpm --filter @paperclipai/server exec vitest run --config vitest.backup-qualification.config.ts",
+   "75:       - name: Attach qualification receipt",
+   "76:         if: always()",
+   "77:         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+   "78:         with:",
+   "79:           name: backup-checkpoint-evidence"
+  ]
+ },
+ {
+  "id": 81,
+  "repo": "firecrawl__firecrawl",
+  "file": "eval-prod.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 29,
+  "triggers": [
+   "workflow_dispatch",
+   "workflow_run"
+  ],
+  "snippet": [
+   "20:         if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}",
+   "21:         steps:",
+   "22:           - name: Checkout repository",
+   "23:             uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5",
+   "24: ",
+   "25:           - name: 'Install dependencies'"
+  ]
+ },
+ {
+  "id": 82,
+  "repo": "paperclipai__paperclip",
+  "file": "macos-runner-runtime.yml",
+  "attribute": "A1",
+  "key": "actions/download-artifact",
+  "this_file_uses": {
+   "4": "d3f86a106a0bac45b974a628896c90dbdf5c8093"
+  },
+  "other_files_use": [
+   4,
+   7,
+   8
+  ],
+  "other_files_n": 13,
+  "triggers": [
+   "pull_request",
+   "workflow_call"
+  ],
+  "snippet": [
+   "49:         run: node scripts/macos-runner-runtime-cache.mjs",
+   "50:       - name: Reuse the verified runtime artifact",
+   "51:         if: steps.cached.outputs.run_id != ''",
+   "52:         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+   "53:         with:",
+   "54:           name: ${{ steps.cached.outputs.artifact_name }}"
+  ]
+ },
+ {
+  "id": 83,
+  "repo": "paperclipai__paperclip",
+  "file": "runner-chaos-evals.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 30,
+  "triggers": [
+   "schedule",
+   "workflow_call",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "27: ",
+   "28:     steps:",
+   "29:       - name: Checkout repository",
+   "30:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+   "31:         with:",
+   "32:           ref: ${{ inputs.ref || github.sha }}"
+  ]
+ },
+ {
+  "id": 84,
+  "repo": "paperclipai__paperclip",
+  "file": "storybook-visual.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 30,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "45: ",
+   "46:     steps:",
+   "47:       - name: Checkout repository",
+   "48:         uses: actions/checkout@v7",
+   "49: ",
+   "50:       - name: Setup pnpm"
+  ]
+ },
+ {
+  "id": 85,
+  "repo": "firecrawl__firecrawl",
+  "file": "test-js-sdk.yml",
+  "attribute": "A1",
+  "key": "actions/setup-node",
+  "this_file_uses": {
+   "4": "49933ea5288caeca8642d1e84afbd3f7d6820020"
+  },
+  "other_files_use": [
+   4,
+   6
+  ],
+  "other_files_n": 7,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "24:         with:",
+   "25:           version: 10",
+   "26:       - name: Set up Node.js",
+   "27:         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0",
+   "28:         with:",
+   "29:           node-version: \"22\""
+  ]
+ },
+ {
+  "id": 86,
+  "repo": "laravel__framework",
+  "file": "split.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "false"
+  ],
+  "other_files_n": 6,
+  "triggers": [
+   "push",
+   "schedule",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "42: ",
+   "43:     steps:",
+   "44:       - name: Checkout repository",
+   "45:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "46:         with:",
+   "47:           ref: ${{ matrix.branch }}"
+  ]
+ },
+ {
+  "id": 87,
+  "repo": "firecrawl__firecrawl",
+  "file": "docker-build.yml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "4": "11d5960a326750d5838078e36cf38b85af677262"
+  },
+  "other_files_use": [
+   4,
+   5,
+   6
+  ],
+  "other_files_n": 33,
+  "triggers": [
+   "pull_request"
+  ],
+  "snippet": [
+   "55:             cache_from: ''",
+   "56:     steps:",
+   "57:       - name: Checkout repository",
+   "58:         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4",
+   "59: ",
+   "60:       - name: Setup Blacksmith Builder"
+  ]
+ },
+ {
+  "id": 88,
+  "repo": "paperclipai__paperclip",
+  "file": "macos-runner-runtime.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "ea165f8d65b6e75b540449e92b4886f43607fa02"
+  },
+  "other_files_use": [
+   4,
+   7
+  ],
+  "other_files_n": 25,
+  "triggers": [
+   "pull_request",
+   "workflow_call"
+  ],
+  "snippet": [
+   "108:           };",
+   "109:           await verifyRemoteProviderPack({ runner: { execute }, cwd: packRoot, packRoot, manifest });",
+   "110:           JS",
+   "111:       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+   "112:         with:",
+   "113:           name: ${{ steps.cached.outputs.artifact_name }}"
+  ]
+ },
+ {
+  "id": 89,
+  "repo": "openinterpreter__openinterpreter",
+  "file": "cargo-ci.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 18,
+  "triggers": [
+   "pull_request",
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "28:       SCCACHE_GHA_ENABLED: \"true\"",
+   "29:       SCCACHE_CACHE_SIZE: 10G",
+   "30:     steps:",
+   "31:       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6",
+   "32:       # The workspace+tests target dir plus restored caches overflows the free",
+   "33:       # space on hosted runners (run 27234501588 died mid-build with \"No space"
+  ]
+ },
+ {
+  "id": 90,
+  "repo": "openclaw__openclaw",
+  "file": "macos-release.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "50:         uses: openclaw/openclaw/.github/actions/git-owner@88095dc00eef288c3829909d4dc64a9e249fa7ef",
+   "51: ",
+   "52:       - name: Checkout selected tag",
+   "53:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "54:         with:",
+   "55:           ref: refs/tags/${{ inputs.tag }}"
+  ]
+ },
+ {
+  "id": 91,
+  "repo": "stablyai__orca",
+  "file": "computer-task-benchmark.yml",
+  "attribute": "A1",
+  "key": "actions/upload-artifact",
+  "this_file_uses": {
+   "4": "v4"
+  },
+  "other_files_use": [
+   4,
+   7
+  ],
+  "other_files_n": 24,
+  "triggers": [
+   "pull_request",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "89:             fi",
+   "90:           '",
+   "91:       - if: always()",
+   "92:         uses: actions/upload-artifact@v4",
+   "93:         with:",
+   "94:           name: computer-task-linux-${{ matrix.target }}"
+  ]
+ },
+ {
+  "id": 92,
+  "repo": "paperclipai__paperclip",
+  "file": "backup-checkpoint-qualification.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 30,
+  "triggers": [
+   "pull_request",
+   "push"
+  ],
+  "snippet": [
+   "39:       PAPERCLIP_BACKUP_CHECKPOINT_RESTORE_TEST_DATABASE_URL: postgres://paperclip:backup-qualification-fixture@127.0.0.1:5432/backup_restore_test",
+   "40:       PAPERCLIP_BACKUP_QUALIFICATION_RECEIPT: ${{ github.workspace }}/backup-checkpoint-evidence/qualification.json",
+   "41:     steps:",
+   "42:       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+   "43:       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86",
+   "44:         with:"
+  ]
+ },
+ {
+  "id": 93,
+  "repo": "apache__dubbo",
+  "file": "release-test.yml",
+  "attribute": "A1",
+  "key": "actions/cache",
+  "this_file_uses": {
+   "3": "v3"
+  },
+  "other_files_use": [
+   4
+  ],
+  "other_files_n": 4,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "42:         with:",
+   "43:           distribution: 'zulu'",
+   "44:           java-version: 21",
+   "45:       - uses: actions/cache@v3",
+   "46:         name: \"Cache local Maven repository\"",
+   "47:         with:"
+  ]
+ },
+ {
+  "id": 94,
+  "repo": "syncthing__syncthing",
+  "file": "build-infra-dockers.yaml",
+  "attribute": "A1",
+  "key": "actions/checkout",
+  "this_file_uses": {
+   "5": "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  },
+  "other_files_use": [
+   7
+  ],
+  "other_files_n": 5,
+  "triggers": [
+   "push"
+  ],
+  "snippet": [
+   "31:           - stupgrades",
+   "32:           - ursrv",
+   "33:     steps:",
+   "34:       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5",
+   "35:         with:",
+   "36:           fetch-depth: 0"
+  ]
+ },
+ {
+  "id": 95,
+  "repo": "openclaw__openclaw",
+  "file": "live-media-runner-image.yml",
+  "attribute": "A4",
+  "key": "persist-credentials",
+  "this_file_uses": {
+   "default": "no persist-credentials: false"
+  },
+  "other_files_use": [
+   "default",
+   "false"
+  ],
+  "other_files_n": 93,
+  "triggers": [
+   "push",
+   "workflow_dispatch"
+  ],
+  "snippet": [
+   "26:     timeout-minutes: 30",
+   "27:     steps:",
+   "28:       - name: Checkout",
+   "29:         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+   "30:       - name: Login to GHCR",
+   "31:         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0"
+  ]
+ }
+]

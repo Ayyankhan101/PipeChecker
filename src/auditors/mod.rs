@@ -14,6 +14,7 @@
 pub mod artifacts;
 pub mod concurrency;
 pub mod cost;
+pub mod credentials;
 pub mod dag;
 pub mod deprecated;
 pub mod docker;

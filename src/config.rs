@@ -43,7 +43,10 @@ pub enum Level {
 ///
 /// PC007 ("a step uses a secret") is true of about a quarter of real workflows and tells the
 /// author nothing they did not already know.
-pub const OFF_BY_DEFAULT: &[&str] = &[rule_codes::SECRET_REFERENCE];
+pub const OFF_BY_DEFAULT: &[&str] = &[
+    rule_codes::SECRET_REFERENCE,
+    rule_codes::CHECKOUT_CREDENTIALS,
+];
 
 /// Pipechecker configuration loaded from a `.pipecheckerrc.yml` file.
 ///
@@ -186,7 +189,7 @@ impl<'de> Deserialize<'de> for Config {
             if looks_like_code {
                 if !rule_codes::ALL.contains(&upper.as_str()) {
                     return Err(D::Error::custom(format!(
-                        "unknown rule code `{key}` (known codes: PC001 to PC029, without PC024)"
+                        "unknown rule code `{key}` (known codes: PC001 to PC030, without PC024)"
                     )));
                 }
                 let level = match entry {

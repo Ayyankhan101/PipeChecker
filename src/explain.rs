@@ -244,6 +244,18 @@ const TABLE: &[(&str, &str, &str)] = &[
              are reported at Info level, since setting them needs push or write access. Exact rule; \
              turn it off with `PC029: off` in .pipecheckerrc.yml.",
         ),
+        (
+            rule_codes::CHECKOUT_CREDENTIALS,
+            "Checkout keeps credentials",
+            "A job checks out the repository with 'actions/checkout' and does not set \
+             'persist-credentials: false', so the job's GITHUB_TOKEN stays available to every later \
+             step and action in the job, including third-party actions. A job that only builds or \
+             tests does not need it. Add 'with: persist-credentials: false' to the checkout. The rule \
+             skips jobs that push, commit, tag, open a pull request or release, fetch, pull or update submodules from the remote (a private repository needs the token), that give the checkout \
+             its own token or ssh-key, or that have 'contents: write' permission. About a third of \
+             public workflows would be flagged and the rule was not gated on a precision review, so \
+             it is off by default; turn it on with 'PC030: info' under 'rules:' in .pipecheckerrc.yml.",
+        ),
 ];
 
 /// The explanation for a rule code (any letter case), or `None` for a code that does not exist.
