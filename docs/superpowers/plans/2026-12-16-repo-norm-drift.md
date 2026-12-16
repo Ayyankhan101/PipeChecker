@@ -4,7 +4,7 @@
 
 **Why this is not the failed anomaly study.** `ml/anomaly.py` scored whole workflows against thousands of unrelated ones and measured size and rare words (see `ml/README.md`, "Anomaly detection"). This plan compares a workflow with its siblings in the same folder, on a short list of named policy attributes. It does not look at tokens, and it never compares across repositories.
 
-**Status.** Planning, 2026-12-16, on top of v0.6.6. Nothing is built. The gate below is committed before any result is computed.
+**Status.** Gate G2 failed on 2026-12-16 (28.8% of flagged findings accidental against a 65% bar; near-miss controls 46%). The flat rule does not ship and no Rust was written; results in `ml/README.md` ("Does a workflow's own folder tell us which differences are mistakes?"). The gate below was committed before any result was computed.
 
 ## What is not new
 
