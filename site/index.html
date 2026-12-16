@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>PipeChecker live</title>
-<meta name="description" content="Click through the real findings of PipeChecker on sample pipelines, and score a value with the shipped secret-detection network, running in your browser.">
+<meta name="description" content="Explore PipeChecker findings and artifact traces on sample pipelines, and score a value with the secret detector in your browser.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,7 +22,7 @@
 <main class="wrap">
   <section class="intro">
     <h1>PipeChecker, live</h1>
-    <p>This page runs on the tool's own output. The findings are what <code>pipechecker</code> printed for four small made-up pipelines when this page was built, and the secret scorer is the shipped 64-neuron network running in your browser. What you type never leaves this page.</p>
+    <p>PipeChecker generated the findings for four sample pipelines when this page was built. The 64-neuron network and 200-tree forest score values in your browser. What you type stays on this page.</p>
     <noscript><p class="note">This page needs JavaScript. The <a href="https://github.com/Ayyankhan101/PipeChecker#readme">README</a> has the same pictures as images.</p></noscript>
   </section>
 
@@ -104,6 +104,7 @@
 
 <footer class="wrap foot">
   <p>Built from <code id="builtWith"></code>. Code, training scripts and the full write-up: <a href="https://github.com/Ayyankhan101/PipeChecker">github.com/Ayyankhan101/PipeChecker</a>. Install: <code>cargo install pipechecker</code> or <code>npm install -g pipechecker</code>, then <code>pipechecker gui</code> for the full dashboard.</p>
+  <p><a href="https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ARTIFACT_TRACE.md">Artifact tracing guide</a> · <a href="https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/TIMING.md">Workflow timing guide</a></p>
 </footer>
 <div id="tip" class="tip" role="status" hidden></div>
 <script type="module" src="app.js"></script>

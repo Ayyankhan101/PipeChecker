@@ -280,10 +280,10 @@ function renderLab() {
   $('#scoreNum').textContent = fmt(t.score);
   $('#meterFill').style.width = `${(t.score * 100).toFixed(1)}%`;
   $('#verdict').textContent = t.score >= m.sure
-    ? `Alarm. The network is sure on its own (score at or above ${fmt(m.sure)}).`
+    ? `Alarm. The combined score meets the threshold on its own (${fmt(m.sure)} or higher).`
     : t.score >= m.confirm
       ? `Borderline. It becomes an alarm only if the name also looks like a secret, which is what the old name rule decides (score from ${fmt(m.confirm)} to ${fmt(m.sure)}).`
-      : `Quiet. Nothing here looks like a credential to the network (score below ${fmt(m.confirm)}).`;
+      : `Quiet. The combined score is below the alarm threshold (${fmt(m.confirm)}).`;
 
   const W = 760, H = 124, mid = 62, slot = W / 64;
   const max = Math.max(1, ...t.votes.map(Math.abs));
