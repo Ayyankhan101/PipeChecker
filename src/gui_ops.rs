@@ -309,7 +309,7 @@ pub struct BackupCopy {
     pub seq: u32,
 }
 
-/// The copies of `file` that [`backup`] made under `base`, newest first. A name only counts when what follows the
+/// The copies of `file` that `backup` made under `base`, newest first. A name only counts when what follows the
 /// file's own name is a number of seconds (and maybe `-N`) and `.bak`, so `ci.yml` does not claim the copies of
 /// `ci.yml.old`.
 pub fn backups_of(base: &Path, file: &Path) -> Vec<BackupCopy> {
