@@ -14,7 +14,7 @@
 - [ML roadmap](ML_ROADMAP.md): ranked stages for more learned checks, each with the plain baseline it has to beat and what happens if it does not.
 
 ## Experiments and data
-- [ML experiments](../ml/README.md): the graph-network study, run-time prediction, and the two roadmap experiments that did not ship (job time from the config, which findings people fix), with their numbers and ship gates.
+- [ML experiments](../ml/README.md): the graph-network study, run-time prediction, the roadmap experiments (job time from the config, which findings people fix, the tree forest, script risk, repo-norm drift) and their numbers and ship gates, whether they shipped or not.
 
 ## Contributing and releasing
 - [Contributing](CONTRIBUTING.md)

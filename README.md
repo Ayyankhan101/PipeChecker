@@ -214,7 +214,7 @@ One model ships today. The rest of [`ml/`](ml/README.md) is a record of experime
   </picture>
 </p>
 
-The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. On 900 files of each it flagged 4 of 1,253 CircleCI values and 33 of 3,825 GitLab values, about 2 and 5 times the rate on GitHub values it never trained on, with intervals too wide to pass or fail the planned 3x gate (half the GitLab flags come from one file). The write-up says what the flags were, and a gap it exposed in the exact filters (key fingerprints) is fixed; the model was not retrained. The `permissions:` suggester was tried next: a learned model did not clear its gate against a plain table (0.483 against 0.449 exact match, 0.05 needed), so PC014 now names the permissions a job needs at least from a lookup table, and says it is not ML. Still ideas: a tree-plus-network ensemble for the secret check, each only if it beats a plain baseline.
+The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. On 900 files of each it flagged 4 of 1,253 CircleCI values and 33 of 3,825 GitLab values, about 2 and 5 times the rate on GitHub values it never trained on, with intervals too wide to pass or fail the planned 3x gate (half the GitLab flags come from one file). The write-up says what the flags were, and a gap it exposed in the exact filters (key fingerprints) is fixed; the model was not retrained. The `permissions:` suggester was tried next: a learned model did not clear its gate against a plain table (0.483 against 0.449 exact match, 0.05 needed), so PC014 now names the permissions a job needs at least from a lookup table, and says it is not ML. After that, the tree forest added to the network for the secret check beat the network alone on held-out data and shipped. A per-team head fitted from your own verdicts is built and opt-in (`pipechecker train-feedback`), but has only been checked on simulated users. A script-risk model and a graph model failed their gates, so the exact rule PC029 stays. Flagging a workflow that differs from the rest of its folder failed a blind review; its one useful piece, a checkout without `persist-credentials: false`, shipped in 0.6.7 as the plain, off-by-default rule PC030, with no model behind it.
 
 ## What it checks
 
@@ -306,7 +306,7 @@ Findings appear as annotations on the pull request (`format: github`, the defaul
 
 ```
 src/parsers/      GitHub, GitLab and CircleCI parsers      src/auditors/     one module per rule family
-src/auditors/secrets.rs, secret_model.rs   exact filters + the neural network (weights: src/ml/secret_model.json)
+src/auditors/secrets.rs, secret_model.rs, trees.rs   exact filters + the network and the tree forest (weights: src/ml/)
 src/gui*.rs, src/gui/   web dashboard           src/hack.rs   animated terminal UI
 site/             the live page (plain JS, built into GitHub Pages)       docs/assets/   README charts, made by make_charts.py
 ml/               training code, experiments, results and the numbers behind the dashboard's Evidence panel (see ml/README.md)

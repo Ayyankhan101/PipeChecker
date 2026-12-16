@@ -27,8 +27,8 @@ The assembly line is called a *pipeline*. Services such as GitHub Actions, GitLa
    a healthy map                    rule PC004: an arrow points at a job that does not exist
    ```
 
-3. **It asks 27 simple questions.** Each is a rule with a code such as `PC004`: "does every job it waits for exist?", "is any action used without a version?". They cover structure, job order, secrets, repeatable builds, time and cost, and safety.
-4. **For anything that might be a password, it asks a small neural network.** Simple filters first skip values that cannot be secrets (numbers, versions, references). A network of 64 tiny voters judges the rest. See below.
+3. **It asks 28 simple questions.** Each is a rule with a code such as `PC004`: "does every job it waits for exist?", "is any action used without a version?". They cover structure, job order, secrets, repeatable builds, time and cost, and safety.
+4. **For anything that might be a password, it asks a small neural network.** Simple filters first skip values that cannot be secrets (numbers, versions, references). A network of 64 tiny voters and a forest of 200 small decision trees judge the rest, and their scores are averaged. See below.
 5. **It reports what, where and how to fix it.** Every finding has a plain message, a line number, a rule code and a suggested fix. *Errors* break or endanger the pipeline, *warnings* are risks, *info* is advice.
 
 ## See it work
@@ -71,11 +71,11 @@ The tool points at the job or block that holds the problem, so a line number can
 
 ## What the neural network is for
 
-A simple rule says "the name contains PASSWORD, so raise an alarm". That shouts at harmless things and misses real secrets with innocent names. The small network reads the **value** itself: the pieces it is made of, its shape (capitals, digits, symbols) and the words in the key. 64 tiny voters each lean toward "secret" or "harmless", and the votes add up to one score from 0 to 1. It raises an alarm at 0.5 or more, or at 0.2 or more when the name also sounds secret.
+A simple rule says "the name contains PASSWORD, so raise an alarm". That shouts at harmless things and misses real secrets with innocent names. The small network reads the **value** itself: the pieces it is made of, its shape (capitals, digits, symbols) and the words in the key. 64 tiny voters each lean toward "secret" or "harmless", and the votes add up to one score from 0 to 1. A forest of 200 small decision trees reads the same value and its score is averaged with the network's. It raises an alarm at 0.5 or more, or at 0.2 or more when the name also sounds secret.
 
 On the same example file, only `DEPLOY_PASSWORD` raised an alarm. `GITHUB_TOKEN: ${{ github.token }}` is a reference, so an exact filter skips it. `RELEASE_COMMIT: 3f2a9c1d…` is a commit hash, which looks random but is public. `BUILD_NAME: release-candidate-7` scored low.
 
-On 31,667 real values from about 3,300 public workflows the old rule raised 1,349 alarms and the network raises 10. An alarm that is almost always wrong gets ignored, and then a real secret gets ignored too. Limits: it was trained on generated secrets, not leaked ones, and a 64-character hex key looks exactly like a hash. Details, data and the comparison with simpler models are in the [secret detector notes](ML_SECRET_DETECTOR.md).
+On 31,667 real values from about 3,300 public workflows the old rule raised 1,349 alarms and the detector raises 10. An alarm that is almost always wrong gets ignored, and then a real secret gets ignored too. Limits: it was trained on generated secrets, not leaked ones, and a 64-character hex key looks exactly like a hash. Details, data and the comparison with simpler models are in the [secret detector notes](ML_SECRET_DETECTOR.md).
 
 ## How to use it
 
