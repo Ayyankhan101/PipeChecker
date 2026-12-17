@@ -4,6 +4,7 @@ Writes each seed's probabilities for every excerpt to ml/data/why/teacher.npz.
 """
 import os
 import sys
+import time
 
 import numpy as np
 import torch
@@ -17,7 +18,8 @@ from keywords import KINDS  # noqa: E402
 from train_small import TEACHER, classes, examples, macro_f1  # noqa: E402
 
 MODEL = os.path.join(ROOT, "codebert")
-BATCH = 8
+BATCH = 4  # two of these make one step of 8: a whole 8 does not fit in this Mac's memory
+ACCUMULATE = 2
 
 
 def main(epochs):
@@ -35,7 +37,9 @@ def main(epochs):
     weight = torch.tensor(counts.sum() / (len(KINDS) * np.maximum(counts, 1)), dtype=torch.float32, device=device)
 
     def pad(rows):
-        batch = tokenizer.pad({"input_ids": [ids[i] for i in rows]}, return_tensors="pt")
+        # One fixed shape: MPS keeps a compiled graph per shape and runs out of memory with many.
+        batch = tokenizer.pad({"input_ids": [ids[i] for i in rows]}, padding="max_length", max_length=512,
+                              return_tensors="pt")
         return {k: v.to(device) for k, v in batch.items()}
 
     def predict(model, rows):
@@ -43,8 +47,8 @@ def main(epochs):
         order = sorted(range(len(rows)), key=lambda n: len(ids[rows[n]]))
         out = np.zeros((len(rows), len(KINDS)), np.float32)
         with torch.no_grad():
-            for s in range(0, len(order), 16):
-                part = order[s:s + 16]
+            for s in range(0, len(order), 8):
+                part = order[s:s + 8]
                 z = model(**pad([rows[n] for n in part])).logits
                 out[part] = torch.softmax(z, 1).cpu().numpy()
         return out
@@ -54,20 +58,29 @@ def main(epochs):
         torch.manual_seed(seed)
         model = AutoModelForSequenceClassification.from_pretrained(
             MODEL, num_labels=len(KINDS), local_files_only=True).to(device)
+        model.gradient_checkpointing_enable()
         optimiser = torch.optim.AdamW(model.parameters(), lr=2e-5, weight_decay=0.01)
         best = None
         for epoch in range(epochs):
             model.train()
-            for part in torch.randperm(len(train)).split(BATCH):
+            started, total = time.time(), 0.0
+            parts = torch.randperm(len(train)).split(BATCH)
+            optimiser.zero_grad()
+            for step, part in enumerate(parts, 1):
                 rows = [train[n] for n in part.tolist()]
                 z = model(**pad(rows)).logits
                 loss = torch.nn.functional.cross_entropy(
                     z, torch.tensor([y[i] for i in rows], device=device), weight=weight)
-                optimiser.zero_grad()
-                loss.backward()
-                optimiser.step()
+                (loss / ACCUMULATE).backward()
+                total += loss.item()
+                if step % ACCUMULATE == 0 or step == len(parts):
+                    optimiser.step()
+                    optimiser.zero_grad()
+                if step % 25 == 0:
+                    print(f"  step {step} of {len(parts)}, {(time.time() - started) / step:.1f} s a batch", flush=True)
             score = macro_f1(classes([ex[i] for i in val]), predict(model, val))
-            print(f"seed {seed} epoch {epoch + 1}: validation macro-F1 {score:.3f}", flush=True)
+            print(f"seed {seed} epoch {epoch + 1}: loss {total / len(parts):.3f}, validation macro-F1 {score:.3f}, "
+                  f"{(time.time() - started) / 60:.1f} min", flush=True)
             if best is None or score > best[0]:
                 best = score, {k: v.cpu().clone() for k, v in model.state_dict().items()}
         model.load_state_dict(best[1])
