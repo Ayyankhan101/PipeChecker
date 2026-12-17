@@ -17,4 +17,15 @@ assert chunk_lines(["a", "", "x FAIL one", "two", "three y", "b"], "FAIL one\ntw
 assert chunk_lines(["a", "b"], "zzz") == set()
 assert kind("npm ERR! code ERESOLVE") == "dependency"
 assert kind("test result: ok. 5 passed; 0 failed") == "other"
+from features import heuristic, line_features, window, words  # noqa: E402
+
+assert words("Error: E0425 at x9, café!") == ["error", "e0000", "at", "x0", "caf", "é"]
+assert line_features(["exit 1"], 0) == line_features(["exit 9"], 0)
+assert line_features(["a", "fail"], 0) != line_features(["b", "fail"], 0)
+assert max(line_features(["x y z"], 0)) < 8192 + 2
+assert window(["a", "", "b", "c"], [0.0, 9.0, 1.0, 1.0], 2) == [2, 3]
+assert window(["a"], [1.0], 10) == [0]
+assert window([], [], 10) == []
+assert heuristic(["ok", "x error", "y"]) == [1]
+assert heuristic(["a", "", "b"]) == [0, 2]
 print("ok")
