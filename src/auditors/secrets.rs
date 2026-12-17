@@ -886,18 +886,16 @@ mod tests {
             let v = super::hardcoded_secret_verdict("DEPLOY_PASSWORD", &value, "env-job", true);
             assert!(v.is_some(), "{value}");
         }
-        let e = super::explain_value(
-            "DEPLOY_PASSWORD",
-            &format!("Bearer {wrapped}"),
-            "env-job",
-            true,
+        // JSON with a space is skipped as written by the exact rules, so only reading inside can find it
+        let json = format!("{{\"token\": \"{wrapped}\"}}");
+        let e = super::explain_value("DEPLOY_PASSWORD", &json, "env-job", true);
+        assert_eq!(e.path, "wrapped");
+        let v = super::hardcoded_secret_verdict("DEPLOY_PASSWORD", &json, "env-job", true).unwrap();
+        assert!(v.wrapped && super::score_note(&v).contains("found inside"));
+        assert_ne!(
+            super::judged_value("DEPLOY_PASSWORD", &json, "env-job"),
+            json
         );
-        if e.path == "wrapped" {
-            assert_eq!(
-                super::judged_value("DEPLOY_PASSWORD", &format!("Bearer {wrapped}"), "env-job"),
-                wrapped
-            );
-        }
         // a plain alarm is not called wrapped
         let v = super::hardcoded_secret_verdict("DEPLOY_PASSWORD", token, "env-job", true).unwrap();
         assert!(!v.wrapped);
