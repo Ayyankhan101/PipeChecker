@@ -9,7 +9,9 @@ import random
 import re
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from data import GHA  # noqa: E402
@@ -24,6 +26,8 @@ STARS = ["100..300", "300..1000", "1000..5000", ">5000"]
 NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 calls = 0
+WORKERS = 6
+lock = threading.Lock()  # the index, the done list and the counts
 
 
 def gh(path, raw=False):
@@ -111,9 +115,10 @@ def take(repo, split, wanted, index):
         name = f"{repo.replace('/', '__')}__{int(job['id'])}.log"
         with open(os.path.join(GHA, split, name), "wb") as f:
             f.write(log)
-        index.write(json.dumps({"id": f"gha:{repo}:{job['id']}", "repo": repo, "split": split, "file": name,
-                                "conclusion": job["conclusion"], "run": run["id"]}) + "\n")
-        index.flush()
+        with lock:
+            index.write(json.dumps({"id": f"gha:{repo}:{job['id']}", "repo": repo, "split": split, "file": name,
+                                    "conclusion": job["conclusion"], "run": run["id"]}) + "\n")
+            index.flush()
         taken += 1
     return taken
 
@@ -133,21 +138,32 @@ def main():
             done = set(f.read().split())
     repos = repositories()
     print(len(repos), "repositories; have", have, flush=True)
+    order = list(QUOTA)  # the test set first: it is the one everything waits for
+    repos.sort(key=lambda r: order.index(split_of(r)))
+    seen = 0
     with open(index_path, "a") as index, open(done_path, "a") as finished:
-        for n, repo in enumerate(repos):
+        def visit(repo):
+            nonlocal seen
             split = split_of(repo)
-            left = QUOTA[split] - have[split]
-            if repo not in done and left > 0:
-                try:
-                    have[split] += take(repo, split, min(PER_REPO[split], left), index)
-                except (subprocess.TimeoutExpired, ValueError, KeyError) as error:
-                    print("skipped", repo, type(error).__name__, flush=True)
+            with lock:
+                left = QUOTA[split] - have[split]
+            if repo in done or left <= 0:
+                return
+            try:
+                got = take(repo, split, min(PER_REPO[split], left), index)
+            except (subprocess.TimeoutExpired, ValueError, KeyError) as error:
+                print("skipped", repo, type(error).__name__, flush=True)
+                got = 0
+            with lock:
+                have[split] += got
                 finished.write(repo + "\n")
                 finished.flush()
-            if n % 100 == 0:
-                print(n, "repositories seen;", have, flush=True)
-            if all(have[s] >= QUOTA[s] for s in QUOTA):
-                break
+                seen += 1
+                if seen % 100 == 0:
+                    print(seen, "repositories seen;", have, flush=True)
+
+        with ThreadPoolExecutor(WORKERS) as pool:
+            list(pool.map(visit, repos))
     print("done", have)
 
 
