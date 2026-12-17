@@ -1,6 +1,6 @@
 """Numbered excerpts to label, and the labels file. Run with python3 -I.
 
-  batches.py make lc|gha        write batches of 50 for logs not yet in a batch
+  batches.py make lc|gha        write batches of 50 (GitHub: 25) for logs not yet in a batch
   batches.py label 3 "1t 2b …"  record batch 3; every number must be given once
 
 Codes: m timeout, n network, p permission, d dependency, b build, t test, l lint, o other.
@@ -20,7 +20,7 @@ BATCHES = os.path.join(ROOT, "batches")
 LABELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "labels.csv")
 CODES = {"m": "timeout", "n": "network", "p": "permission", "d": "dependency", "b": "build", "t": "test",
          "l": "lint", "o": "other"}
-SIZE = 50
+SIZE = 50  # LogChunks; GitHub excerpts are longer, so half as many
 
 
 def cut(lines, limit):
@@ -59,9 +59,10 @@ def make(source):
     records = [r for r in records if r["id"] not in done]
     random.Random(len(done)).shuffle(records)
     n = max(numbers(), default=0)
-    for start in range(0, len(records), SIZE):
+    size = SIZE if source == "lc" else SIZE // 2
+    for start in range(0, len(records), size):
         n += 1
-        group = records[start:start + SIZE]
+        group = records[start:start + size]
         with open(os.path.join(BATCHES, f"{n:03}.json"), "w") as f:
             json.dump([r["id"] for r in group], f)
         with open(os.path.join(BATCHES, f"{n:03}.md"), "w", encoding="utf-8") as f:
