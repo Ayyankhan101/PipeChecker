@@ -126,7 +126,7 @@ def linear():
     train, val = ([r for r in ex if r["split"] == s] for s in ("train", "val"))
     x, y, xv, yv = matrix(train), classes(train), matrix(val), classes(val)
     best = None
-    for c in (0.3, 1.0, 3.0, 10.0, 30.0, 100.0):
+    for c in (0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0):
         for weight in (None, "balanced"):
             fit = LogisticRegression(C=c, class_weight=weight, max_iter=5000).fit(x, y)
             m = {"weights": np.zeros((N, len(KINDS)), np.float32), "bias": np.full(len(KINDS), -30, np.float32)}
