@@ -41,7 +41,10 @@ def gh(path, raw=False):
     if calls % 200 == 0:
         wait_for_quota()
     for attempt in range(3):
-        p = subprocess.run(["gh", "api", path], capture_output=True, timeout=300)
+        # gh withholds a response with colour codes unless told otherwise, which silently dropped coloured logs: most
+        # test and build output. The bytes go to a file, never to a terminal.
+        command = ["gh", "api", path] + (["--allow-escape-sequences"] if raw else [])
+        p = subprocess.run(command, capture_output=True, timeout=300)
         if p.returncode == 0:
             return p.stdout if raw else json.loads(p.stdout)
         error = p.stderr.decode("utf-8", "replace").lower()
@@ -49,6 +52,8 @@ def gh(path, raw=False):
             wait_for_quota()
             time.sleep(60 * (attempt + 1))
             continue
+        if "404" not in error and "410" not in error:  # expired logs are expected, anything else is not
+            print("gh failed:", path.split("?")[0], error.strip()[:120], flush=True)
         return None
     return None
 
