@@ -69,9 +69,9 @@ def sheet():
     print(os.path.abspath(ANSWERS))
 
 
-def kappa():
-    """(agreement, Cohen's kappa, [(number, yours, Claude's)] where they differ)."""
-    claude, given = labels(), answers()
+def kappa(only=None):
+    """(agreement, Cohen's kappa, [(number, yours, Claude's)] where they differ), over the ids in `only`."""
+    claude, given = labels(), [r for r in answers() if only is None or r["id"] in only]
     yours = []
     for r in given:
         k = r["kind"].strip().lower()
@@ -90,6 +90,8 @@ def main():
         return
     agreement, k, differ = kappa()
     print(f"agreement {agreement:.0%}, Cohen's kappa {k:.2f} ({'passes' if k >= BAR else 'below'} {BAR})")
+    main_agreement, main_k, _ = kappa({r["id"] for r in gha("test")})
+    print(f"of which the GitHub test logs: agreement {main_agreement:.0%}, kappa {main_k:.2f} (the gate is on all 100)")
     for number, a, b in differ:
         print(f"  {number}: you {a}, Claude {b}")
 
