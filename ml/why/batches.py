@@ -8,6 +8,7 @@ Codes: m timeout, n network, p permission, d dependency, b build, t test, l lint
 import csv
 import glob
 import json
+import re
 import os
 import random
 import sys
@@ -28,6 +29,13 @@ def cut(lines, limit):
     if len(text) <= limit:
         return text
     return text[:limit // 2] + "\n…\n" + text[-limit // 2:]
+
+
+# Runner clean-up, left out of the batches Claude reads. The excerpt itself, which is scored and audited, keeps it.
+NOISE = re.compile(r"git config|git submodule|includeif|extraheader|sshCommand|safe\.directory|git-credentials|"
+                   r"Removing (SSH|HTTP|includeIf|credentials)|Temporarily overriding HOME|^git version|"
+                   r"Post job cleanup|Cleaning up orphan|Node\.js 20 is deprecated|DEP0|punycode|trace-deprecation|"
+                   r"^\s*'x-[a-z-]+':|^\[command\]/usr/bin/git ", re.I)
 
 
 def excerpt(record):
@@ -67,7 +75,10 @@ def make(source):
             json.dump([r["id"] for r in group], f)
         with open(os.path.join(BATCHES, f"{n:03}.md"), "w", encoding="utf-8") as f:
             for i, r in enumerate(group, 1):
-                f.write(f"=== {i}\n{excerpt(r)}\n")
+                text = excerpt(r)
+                if "chunk" not in r:
+                    text = "\n".join(x for x in text.split("\n") if not NOISE.search(x))
+                f.write(f"=== {i}\n{text}\n")
     print(len(records), "excerpts; batches up to", n)
 
 
