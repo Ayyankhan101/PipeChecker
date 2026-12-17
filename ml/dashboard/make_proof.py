@@ -99,7 +99,7 @@ def main():
             "original": real["original"],
             "exact_rules": real["exact_rules"],
             "brain": real["ensemble"],
-            # hand-labelled by the author from masked previews, shape, length and key name (docs/ML_SECRET_DETECTOR.md)
+            # hand-labelled from key name, masked preview and length (docs/ML_SECRET_DETECTOR.md)
             "credential_looking": 6,
         },
         "model": {

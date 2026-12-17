@@ -91,9 +91,9 @@ Real workflow values, split by repository so that held-out repositories give an 
 | previous model | 1 | 6 |
 | network and forest | 4 | 9 |
 
-Every value flagged was labelled by hand from its key name, masked preview and length. The labels were made on the
-network's 10 flags; the network and forest flag 9 of those same values and nothing else, so the labels carry over (the
-tenth, a PHP ini setting, was a false alarm the forest removes). Of the 9: 6 are
+Each of the 9 values flagged was judged by hand, again for this version, from its key name, masked preview and length.
+The verdicts match the earlier ones: all 9 are among the network's 10 flags, and the tenth, a PHP ini setting, was a
+false alarm that the forest removes. Of the 9: 6 are
 credential-looking values (two MinIO KMS test keys, one base64 secret that the original heuristic misses, and three
 Rails encryption keys used by a CI job; all are test-only keys but look exactly like real ones), 1 is a false alarm
 (a regex) and 2 are unclear. The previous model flagged 6, of which 3 were credential-looking

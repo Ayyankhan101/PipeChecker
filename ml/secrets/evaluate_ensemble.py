@@ -59,7 +59,8 @@ def main():
     f1, fa, lo, hi = sorted((g for g in grid if g[0] >= top - 0.003), key=lambda g: (g[1], g[2]))[0]
     print(f"validation-chosen thresholds: confirm {lo}, sure {hi} (val F1 {f1:.3f}, {fa:.1f} real false alarms per 1,000)")
     chosen = (lo, hi)
-    # What ships: the network's own policy thresholds. Same policy, so any difference is the model. The pair above is
+    # What ships: the network's own policy thresholds. Same policy, so any difference is the model (the shipped row also
+    # looks inside wrapped values, which barely moves these numbers). The pair above is
     # reported as a second row; it gives up recall (short random passwords under credential-named keys) for precision.
     lo, hi = net.confirm, net.sure
     # model-alone threshold: best validation F1
