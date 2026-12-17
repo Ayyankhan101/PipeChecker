@@ -33,6 +33,7 @@ def main():
     for rows in (ds, real_all):
         for r, s in zip(rows, run_rust(rows)):
             r["heuristic"], r["exact_skip"], r["ens"] = s["heuristic"], s["exact_skip"], s["ml"]
+            r["flagged"] = s["flagged"]  # the whole check as shipped: policy plus looking inside wrapped values
             sparse, dense = F.featurize(r["key"], r["value"], r["where"])
             r["net"] = net.score_features(sparse, dense)
     forest = Forest()
@@ -58,7 +59,8 @@ def main():
     f1, fa, lo, hi = sorted((g for g in grid if g[0] >= top - 0.003), key=lambda g: (g[1], g[2]))[0]
     print(f"validation-chosen thresholds: confirm {lo}, sure {hi} (val F1 {f1:.3f}, {fa:.1f} real false alarms per 1,000)")
     chosen = (lo, hi)
-    # What ships: the network's own policy thresholds. Same policy, so any difference is the model. The pair above is
+    # What ships: the network's own policy thresholds. Same policy, so any difference is the model (the shipped row also
+    # looks inside wrapped values, which barely moves these numbers). The pair above is
     # reported as a second row; it gives up recall (short random passwords under credential-named keys) for precision.
     lo, hi = net.confirm, net.sure
     # model-alone threshold: best validation F1
@@ -78,13 +80,22 @@ def main():
 
     def row(flagger):
         f1, p, rc = f1_of([flagger(r) for r in test], tl)
+        kind = lambda k: float(np.mean([flagger(r) for r in unseen if r["kind"] == k]))
         return dict(f1=f1, precision=p, recall=rc, unseen_provider_recall=float(np.mean([flagger(r) for r in unseen])),
+                    unseen_recall_structured=kind("structured"), unseen_recall_keyword=kind("keyword"),
                     false_alarms_per_1000_real=1000 * float(np.mean([flagger(r) for r in real_t])),
                     false_alarms_per_1000_hard=1000 * float(np.mean([flagger(r) for r in hard_t])))
 
     results["synthetic"]["original heuristic"] = row(lambda r: r["heuristic"])
-    for name, (col, a, b) in models.items():
-        results["synthetic"][name] = row(lambda r, col=col, a=a, b=b: policy(r, r[col], a, b))
+    # "ensemble" is what ships, so it is measured with the whole check; the other two are the policy on one score.
+    def flags(name, r):
+        col, a, b = models[name]
+        return r["flagged"] if name == "ensemble" else policy(r, r[col], a, b)
+
+    exact = lambda r: r["heuristic"] and not r["exact_skip"]
+    results["synthetic"]["heuristic + exact rules"] = row(exact)
+    for name in models:
+        results["synthetic"][name] = row(lambda r, name=name: flags(name, r))
     for n, v in results["synthetic"].items():
         print(f"{n:26}", {k: round(x, 3) for k, x in v.items()})
 
@@ -93,12 +104,13 @@ def main():
     for split in ("train", "val", "test", "val+test", "all"):
         rows = real_all if split == "all" else [r for r in real_all if r["split"] in split.split("+")]
         results["real"][split] = dict(values=len(rows), original=sum(r["heuristic"] for r in rows),
-                                      **{n: sum(policy(r, r[col], a, b) for r in rows) for n, (col, a, b) in models.items()})
+                                      exact_rules=sum(exact(r) for r in rows),
+                                      **{n: sum(flags(n, r) for r in rows) for n in models})
         print("real", split, results["real"][split])
 
     # every real value the ensemble flags in held-out repositories, masked, for hand review
     held = [r for r in real_all if r["split"] in ("val", "test")]
-    flagged = [r for r in held if policy(r, r["ens"], lo, hi)]
+    flagged = [r for r in held if r["flagged"]]
     results["held_out_flags"] = [dict(key=r["key"], where=r["where"], shape=shape(r["value"]), preview=mask(r["value"]), length=len(r["value"]),
                                       heuristic=r["heuristic"], ensemble=round(r["ens"], 3), network=round(r["net"], 3), split=r["split"])
                                  for r in flagged]

@@ -316,7 +316,8 @@ public workflows of active repositories.
 
 ## Learned secret detector inside the Rust product (`ml/secrets/`)
 
-PC006 uses a small neural network. Full description, data, results and limits: `docs/ML_SECRET_DETECTOR.md`.
+PC006 uses a small neural network, averaged since stage M2 with a tree forest (further down). The figures in this section
+are the network alone, as first measured. Full description, data, results and limits: `docs/ML_SECRET_DETECTOR.md`.
 Pipeline: `extract_real.py` (31,667 real key/value pairs) -> `gitleaks_samples.py` (credential strings sampled from
 214 community regexes, validated against each regex, grouped by provider) -> `gen_data.py` (generated credentials under
 real key names, hard negatives incl. identifier-shaped values, 31 providers held out whole) -> `train.py` (MLP with
@@ -408,10 +409,10 @@ behind the dashboard's Secret check) and writes `ml/results/secret_crossprovider
 each gave the same picture with wider intervals (GitLab 5.4x, 1.9 to 15.3); the numbers below are the 900-file run.
 
 **The baseline is the GitHub values the model never trained on.** The validation and test splits of the real GitHub
-Actions values hold 5,707 values; the model flags 10 of them (about 1.75 per 1,000, and 6 of the 10 look like real
+Actions values hold 5,707 values; the network alone flagged 10 of them (about 1.75 per 1,000, and 6 of the 10 looked like real
 keys) and the old name rule 267 (about 47 per 1,000). The train split is not a baseline: the model learned from those
-25,960 values and flags none of them, so including them (the README's "10 of 31,667") understates the rate on unseen
-input. The 35 false alarms per 1,000 in the README are measured on generated look-alikes, a different thing.
+25,960 values and flags none of them, so including them ("10 of 31,667" for the network) understates the rate on unseen
+input. The false alarms per 1,000 look-alikes (35 for the network) are measured on generated values, a different thing.
 
 **The gate** is a rate ratio, the model's flag rate on the provider divided by the GitHub held-out rate, within 3x. It
 is judged by an exact 95% interval that includes the uncertainty of both counts (a conditional binomial on the pooled
@@ -480,17 +481,17 @@ Paired against the network, the logit mean is better on unseen-provider recall i
 
 Gate (plan wording: beat the network by more than its seed spread, without raising real-value alarms): passed. A stricter reading (twice the spread) fails on F1 only because one of the 15 network seeds is a poor run (SD 0.012 against 0.002 over the first five).
 
-Under the shipped policy (pre-filter, then heuristic confirmed at 0.2 or model sure at 0.5), same thresholds as the network (`evaluate_ensemble.py`, scores from the real Rust code):
+Under the shipped policy (pre-filter, then heuristic confirmed at 0.2 or model sure at 0.5), same thresholds as the network (`evaluate_ensemble.py`, scores from the real Rust code). The shipped row is the whole check, looking inside wrapped values included; the other two rows are the policy on one score (the unwrapping adds no real-value flag and changes unseen-provider recall only in the fourth decimal):
 
 | policy on the held-out test | F1 | precision | recall | unseen-provider recall | look-alike alarms per 1,000 | real held-out values flagged |
 |---|---|---|---|---|---|---|
-| network | 0.943 | 0.937 | 0.949 | 0.934 | 35.2 | 10 |
-| **ensemble (shipped)** | 0.959 | 0.967 | 0.951 | 0.934 | 17.6 | 9 |
-| ensemble, thresholds chosen on validation (0.3 / 0.7) | 0.963 | 0.984 | 0.944 | 0.914 | 7.7 | 8 |
+| network | 0.943 | 0.937 | 0.949 | 0.932 | 35.2 | 10 |
+| **ensemble (shipped)** | 0.958 | 0.967 | 0.950 | 0.932 | 17.6 | 9 |
+| ensemble, thresholds chosen on validation (0.3 / 0.7) | 0.963 | 0.984 | 0.943 | 0.912 | 7.7 | 8 |
 
-The validation recipe picked 0.3 / 0.7, but those thresholds give up recall (0.914 unseen-provider recall; short random passwords under credential-named keys such as `DEPLOY_PASSWORD: Zx9Qm2LkP7vR4tYw8NcB3hJf` drop below the bar and the fixtures that expect a flag fail). The shipped policy keeps the network's 0.2 / 0.5 so any difference is the model. That choice was made after seeing the test numbers, which is why the validation-chosen row is kept.
+The validation recipe picked 0.3 / 0.7, but those thresholds give up recall (0.912 unseen-provider recall; short random passwords under credential-named keys such as `DEPLOY_PASSWORD: Zx9Qm2LkP7vR4tYw8NcB3hJf` drop below the bar and the fixtures that expect a flag fail). The shipped policy keeps the network's 0.2 / 0.5 so any difference is the model. That choice was made after seeing the test numbers, which is why the validation-chosen row is kept.
 
-What the forest changes in real files: on 88 sample and fixture files, PC006 findings go from 16 to 13. The three dropped are `ini-values: disable_functions=""` in nextcloud workflows, not secrets. The nine held-out real values the shipped ensemble flags (masked, in `ml/results/secret_ensemble_policies.json`) are: three Rails `ACTIVE_RECORD_ENCRYPTION_*` keys that start with `test`, two MinIO KMS keys, a base64 `OBJECT_STORE_SECRET` that decodes to a `min...` string, a `REGEX` value (a false alarm), a 36-character `username` input and a 56-character `env` input. Most are credential-shaped test values, as with the network's ten; they were not re-labelled by hand for this stage. Compared value by value, the two flag sets on the held-out real values differ by one: the network alone also flags `ini-values: disable_functions=""` (a false alarm, network 0.85, ensemble 0.17), and the ensemble raises no alarm the network did not.
+What the forest changes in real files: on 88 sample and fixture files, PC006 findings go from 16 to 13. The three dropped are `ini-values: disable_functions=""` in nextcloud workflows, not secrets. The nine held-out real values the shipped ensemble flags (masked, in `ml/results/secret_ensemble_policies.json`) are: three Rails `ACTIVE_RECORD_ENCRYPTION_*` keys that start with `test`, two MinIO KMS keys, a base64 `OBJECT_STORE_SECRET` that decodes to a `min...` string, a `REGEX` value (a false alarm), a 36-character `username` input and a 56-character `env` input. Most are credential-shaped test values. Judged by hand from key name, masked preview and length: 6 credential-looking, 1 false alarm (`REGEX`), 2 unclear (`username`, `env`). All nine are among the network's ten. Compared value by value, the two flag sets on the held-out real values differ by one: the network alone also flags `ini-values: disable_functions=""` (a false alarm, network 0.85, ensemble 0.17), and the ensemble raises no alarm the network did not.
 
 Caveats: the dataset has no repository field for the synthetic rows, so bootstrap intervals resample rows, not providers, and are narrower than they should be; with 31 held-out providers the unseen-recall gain is a measurement, not a guarantee. Real-value counts are 9 to 10 values, so a difference of one is noise. Cost: 315 KB of JSON and about 0.4 MB of binary.
 

@@ -160,7 +160,7 @@ def policies(th):
             if si == 0:  # label the story series only, never every bar
                 o.append(text(x + col_w / 2, top + plot_h - hh - 6, f"{r[k]:.2f}", 11.5, "t1", 600, "middle"))
         o.append(text(x0 + gi * gw + gw / 2, top + plot_h + 22, label, 12, "t2", anchor="middle"))
-    o.append(footer(h, "Source: src/gui/proof.json (held_out). Precision and recall values are in the README table."))
+    o.append(footer(h, "Source: src/gui/proof.json (held_out). Precision and recall values are in docs/ML_SECRET_DETECTOR.md."))
     return "".join(o) + "</svg>\n"
 
 
@@ -172,7 +172,7 @@ def funnel(th):
             ("of those, look like real keys", r["credential_looking"], "blue", commas(r["credential_looking"]))]
     return hbars(th, f"What gets flagged in {commas(r['workflows'])} real public workflows",
                  f"Values flagged out of {commas(r['values'])} real values in env: and with: blocks. Fewer is better.",
-                 rows, r["original"], "The 6 were judged by reading them, not verified as leaks. "
+                 rows, r["original"], f"The {r['credential_looking']} were judged by reading them, not verified as leaks. "
                  "Source: src/gui/proof.json (real).",
                  "Bar chart: the original rule flags %s values, exact filters %s, the shipped model %s, "
                  "of which %s look like real keys." % tuple(commas(x[1]) for x in rows))
@@ -180,13 +180,13 @@ def funnel(th):
 
 def baselines(th):
     order = [("entropy only", "Entropy only"), ("logistic regression", "Logistic regression"),
-             ("gradient-boosted trees", "Gradient-boosted trees"), ("neural network (shipped)", "Neural network (shipped)")]
+             ("gradient-boosted trees", "Gradient-boosted trees"), ("neural network (shipped)", "Neural network (the shipped half)")]
     rows = [(lab, BASELINES[k]["f1"], "blue" if "shipped" in k else "neutral", f'{BASELINES[k]["f1"]:.3f}')
             for k, lab in order]
     return hbars(th, "Is a neural network the right tool?",
                  "F1 of four models trained on the same data. Trees match or beat the network.",
-                 rows, 1.0, "Same data and split; each model uses its own validation-chosen threshold. "
-                 "Blue is the shipped model.\nSource: ml/results/secret_baselines.json.",
+                 rows, 1.0, "Same data and split; each model alone at its own validation-chosen threshold. "
+                 "Blue is the network.\nPipeChecker ships it averaged with a forest of trees. Source: ml/results/secret_baselines.json.",
                  "Bar chart of F1: " + "; ".join(f"{a[0]} {a[3]}" for a in rows) + ". Gradient-boosted trees score highest.")
 
 
@@ -238,11 +238,11 @@ def training(th):
     t = PROOF["training"]
     s1, s2, best = t["stage1"], t["stage2"], t["best_epoch"]
     h = 356
-    o = [open_svg(h, "Training curves of the shipped network",
+    o = [open_svg(h, "Training curves of the network",
                   "Two panels: training loss and validation average precision per epoch, for the first training stage "
                   "and the second stage after hard negatives were mined.", th),
-         header("Training curves of the shipped network",
-                "Stage 1 trains on all data; stage 2 adds mined hard negatives and is the one shipped."),
+         header("Training curves of the network",
+                "The network half only. Stage 2 adds mined hard negatives and is the one shipped."),
          legend([("Stage 1", "orange"), ("Stage 2 (shipped)", "blue")], 24, 80, th)]
     best_ap = next(r[2] for r in s2 if r[0] == best)
     o.append(line_panel(th, 64, 134, 270, 140, "Training loss (lower is better)",
@@ -262,10 +262,10 @@ def calibration(th):
     x0, y0 = 64, 100
     lo_n, hi_n = cal[0]["n"], cal[-1]["n"]
     mid = [b["n"] for b in cal[1:-1]]
-    o = [open_svg(h, "Does a score of 0.8 mean about 80%?",
-                  "Reliability diagram: mean predicted score against the fraction of values that really are secrets, "
+    o = [open_svg(h, "Network alone: does a score of 0.8 mean about 80%?",
+                  "Reliability diagram of the network without the forest: mean predicted score against the fraction of values that really are secrets, "
                   "in ten score bins. Points near the diagonal mean the score can be read as a probability.", th),
-         header("Does a score of 0.8 mean about 80%?",
+         header("Network alone: does a score of 0.8 mean about 80%?",
                 f"Ten bins from run 1: calibration error {ece1:.3f} ({ece:.3f} averaged over 5 runs).")]
     for t in (0, 0.25, 0.5, 0.75, 1.0):
         gx, gy = scale(t, 0, 1, x0, x0 + size), scale(t, 0, 1, y0 + size, y0)

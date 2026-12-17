@@ -1,6 +1,6 @@
 # Learned secret detector (PC006)
 
-PipeChecker's hardcoded-secret rule (PC006) combines exact rules with a small neural network.
+PipeChecker's hardcoded-secret rule (PC006) combines exact rules with a small neural network and a forest of decision trees.
 
 ## What runs
 
@@ -8,8 +8,8 @@ PipeChecker's hardcoded-secret rule (PC006) combines exact rules with a small ne
    booleans and null words, numbers, versions (`v1.2.3-rc1`), relative paths, text with whitespace or a leading dash
    (command-line flags, globs, regexes, config snippets; PEM keys and `Basic`/`Bearer` headers are exempt), and git or
    checksum hashes under keys that name a hash (`COMMIT`, `SHA256`, `rev`, ...).
-2. **Network** (`src/auditors/secret_model.rs`) scores the remaining `(key, value)` pairs from `env:` blocks and
-   `with:` action inputs.
+2. **Network and forest** (`src/auditors/secret_model.rs`, `src/auditors/trees.rs`) score the remaining `(key, value)`
+   pairs from `env:` blocks and `with:` action inputs; the score is the average of their two logits.
 3. **Policy:** flag when the original name-based heuristic is suspicious *and* the score is at least `confirm_threshold`
    (0.2), or when the score alone is at least `sure_threshold` (0.5). Both thresholds are stored in
    `src/ml/secret_model.json` next to the weights, chosen on validation data. Messages show the score.
@@ -22,7 +22,7 @@ PipeChecker's hardcoded-secret rule (PC006) combines exact rules with a small ne
 Set `ml_secret_detection: false` in `.pipecheckerrc.yml` to get the original heuristic back (without `with:` inputs
 and without looking inside values).
 
-## The model
+## The network
 
 A multilayer perceptron: 1,792 hashed sparse features plus 14 numbers, 64 ReLU units, one sigmoid output (115,713
 weights, 855 KB of JSON embedded in the binary). Features: hashed character 1-3-grams of the value, hashed 2-4-grams
@@ -38,11 +38,13 @@ python3 ml/secrets/gitleaks_samples.py    # needs a shallow clone of gitleaks in
 python3 ml/secrets/gen_data.py
 python3 ml/secrets/train.py               # trains with hard-negative mining, writes weights + golden vectors
 cargo build --release --example secret_eval && python3 ml/secrets/evaluate.py   # picks and stores the thresholds
+python3 ml/secrets/ensemble.py && python3 ml/secrets/export_forest.py          # the forest
+cargo build --release --example secret_eval && python3 ml/secrets/evaluate_ensemble.py  # measures what ships
 ```
 
 ## The forest (added in stage M2)
 
-A second model, a 200-tree gradient-boosted forest (LightGBM, depth 6), reads the same 1,806 inputs. The verdict is the average of the two logits: `sigmoid((network logit + forest logit) / 2)`. The forest is exported to `src/ml/secret_trees.json` (flat arrays, 315 KB) and evaluated by `src/auditors/trees.rs`; the policy thresholds (0.2 / 0.5) are stored beside it. The dashboard's trace shows the network's neurons as before, plus the forest's starting value and the five inputs that moved it most (path attribution: each split gets the change in node value). Evidence and caveats are in `ml/README.md` and `docs/ML_ROADMAP.md`; the numbers in the sections below that say "network" describe the network alone.
+A second model, a 200-tree gradient-boosted forest (LightGBM, depth 6), reads the same 1,806 inputs. The verdict is the average of the two logits: `sigmoid((network logit + forest logit) / 2)`. The forest is exported to `src/ml/secret_trees.json` (flat arrays, 315 KB) and evaluated by `src/auditors/trees.rs`; the policy thresholds (0.2 / 0.5) are stored beside it. The dashboard's trace shows the network's neurons as before, plus the forest's starting value and the five inputs that moved it most (path attribution: each split gets the change in node value). Evidence and caveats are in `ml/README.md` and `docs/ML_ROADMAP.md`. The results, attack and unsure-band sections below describe the shipped detector (network and forest). The simpler-models, five-seeds and GitLab/CircleCI sections describe the network alone and say so.
 
 ## Training data, honestly
 
@@ -65,17 +67,19 @@ A second model, a 200-tree gradient-boosted forest (LightGBM, depth 6), reads th
 
 ## Measured results
 
-All numbers below use the same held-out test data for the previous ("shipped") model and the new one, and the real Rust
-code for the heuristic and the exact rules (`examples/secret_eval.rs`, `ml/secrets/evaluate.py`).
+All numbers below use the same held-out test data for the previous model and the shipped one (network and forest), and
+the real Rust code for the heuristic and the exact rules (`examples/secret_eval.rs`). The shipped row is measured with
+the whole check, looking inside wrapped values included (`ml/secrets/evaluate_ensemble.py`); the previous model's row
+comes from `ml/secrets/evaluate.py`.
 
 | held-out synthetic test | F1 | precision | recall | unseen-provider recall | false alarms per 1,000 generated look-alikes |
 |---|---|---|---|---|---|
 | original heuristic | 0.63 | 0.50 | 0.85 | 0.85 | 458 |
-| heuristic + exact rules | 0.69 | 0.58 | 0.85 | 0.84 | 335 |
+| heuristic + exact rules | 0.69 | 0.59 | 0.85 | 0.84 | 329 |
 | previous model | 0.81 | 0.78 | 0.85 | 0.88 | 137 |
-| **new model (this version)** | **0.94** | **0.94** | **0.95** | **0.93** | **35** |
+| **network and forest (this version)** | **0.96** | **0.97** | **0.95** | **0.93** | **18** |
 
-Recall on unseen providers is 0.96 for structured formats (a fixed prefix or layout) and 0.81 for keyword-style formats
+Recall on unseen providers is 0.95 for structured formats (a fixed prefix or layout) and 0.83 for keyword-style formats
 (a bare character class), against 0.63 for the previous model.
 
 Real workflow values, split by repository so that held-out repositories give an unbiased count:
@@ -83,16 +87,18 @@ Real workflow values, split by repository so that held-out repositories give an 
 | real values flagged | held-out test repos (2,875) | all repos (31,667) |
 |---|---|---|
 | original heuristic | 109 | 1,349 |
-| heuristic + exact rules | 59 | 701 |
+| heuristic + exact rules | 59 | 690 |
 | previous model | 1 | 6 |
-| new model | 5 | 10 |
+| network and forest | 4 | 9 |
 
-Every value the new model flags was labelled by hand (masked previews, shape, length and key name). Of the 10: 6 are
+Each of the 9 values flagged was judged by hand, again for this version, from its key name, masked preview and length.
+The verdicts match the earlier ones: all 9 are among the network's 10 flags, and the tenth, a PHP ini setting, was a
+false alarm that the forest removes. Of the 9: 6 are
 credential-looking values (two MinIO KMS test keys, one base64 secret that the original heuristic misses, and three
-Rails encryption keys used by a CI job; all are test-only keys but look exactly like real ones), 2 are false alarms
-(a regex and a PHP ini setting) and 2 are unclear. The previous model flagged 6, of which 3 were credential-looking
-and 2 were false alarms. Of 40 held-out-repository values that the original heuristic flagged and the new policy drops,
-none was a credential (one is a CI test database URL with the default password), and none of 17 unflagged values
+Rails encryption keys used by a CI job; all are test-only keys but look exactly like real ones), 1 is a false alarm
+(a regex) and 2 are unclear. The previous model flagged 6, of which 3 were credential-looking
+and 2 were false alarms. Of 40 held-out-repository values that the original heuristic flagged and the network's policy drops
+(the forest adds no flag to them), none was a credential (one is a CI test database URL with the default password), and none of 17 unflagged values
 under secret-sounding keys was a credential.
 
 ## Attacking it: disguised values (0.6.8)
@@ -144,7 +150,7 @@ comparable with the policy tables above, which add the name heuristic and the 0.
 | entropy only (random-looking means secret) | 0.62 | 0.64 | 0.61 | 0.54 | 142.6 | 83.7 |
 | logistic regression (a linear model) | 0.94 | 0.96 | 0.92 | 0.82 | 3.8 | 21.7 |
 | gradient-boosted trees | 0.97 | 0.98 | 0.96 | 0.88 | 1.4 | 8.8 |
-| **neural network (shipped)** | 0.95 | 0.98 | 0.93 | 0.89 | 2.4 | 11.3 |
+| **neural network (the shipped half)** | 0.95 | 0.98 | 0.93 | 0.89 | 2.4 | 11.3 |
 
 What this does and does not show:
 
@@ -153,7 +159,7 @@ What this does and does not show:
   formats it has never seen (0.82 against 0.89). The gain from the hidden layer is real, but it is a gain from using a
   non-linear model.
 - **Gradient-boosted trees match or beat the network on this data** (F1 0.97 against 0.95). The network was not shown
-  to be better than every alternative. It is the concept this project studies, its forward pass is a short dependency-free
+  to be better than every alternative, which led to the forest that now votes beside it. It is the concept this project studies, its forward pass is a short dependency-free
   Rust function checked against Python with golden vectors, and its weights ship as one small JSON file.
 - One run, one seed, trees with near-default settings and no confidence intervals, so a gap of a point or two is not
   evidence of a winner. (The network itself has since been trained five times; see the next section. The other models
@@ -161,13 +167,13 @@ What this does and does not show:
 - Key only (the old rule's information): F1 0.55 with 382 false alarms per 1,000 look-alikes. Value only: F1 0.95. The
   value carries most of the signal.
 
-## How stable is it? The same recipe, five times
+## How stable is the network? The same recipe, five times
 
-`python3 ml/secrets/seeds.py` trains the shipped recipe (including the hard-negative pass) five times with different
+These figures are the network alone, without the forest. `python3 ml/secrets/seeds.py` trains its recipe (including the hard-negative pass) five times with different
 seeds, on the same data, with the threshold again chosen on validation, and scores it with the same definitions as the
 baselines (results in `ml/results/secret_seeds.json`, shown in the dashboard's Evidence panel). The first run uses the
-seeds `train.py` uses and reproduces the shipped model's row exactly (F1 0.953, difference +0.000). Like the baselines,
-these are the **model alone at its own threshold**, not the shipped policy, so they are not comparable with the policy
+seeds `train.py` uses and reproduces the shipped network's row exactly (F1 0.953, difference +0.000). Like the baselines,
+these are the **network alone at its own threshold**, not the shipped policy, so they are not comparable with the policy
 tables.
 
 | | mean over 5 runs, plus or minus the standard deviation | range | 95% interval from resampling the test rows |
@@ -178,7 +184,7 @@ tables.
 | unseen-format recall | 0.884 ± 0.020 | 0.853 to 0.907 | 0.875 to 0.892 |
 | false alarms per 1,000 real values | 2.1 ± 0.5 | 1.4 to 2.4 | 0.8 to 3.8 |
 
-- F1 barely moves between runs, and the shipped model ranks 4th of 5, so it is not a lucky draw (it is slightly below
+- F1 barely moves between runs, and the shipped network ranks 4th of 5, so it is not a lucky draw (it is slightly below
   the average).
 - Recall on formats never seen in training is the least stable number: 0.853 to 0.907 across runs. Quote "about 0.88,
   give or take 0.02", not a single figure.
@@ -192,7 +198,7 @@ tables.
 
 ## Does it carry over to GitLab CI and CircleCI?
 
-The network was trained on GitHub Actions workflows only. Measured on 900 public GitLab CI and 900 CircleCI files
+The network was trained on GitHub Actions workflows only. Measured, before the forest was added, on 900 public GitLab CI and 900 CircleCI files
 (`ml/secrets/crossprovider.py`, details in [`ml/README.md`](../ml/README.md)), against the 1.75 flagged per 1,000 real
 GitHub values it never trained on: GitLab 33 of 3,825 distinct values (8.6 per 1,000, 4.9 times as often, 95% interval
 2.4 to 11.2), CircleCI 4 of 1,253 (1.8 times, 0.4 to 6.3). Against the planned "within 3x" gate both are
@@ -201,7 +207,8 @@ GitHub values it never trained on: GitLab 33 of 3,825 distinct values (8.6 per 1
 credential-shaped (dummy passwords and database URLs, one token that looks real); the rest are identifiers, regexes and
 names. The review found that key fingerprints (including SSH ones with colons) were not skipped; that is fixed, and
 the GitHub numbers and the weights did not change. The model was not retrained. The sample is found through GitHub and
-has no labelled positives.
+has no labelled positives. With the forest and one more exact filter, the same files give 7 GitLab flags (2 false
+alarms) and 2 CircleCI flags (none false) ([`ml/README.md`](../ml/README.md)).
 
 ## Your own labels
 
