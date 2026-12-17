@@ -1,6 +1,6 @@
 # `pipechecker why`: explain a failed build (0.7.0)
 
-Status: waiting for approval. Data checked 2026-12-17.
+Status: approved 2026-12-17. Data checked the same day.
 
 ## Intent
 
