@@ -1,0 +1,105 @@
+{
+  "order": ["timeout", "network", "permission", "dependency", "build", "test", "lint", "other"],
+  "hints": {
+    "timeout": "the job ran out of time, memory or disk. Raise the limit, or find the step that hangs or grows.",
+    "network": "a remote machine could not be reached or answered with an error. Rerun; if it repeats, check the address, proxy or rate limit.",
+    "permission": "access was refused. Check that the token or secret is set for this run and has the scope the step needs.",
+    "dependency": "a package could not be found or installed. Check its name and version, and that the lock file matches.",
+    "build": "the code did not compile or type-check. Fix the first error listed; later ones often follow from it.",
+    "test": "a test failed. Run the named test locally.",
+    "lint": "a style or format check failed. Run the same linter or formatter locally and apply its fixes.",
+    "other": "no known pattern. Read the lines above, starting from the first error."
+  },
+  "rules": {
+    "timeout": [
+      "timed out after",
+      "has exceeded the maximum (execution )?time",
+      "exceeded (the )?(time|timeout) limit",
+      "test (case )?timed out",
+      "exceeded timeout of",
+      "no output has been received in the last",
+      "out ?of ?memory",
+      "outofmemoryerror",
+      "no space left on device",
+      "exit (code|status):? 137",
+      "\\boom[- ]?killed"
+    ],
+    "network": [
+      "\\b(econnreset|econnrefused|etimedout|eai_again|enotfound)\\b",
+      "connection (timed out|reset|refused)",
+      "(read|connect|request|socket) ?timed ?out",
+      "could not resolve host",
+      "temporary failure in name resolution",
+      "tls handshake",
+      "ssl(error|_error| certificate problem)",
+      "\\b50[0234] (internal server error|bad gateway|service unavailable|gateway time-?out)",
+      "too many requests",
+      "rate limit exceeded",
+      "network (error|is unreachable)",
+      "failed to (fetch|download).*(timeout|connection|network)"
+    ],
+    "permission": [
+      "permission denied",
+      "\\beacces\\b",
+      "\\b(401|403)\\b.*(unauthori[sz]ed|forbidden)",
+      "(unauthori[sz]ed|forbidden).*\\b(401|403)\\b",
+      "resource not accessible by integration",
+      "authentication (failed|required)",
+      "bad credentials",
+      "(token|secret|password|api key) (is )?(not set|not provided|missing|required)",
+      "input required and not supplied: ?(token|password)"
+    ],
+    "dependency": [
+      "\\beresolve\\b",
+      "npm (error|err!) (404|code e404)",
+      "could not resolve dependenc",
+      "unable to resolve dependency tree",
+      "no matching (distribution|version|package)",
+      "could not find a version that satisfies",
+      "resolutionimpossible",
+      "version solving failed",
+      "failed to select a version",
+      "could not find artifact",
+      "could not resolve all (files|dependencies|artifacts)",
+      "modulenotfounderror",
+      "cannot find module",
+      "(checksum|integrity) (mismatch|check failed)",
+      "unable to locate package",
+      "package .* (not found|does not exist)"
+    ],
+    "build": [
+      "error\\[e[0-9]{4}\\]",
+      "could not compile",
+      "compilation (failed|error)",
+      "failed to compile",
+      "\\berror ts[0-9]{4}\\b",
+      "syntaxerror",
+      "cannot find symbol",
+      "undefined reference to",
+      "\\.(c|cc|cpp|h|go|java|kt|swift|cs)[:(][0-9]+.*\\berror\\b",
+      "type ?check(ing)? failed"
+    ],
+    "test": [
+      "assertionerror",
+      "assertion .*failed",
+      "test result: failed",
+      "tests? failed",
+      "failed tests?:",
+      "\\b[1-9][0-9]* (tests? )?(failed|failing)\\b",
+      "^\\s*--- fail:",
+      "^\\s*failed [^ ]+::",
+      "tests run: [0-9]+, failures: [1-9]",
+      "expected .* (but )?(got|received)"
+    ],
+    "lint": [
+      "\\b(eslint|flake8|pylint|rubocop|clippy|golangci-lint|checkstyle|ktlint|stylelint|shellcheck)\\b.*(error|fail|problem)",
+      "would reformat",
+      "code style issues",
+      "[0-9]+ problems? \\([0-9]+ errors?",
+      "diff in .*\\.rs",
+      "lint(ing)? (failed|errors?)",
+      "files? (were|was) (not )?(re)?formatted"
+    ],
+    "other": []
+  }
+}
