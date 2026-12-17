@@ -2855,6 +2855,28 @@ mod tests {
     }
 
     #[test]
+    fn x_on_a_wrapped_secret_never_shows_what_is_inside() {
+        let dir = Folder::new("explain-wrapped");
+        // RAW in base64, inside JSON: only reading inside finds it
+        let inner = "WGs5M2pEMDJtWnE4MUxwVzd2UnQ1UWE=";
+        dir.write(
+            "a.yml",
+            &with_secret().replace(RAW, &format!("'{{\"k\": \"{inner}\"}}'")),
+        );
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('x'));
+        let text = explain_text(&app);
+        assert!(text.contains("Found inside the value"), "{text}");
+        for secret in [RAW, inner] {
+            for window in secret.as_bytes().windows(6) {
+                let part = std::str::from_utf8(window).unwrap();
+                assert!(!text.contains(part), "{part} shown in {text}");
+            }
+        }
+    }
+
+    #[test]
     fn x_on_a_secret_shows_the_same_numbers_as_the_detector_trace() {
         use crate::auditors::secret_model;
         let dir = Folder::new("explain-secret");

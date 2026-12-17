@@ -10,7 +10,7 @@ Why so strict: the experiments already in `ml/` mostly failed their own tests.
 
 | Experiment | Result | Why it did not ship |
 |---|---|---|
-| Secret detector (PC006) | shipped | F1 0.63 to 0.94 on the held-out test; 1,349 to 10 flagged real values on 3,300 public workflows |
+| Secret detector (PC006) | shipped | F1 0.63 to 0.96 on the held-out test; 1,349 to 9 flagged real values on 3,300 public workflows |
 | Graph network as a second opinion on every rule | not shipped | its labels were PipeChecker's own rules, so it can only imitate the linter; of 60 judged disagreements, 50 were model errors and 1 was a linter miss |
 | Anomaly scoring of workflows | not shipped | it measured size and rare words, not misconfiguration |
 | Repo-norm drift (flag a workflow that differs from its own folder, planned PC030) | not shipped | volume was fine (7.3% of workflows) but a blind review found only 29% of flags were accidental against a 65% bar, and near-miss controls were accidental more often (46%); the causes (SHA against tag, pinned against latest, files that push) are rule design, not a model gap. Round 2 (A1 and A4 only, rule fixed, unreviewed half) met the pooled bar at 93.8% accidental, but controls were 100% accidental, A1 had 19 flags against a minimum of 20, one reviewer labelled everything, and some labels deviated from the rubric; A4 shipped instead as an opt-in plain rule, PC030 (off by default, no precision gate; 31% of corpus files would be flagged) |

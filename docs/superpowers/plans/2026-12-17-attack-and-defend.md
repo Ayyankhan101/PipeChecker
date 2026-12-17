@@ -23,6 +23,8 @@ Work on `develop`. Each task ends with its tests passing and a commit.
 
 Outcome: the bars failed, so no `char_model.rs` was added and `charcnn.py` does its own judging.
 
+Not done: the Evidence page is unchanged (no `proof.json` rebuild), and no golden file ties the live page's unsure mark to the Rust one; both read the band from `secret_trees.json`.
+
 ## Task 4: attacker
 - `examples/secret_eval.rs` already scores records line by line; the attacker drives it.
 - `ml/secrets/attacker.py`: moves, evolution, random-search control, the plain unwrap rule.

@@ -179,6 +179,8 @@ And on the held-out test, where the right answers are known:
 | F1 on the held-out test | 0.63 | 0.94 |
 | Cost | | about 20 µs per value, 855 KB inside the binary |
 
+*(The real-value, look-alike and F1 figures here were measured on the network alone. The shipped network plus forest flags 9 of the real values, raises 18 false alarms per 1,000 look-alikes and scores F1 0.96.)*
+
 **A neural network is not obviously the right tool here, and the repo says so.** On the same data, gradient-boosted trees score a little higher than the shipped network, and logistic regression is close:
 
 <p align="center">
