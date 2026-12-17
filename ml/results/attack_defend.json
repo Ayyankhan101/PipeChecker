@@ -1,0 +1,161 @@
+{
+ "plain_catch_rate": {
+  "attack_set": 0.96,
+  "held_out": 0.955
+ },
+ "search": {
+  "evolved": [
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "random": [
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "evolved_better_in": 0
+ },
+ "share_of_misses_from_exact_skips": 1.0,
+ "strongest_disguises": [
+  {
+   "moves": [
+    "base64",
+    "bearer",
+    "connection_string"
+   ],
+   "miss_rate": 1.0
+  },
+  {
+   "moves": [
+    "base64",
+    "bearer",
+    "double_quotes"
+   ],
+   "miss_rate": 1.0
+  },
+  {
+   "moves": [
+    "base64",
+    "bearer",
+    "json"
+   ],
+   "miss_rate": 1.0
+  },
+  {
+   "moves": [
+    "base64",
+    "bearer",
+    "single_quotes"
+   ],
+   "miss_rate": 1.0
+  },
+  {
+   "moves": [
+    "base64",
+    "bearer",
+    "token_equals"
+   ],
+   "miss_rate": 1.0
+  },
+  {
+   "moves": [
+    "base64",
+    "bearer",
+    "url_password"
+   ],
+   "miss_rate": 1.0
+  },
+  {
+   "moves": [
+    "base64",
+    "double_quotes",
+    "json"
+   ],
+   "miss_rate": 1.0
+  },
+  {
+   "moves": [
+    "base64",
+    "json"
+   ],
+   "miss_rate": 1.0
+  },
+  {
+   "moves": [
+    "base64",
+    "json",
+    "double_quotes"
+   ],
+   "miss_rate": 1.0
+  },
+  {
+   "moves": [
+    "base64",
+    "json",
+    "single_quotes"
+   ],
+   "miss_rate": 1.0
+  }
+ ],
+ "detectors": {
+  "built": {
+   "f1": 0.9584942084942085,
+   "precision": 0.9668938656280428,
+   "recall": 0.9502392344497608,
+   "unseen_provider_recall": 0.9313953488372093,
+   "real_held_out_flags": 9,
+   "catch_rate": 0.0,
+   "catch_rate_per_seed": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "hardened": {
+   "f1": 0.9527464619812904,
+   "precision": 0.9552669552669553,
+   "recall": 0.9502392344497608,
+   "unseen_provider_recall": 0.9025581395348837,
+   "real_held_out_flags": 8,
+   "catch_rate": 0.0,
+   "catch_rate_per_seed": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "unwrap_rule": {
+   "f1": 0.9584942084942085,
+   "precision": 0.9668938656280428,
+   "recall": 0.9502392344497608,
+   "unseen_provider_recall": 0.9316279069767441,
+   "real_held_out_flags": 9,
+   "catch_rate": 0.7654500000000001,
+   "catch_rate_per_seed": [
+    0.799,
+    0.7077500000000001,
+    0.78525,
+    0.73825,
+    0.797
+   ]
+  },
+  "shipped": {
+   "f1": 0.9584942084942085,
+   "precision": 0.9668938656280428,
+   "recall": 0.9502392344497608,
+   "unseen_provider_recall": 0.9316279069767441,
+   "real_held_out_flags": 9,
+   "catch_rate": 0.7654500000000001
+  }
+ },
+ "ships": "unwrap_rule"
+}

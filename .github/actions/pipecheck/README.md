@@ -18,7 +18,7 @@ jobs:
       - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
 ```
 
-Pin to a release tag (for example `@v0.6.7`) instead of `@main` if you want updates only when you choose.
+Pin to a release tag (for example `@v0.6.8`) instead of `@main` if you want updates only when you choose.
 
 ## Inputs
 

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-17
+
+The secret check (PC006) looks inside disguised values, says when it is unsure and explains its score more precisely. It can report secrets it used to miss.
+
+### Added
+- PC006 reads inside a value that raises nothing as written: quotes, `Bearer`/`Basic`/`token=` prefixes, percent, base64 and hex encoding, URL passwords and query values, connection strings and JSON, up to three layers. The message says "found inside an encoded or wrapped value". On the disguises it was attacked with it catches 76.5%, against 0% before; on the test data and 8,067 GitLab and 3,552 CircleCI values no new flags.
+- An unsure band from split conformal prediction (scores 0.048 to 0.320), shown in the `x` view of `pipechecker tui`, the dashboard and the live page. It changes no alarm.
+- The `x` view draws which positions of the value pushed the score up, without showing the characters.
+
+### Changed
+- The score explanation hides four characters at a time instead of fixed pieces, and covers 128 characters instead of 48.
+- The dashboard's "unsure: your call" tag now means the score is in the unsure band, not within 0.15 of the alarm bar.
+
 ## [0.6.7] - 2026-12-16
 
 One new rule, off by default. Nothing that ran before changes unless you turn it on.

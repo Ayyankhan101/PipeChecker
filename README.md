@@ -143,12 +143,16 @@ A name-based rule flags `TOKEN_URL: https://…/token` and misses a random-looki
 ```mermaid
 flowchart TD
   V["env: / with: value"] --> F{"exact filters match?<br/>empty · reference · number · version · path · text · hash"}
-  F -- yes --> S["skip"]
+  F -- yes --> U
   F -- no --> N["character pieces + 14 numbers<br/>64 neurons + 200 trees, score 0 to 1"]
   N --> R{"name looks secret AND score ≥ 0.2<br/>OR score ≥ 0.5"}
   R -- yes --> A["PC006 alarm"]
-  R -- no --> Q["quiet"]
+  R -- no --> U{"anything inside?<br/>base64 · hex · percent · quotes · URL · connection string · JSON"}
+  U -- "yes: judge it the same way" --> F
+  U -- no --> Q["quiet"]
 ```
+
+A score in the unsure band (4.8% to 32%) is marked as worth a person's look. Disguised credentials went from 0% to 76.5% caught in 0.6.8 on the disguises it was attacked with ([details](docs/ML_SECRET_DETECTOR.md#attacking-it-disguised-values-068)).
 
 What it changes on 3,300 real public workflows (31,667 values):
 
@@ -174,6 +178,8 @@ And on the held-out test, where the right answers are known:
 | False alarms per 1,000 look-alikes (held-out test) | 458 | 35 |
 | F1 on the held-out test | 0.63 | 0.94 |
 | Cost | | about 20 µs per value, 855 KB inside the binary |
+
+*(The real-value, look-alike and F1 figures here were measured on the network alone. The shipped network plus forest flags 9 of the real values, raises 18 false alarms per 1,000 look-alikes and scores F1 0.96.)*
 
 **A neural network is not obviously the right tool here, and the repo says so.** On the same data, gradient-boosted trees score a little higher than the shipped network, and logistic regression is close:
 
@@ -216,7 +222,7 @@ PC006 combines a 64-neuron network with a 200-tree forest. The experiments in [`
   </picture>
 </p>
 
-The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. On 900 files of each it flagged 4 of 1,253 CircleCI values and 33 of 3,825 GitLab values, about 2 and 5 times the rate on GitHub values it never trained on, with intervals too wide to pass or fail the planned 3x gate (half the GitLab flags come from one file). The write-up says what the flags were, and a gap it exposed in the exact filters (key fingerprints) is fixed; the model was not retrained. After the forest and further exact filters (v0.6.4), a review of 2,000 GitLab CI and 2,064 CircleCI files found five false alarms among 8,067 GitLab values and none among 3,552 CircleCI values. The `permissions:` suggester was tried next: a learned model did not clear its gate against a plain table (0.483 against 0.449 exact match, 0.05 needed), so PC014 now names the permissions a job needs at least from a lookup table, and says it is not ML. After that, the tree forest added to the network for the secret check beat the network alone on held-out data and shipped. A per-team head fitted from your own verdicts is built and opt-in (`pipechecker train-feedback`), but has only been checked on simulated users. A script-risk model and a graph model failed their gates, so the exact rule PC029 stays. Flagging a workflow that differs from the rest of its folder failed a blind review; its one useful piece, a checkout without `persist-credentials: false`, shipped in 0.6.7 as the plain, off-by-default rule PC030, with no model behind it.
+The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two stages are done: findings the model decides now carry its score (`ml_score` in JSON, `rank` in SARIF), and the model was measured on 250 GitLab CI and 250 CircleCI files. On 900 files of each it flagged 4 of 1,253 CircleCI values and 33 of 3,825 GitLab values, about 2 and 5 times the rate on GitHub values it never trained on, with intervals too wide to pass or fail the planned 3x gate (half the GitLab flags come from one file). The write-up says what the flags were, and a gap it exposed in the exact filters (key fingerprints) is fixed; the model was not retrained. After the forest and further exact filters (v0.6.4), a review of 2,000 GitLab CI and 2,064 CircleCI files found five false alarms among 8,067 GitLab values and none among 3,552 CircleCI values. The `permissions:` suggester was tried next: a learned model did not clear its gate against a plain table (0.483 against 0.449 exact match, 0.05 needed), so PC014 now names the permissions a job needs at least from a lookup table, and says it is not ML. After that, the tree forest added to the network for the secret check beat the network alone on held-out data and shipped. A per-team head fitted from your own verdicts is built and opt-in (`pipechecker train-feedback`), but has only been checked on simulated users. A script-risk model and a graph model failed their gates, so the exact rule PC029 stays. Flagging a workflow that differs from the rest of its folder failed a blind review; its one useful piece, a checkout without `persist-credentials: false`, shipped in 0.6.7 as the plain, off-by-default rule PC030, with no model behind it. In 0.6.8 the secret check was attacked with disguised values: retraining did not help and a plain unwrapping rule did, and a character network added as a third voter failed its gate.
 
 ## What it checks
 

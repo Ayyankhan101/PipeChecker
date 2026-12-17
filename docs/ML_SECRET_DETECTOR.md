@@ -14,7 +14,13 @@ PipeChecker's hardcoded-secret rule (PC006) combines exact rules with a small ne
    (0.2), or when the score alone is at least `sure_threshold` (0.5). Both thresholds are stored in
    `src/ml/secret_model.json` next to the weights, chosen on validation data. Messages show the score.
 
-Set `ml_secret_detection: false` in `.pipecheckerrc.yml` to get the original heuristic back (without `with:` inputs).
+4. **Inside the value** (`src/auditors/unwrap.rs`, since 0.6.8): a value that raises nothing as written is unwrapped and
+   decoded, and each thing found is judged by steps 1 to 3 under the same key: quotes, `Bearer`/`Basic`/`token=`
+   prefixes, percent encoding, base64 (standard and URL), hex, the password and query values of a URL, connection
+   strings and JSON objects, up to three layers. An alarm found this way says so in its message.
+
+Set `ml_secret_detection: false` in `.pipecheckerrc.yml` to get the original heuristic back (without `with:` inputs
+and without looking inside values).
 
 ## The model
 
@@ -89,6 +95,43 @@ and 2 were false alarms. Of 40 held-out-repository values that the original heur
 none was a credential (one is a CI test database URL with the default password), and none of 17 unflagged values
 under secret-sounding keys was a credential.
 
+## Attacking it: disguised values (0.6.8)
+
+`ml/secrets/attacker.py` hides known credentials the ways listed above (up to three wraps) and searches for the
+combinations the detector misses; the 20 worst found against 100 training secrets are then applied to 200 secrets of
+providers it never trained on (`ml/secrets/harden.py`, five seeds, numbers in `ml/results/attack_defend.json`).
+
+| On the worst disguises | caught | test F1 | unseen-provider recall | real held-out values flagged |
+|---|---|---|---|---|
+| 0.6.7 | 0% | 0.958 | 0.932 | 9 of 5,707 |
+| Network and forest retrained on disguised values | 0% | 0.953 | 0.903 | 8 |
+| Unwrapping rule (shipped in 0.6.8) | 76.5% (71% to 80% by seed) | 0.958 | 0.932 | 9 |
+
+- The values it did not catch in 0.6.7 were not judged wrongly by the models: the exact rules skipped the wrapper (text
+  with spaces, for example) before a model saw it. That is why retraining did nothing and reading inside does.
+- The rule and the attacker were written by the same person against the same list of wrappings, so 76.5% flatters it.
+  A wrapping that is not on the list (split in two, reversed, compressed, encrypted, more than three layers) still gets
+  through.
+- The attacker evolves its disguises, but it did no better than random search (better in 0 of 5 seeds): the space of
+  wrappings is small enough to sample.
+- On the GitLab CI and CircleCI files the rule added no flag (14 and 3 flags, 5 and 0 reviewed false alarms, as before).
+
+A second idea, a small character convolution network as a third voter, was tried and **not shipped**
+(`ml/secrets/charcnn.py`, `ml/results/char_model.json`): the bar was at least one point of unseen-provider recall on
+average over five seeds and no seed below the baseline; it gained 0.09 points and two seeds fell below.
+
+## When it is unsure (0.6.8)
+
+`ml/secrets/conformal.py` picks two scores by split conformal prediction on half of the validation data, so that on data
+like it at least 95% of secrets score at or above the lower one (0.048) and at least 95% of harmless values at or below
+the upper one (0.320). A score between them is marked unsure in the terminal's `x` view, the dashboard and the live page.
+On the test split the coverage was 94.8% for secrets and 95.4% for harmless values, and 0.04% of real held-out values
+fall inside. The mark does not change any alarm.
+
+What it buys is a stated coverage, not a shorter review list: at the same list size (338 test values) the band holds 107
+of the 165 mistakes, and simply taking the values nearest the alarm bar holds 106. The coverage is not promised for
+credential formats or projects unlike the calibration data.
+
 ## Why a neural network? Simpler models on the same data
 
 `python3 ml/secrets/baselines.py` trains other models on the same rows, features, sample weights, hard-negative mining
@@ -162,9 +205,8 @@ has no labelled positives.
 
 ## Your own labels
 
-The dashboard's Secret check tab has **Real secret** and **Not a secret** buttons for every value. Values the brain
-scores within 0.15 of the alarm bar that applies to them (0.2 when the key name sounds secret, 0.5 otherwise) carry an
-"unsure: your call" tag; `/unsure` in the terminal lists them nearest first and `/labels` shows what has been saved.
+The dashboard's Secret check tab has **Real secret** and **Not a secret** buttons for every value. Values whose score is in
+the unsure band (see [When it is unsure](#when-it-is-unsure-068)) carry an "unsure: your call" tag; `/unsure` in the terminal lists them nearest first and `/labels` shows what has been saved.
 
 Each verdict is one JSON line in `~/.pipechecker/feedback.jsonl` (mode 600). The line holds the model's input features
 (the hashed sparse entries and the 14 numbers), the key name, place, job, file path, the brain's score and flags, and
@@ -205,11 +247,16 @@ upgrade.
 
 ## Why this score
 
-In the dashboard's Test a value panel (and with `/why NAME value` in the terminal) each character of a typed value is
-shaded by what changes if it is removed, and the name and the value are scored with a neutral stand-in to show how much
-each contributes. This describes what the model does with that input, not proof of why a human would call the value a
-secret, it only covers the first 48 characters, and it is only offered for values you type. Values from your files stay
-masked everywhere.
+The score is explained by hiding the value four characters at a time, one step along each time, and giving every
+character the average drop of the scores of the windows that covered it. The terminal's `x` view draws this as one row
+of bars (`▁` to `█`, `·` for no push towards "secret"), and the dashboard and the live page shade the characters of a
+typed value. For a value from your files only the positions are shown, never the characters. It covers the first 128
+characters. For an alarm found inside a wrapper, the terminal view explains the part inside.
+
+On 200 test cases with a known token planted in harmless text, the strongest character fell inside the token in 84.5%,
+against 78.5% for the earlier method (removing fixed pieces) and 59.6% for a random position
+(`ml/secrets/explain_eval.py`, `ml/results/explain.json`). It describes what the model does with that input, not why a
+person would call the value a secret.
 
 ## Limits
 
@@ -222,5 +269,6 @@ masked everywhere.
 - Plain hex keys and UUIDs are indistinguishable from commit hashes and run IDs without more context, and
   identifier-like values (client IDs, node IDs) can still be flagged.
 - Passphrases containing spaces are skipped by the exact rules.
+- A secret split over two values, reversed, compressed or encrypted is not found.
 - The `with:` check is new coverage; it only runs when the detector is on.
 - Credits: credential formats come from the gitleaks project's community rules (MIT licence, (c) 2019 Zachary Rice).

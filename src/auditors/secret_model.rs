@@ -59,6 +59,9 @@ struct ForestFile {
     threshold: f32,
     confirm_threshold: f32,
     sure_threshold: f32,
+    /// The scores between these two are "unsure" (`ml/secrets/conformal.py`).
+    unsure_low: f32,
+    unsure_high: f32,
     trees: Vec<Tree>,
 }
 
@@ -67,6 +70,7 @@ struct Ensemble {
     threshold: f32,
     confirm: f32,
     sure: f32,
+    unsure: (f32, f32),
 }
 
 static ENSEMBLE: OnceLock<Ensemble> = OnceLock::new();
@@ -83,6 +87,7 @@ fn ensemble() -> &'static Ensemble {
             threshold: f.threshold,
             confirm: f.confirm_threshold,
             sure: f.sure_threshold,
+            unsure: (f.unsure_low, f.unsure_high),
         }
     })
 }
@@ -100,6 +105,18 @@ pub fn confirm_threshold() -> f32 {
 /// A value the heuristic does not suspect is still flagged when the score is at least this high.
 pub fn sure_threshold() -> f32 {
     ensemble().sure
+}
+
+/// The band of scores the detector cannot place: split conformal prediction at 95% coverage per class. It holds for
+/// values like the ones it was calibrated on, not for token formats never seen.
+pub fn unsure_band() -> (f32, f32) {
+    ensemble().unsure
+}
+
+/// Whether `score` falls in [`unsure_band`].
+pub fn is_unsure(score: f32) -> bool {
+    let (low, high) = unsure_band();
+    (low..=high).contains(&score)
 }
 
 fn fnv1a(text: &str) -> u64 {
@@ -405,6 +422,42 @@ pub fn network_score(key: &str, value: &str, where_: &str) -> f32 {
     sigmoid(forward(key, value, where_).z)
 }
 
+/// Characters removed at a time by [`explain_positions`].
+const EXPLAIN_WINDOW: usize = 4;
+/// Positions [`explain_positions`] covers; the features read no further.
+const EXPLAIN_CHARS: usize = 128;
+
+/// How much each character of `value` holds the score up: a window of four characters is removed, one step at a time,
+/// and each position gets the mean drop over the windows that covered it. Positive pushes towards "secret". It returns
+/// numbers only, never the characters.
+pub fn explain_positions(key: &str, value: &str, where_: &str) -> Vec<f32> {
+    let chars: Vec<char> = value.chars().collect();
+    if chars.is_empty() {
+        return Vec::new();
+    }
+    let size = EXPLAIN_WINDOW.min((chars.len() - 1).max(1));
+    let covered = chars.len().min(EXPLAIN_CHARS);
+    let full = score(key, value, where_);
+    let mut total = vec![0.0_f32; covered];
+    let mut count = vec![0_u32; covered];
+    for start in 0..=covered - size {
+        let rest: String = chars[..start]
+            .iter()
+            .chain(&chars[start + size..])
+            .collect();
+        let drop = full - score(key, &rest, where_);
+        for i in start..start + size {
+            total[i] += drop;
+            count[i] += 1;
+        }
+    }
+    total
+        .iter()
+        .zip(&count)
+        .map(|(t, &c)| t / c.max(1) as f32)
+        .collect()
+}
+
 const DENSE_NAMES: [&str; N_DENSE] = [
     "length",
     "variety (entropy)",
@@ -448,6 +501,10 @@ pub struct Trace {
     pub user_shift: f32,
     /// The verdict: the average of the two logits plus `user_shift`, through the sigmoid.
     pub score: f32,
+    /// The score is in [`unsure_band`]: worth asking a person.
+    pub unsure: bool,
+    /// These are the parts for something found inside the value, not for the value as written.
+    pub wrapped: bool,
 }
 
 /// One input that moved the forest's score, by how much (positive pushes toward "secret").
@@ -504,6 +561,8 @@ pub fn trace(key: &str, value: &str, where_: &str) -> Trace {
         forest_top,
         user_shift,
         score: sigmoid((f.z + forest_z) / 2.0 + user_shift),
+        unsure: is_unsure(sigmoid((f.z + forest_z) / 2.0 + user_shift)),
+        wrapped: false,
     }
 }
 
@@ -597,5 +656,39 @@ mod tests {
             let s = score("", v, "with");
             assert!((0.0..=1.0).contains(&s));
         }
+    }
+
+    #[test]
+    fn the_explanation_is_hottest_on_the_planted_secret() {
+        let token = "Xk93jD02mZq81LpW7vRt5Qa";
+        let value = format!("deploy-{token}-production");
+        let heat = explain_positions("API_KEY", &value, "env-job");
+        assert_eq!(heat.len(), value.chars().count());
+        let hottest = (0..heat.len())
+            .max_by(|&a, &b| heat[a].total_cmp(&heat[b]))
+            .unwrap();
+        assert!(
+            (7..7 + token.len()).contains(&hottest),
+            "{hottest}: {heat:?}"
+        );
+    }
+
+    #[test]
+    fn the_explanation_handles_short_long_and_multibyte_values() {
+        assert!(explain_positions("API_KEY", "", "with").is_empty());
+        assert_eq!(explain_positions("API_KEY", "a", "with").len(), 1);
+        assert_eq!(explain_positions("API_KEY", "né€", "with").len(), 3);
+        assert_eq!(
+            explain_positions("API_KEY", &"ab1".repeat(100), "with").len(),
+            128
+        );
+    }
+
+    #[test]
+    fn the_unsure_band_lies_between_the_two_sure_ends() {
+        let (low, high) = unsure_band();
+        assert!(0.0 < low && low < high && high < 1.0, "{low} {high}");
+        assert!(is_unsure((low + high) / 2.0));
+        assert!(!is_unsure(low / 2.0) && !is_unsure((high + 1.0) / 2.0));
     }
 }

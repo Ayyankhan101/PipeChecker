@@ -54,7 +54,9 @@ const TABLE: &[(&str, &str, &str)] = &[
              Detection uses a small neural network and a tree forest embedded in pipechecker \
              (a multilayer perceptron and gradient-boosted trees over character patterns of \
              the value, trained offline; their scores are averaged) together with \
-             exact rules that skip references, numbers, versions and hashes. It also checks \
+             exact rules that skip references, numbers, versions and hashes. A value that raises nothing as written is also unwrapped and decoded (quotes, bearer and \
+             token prefixes, percent, base64, hex, URL, connection string, JSON; three layers) and judged \
+             again. It also checks \
              action inputs (with:). The score is shown in the message. Turn it off with \
              'ml_secret_detection: false' in .pipecheckerrc.yml to use the original heuristic. \
              See docs/ML_SECRET_DETECTOR.md.",

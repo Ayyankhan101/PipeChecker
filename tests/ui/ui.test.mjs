@@ -165,7 +165,7 @@ group('secret check and verdicts', (t) => {
     assert.equal(await t.page.$$eval('.vr', (r) => r[0].querySelectorAll('.fbtn').length), 2);
   });
 
-  it('tags the two values near the alarm bar of unsure.yml', async () => {
+  it('tags the two unsure values of unsure.yml', async () => {
     await pick(t.page, 'unsure.yml');
     await t.page.click('#tPass');
     await t.page.waitForSelector('.vr');

@@ -1051,6 +1051,13 @@ impl App {
             format!("  network   {}   64 hidden units", pct(trace.z)),
             format!("  forest    {}   200 trees", pct(trace.forest_z)),
         ];
+        if trace.wrapped {
+            out.insert(
+                0,
+                "Found inside the value (decoded or unwrapped); what follows is about that part."
+                    .into(),
+            );
+        }
         if trace.user_shift != 0.0 {
             out.push(format!(
                 "  team head shifts the combined logit by {:+.2} (ml_user_weights)",
@@ -1063,9 +1070,30 @@ impl App {
             100.0 * secret_model::confirm_threshold(),
             100.0 * secret_model::sure_threshold()
         ));
+        let (low, high) = secret_model::unsure_band();
+        out.push(format!(
+            "Unsure band {:.0}% to {:.0}% (95% coverage on data like the training data): this one is {}.",
+            100.0 * low,
+            100.0 * high,
+            if trace.unsure {
+                "inside it, so press v and give your verdict"
+            } else {
+                "outside it"
+            }
+        ));
         out.push("The forest looked mostly at (+ toward secret, - toward not):".into());
         for r in &trace.forest_top {
             out.push(format!("  {:+.2}  {}", r.push, r.input));
+        }
+        if let Some(heat) = gui_ops::heat_of(&source, &target) {
+            out.push(
+                "Where in the value: one mark per character, taller pushes toward secret.".into(),
+            );
+            out.extend(
+                heat_marks(&heat)
+                    .chunks(60)
+                    .map(|row| format!("  {}", row.iter().collect::<String>())),
+            );
         }
         out
     }
@@ -1772,6 +1800,21 @@ pub fn run(target: Option<&str>, baseline: Option<&str>) -> io::Result<()> {
             }
         }
     }
+}
+
+/// Heat as bar characters: position by position, never the value itself.
+fn heat_marks(heat: &[f32]) -> Vec<char> {
+    const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let max = heat.iter().fold(1e-6_f32, |m, &d| m.max(d));
+    heat.iter()
+        .map(|&d| {
+            if d < 0.005 {
+                '·'
+            } else {
+                BARS[(d / max * 7.0).round() as usize]
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -2812,6 +2855,28 @@ mod tests {
     }
 
     #[test]
+    fn x_on_a_wrapped_secret_never_shows_what_is_inside() {
+        let dir = Folder::new("explain-wrapped");
+        // RAW in base64, inside JSON: only reading inside finds it
+        let inner = "WGs5M2pEMDJtWnE4MUxwVzd2UnQ1UWE=";
+        dir.write(
+            "a.yml",
+            &with_secret().replace(RAW, &format!("'{{\"k\": \"{inner}\"}}'")),
+        );
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        select(&mut app, "PC006");
+        app.key(KeyCode::Char('x'));
+        let text = explain_text(&app);
+        assert!(text.contains("Found inside the value"), "{text}");
+        for secret in [RAW, inner] {
+            for window in secret.as_bytes().windows(6) {
+                let part = std::str::from_utf8(window).unwrap();
+                assert!(!text.contains(part), "{part} shown in {text}");
+            }
+        }
+    }
+
+    #[test]
     fn x_on_a_secret_shows_the_same_numbers_as_the_detector_trace() {
         use crate::auditors::secret_model;
         let dir = Folder::new("explain-secret");
@@ -2848,6 +2913,21 @@ mod tests {
         // the value is masked, never whole
         assert!(!text.contains(RAW) && !text.contains(&RAW[..8]), "{text}");
         assert!(text.contains("Xk93"), "{text}");
+        // one mark per character of the value, and no character of it
+        let marks = text
+            .lines()
+            .skip_while(|l| !l.starts_with("Where in the value"))
+            .nth(1)
+            .unwrap();
+        assert_eq!(
+            marks.trim_start().chars().count(),
+            RAW.chars().count(),
+            "{marks}"
+        );
+        assert!(
+            marks.trim_start().chars().all(|c| "·▁▂▃▄▅▆▇█".contains(c)),
+            "{marks}"
+        );
     }
 
     #[test]

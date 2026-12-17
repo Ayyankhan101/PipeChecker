@@ -382,6 +382,7 @@ const SKIP={pattern:'a regular expression',public:'a public value (address, plai
 function reason(v){if(v.path==='skipped')return 'Skipped: it is '+(SKIP[v.skip_reason]||v.skip_reason)+', never a password.';
   if(v.path==='confirmed')return 'The name sounds secret, so the brain only needs '+Math.round((S.proof?S.proof.evidence.thresholds.confirm:.2)*100)+'% to raise the alarm.';
   if(v.path==='sure')return 'The name looks harmless, but the value looks like a key: the brain is sure on its own.';
+  if(v.path==='wrapped')return 'Found inside the value: after decoding or unwrapping it, what is inside looks like a key.';
   if(v.path==='passed')return 'The brain looked at the value and was not convinced.';
   if(v.path==='heuristic')return 'The brain is switched off in this folder, so the old rule decides.';return''}
 function find(v){const re=new RegExp('^\\s*(?:-\\s*)?'+v.key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*:');const out=[];S.src[S.sel].split('\n').forEach((t,k)=>{if(re.test(t))out.push(k+1)});return out.slice(0,1)}
@@ -420,7 +421,8 @@ async function lab(){const key=$('#lk').value.trim(),value=$('#lv').value;const 
   b.hidden=false;b.className='badge '+(r.flagged?'bad':'ok');b.innerHTML=ic(r.flagged?'x':'check')+' '+(r.flagged?'Alarm':'Not flagged');
   const c=$('#lCmp');c.replaceChildren();c.append(h('span','h','Old rule'),h('span','h','The brain'));
   const o=h('b','',r.old?'alarm':'quiet');o.style.color=r.old?'var(--bad)':'var(--ok)';const w=h('b','',r.flagged?'alarm':'quiet');w.style.color=r.flagged?'var(--bad)':'var(--ok)';c.append(o,w);
-  $('#lWhy').textContent=r.skip?'Skipped before the brain looked: it is '+(SKIP[r.skip]||r.skip)+'.':r.path==='confirmed'?`The name sounds secret, so the alarm bar is ${Math.round(r.confirm*100)}%.`:r.path==='sure'?`The name looks harmless, but the brain is more than ${Math.round(r.sure*100)}% sure.`:`The alarm bar is ${Math.round(r.confirm*100)}% for names that sound secret and ${Math.round(r.sure*100)}% for the rest.`}
+  $('#lWhy').textContent=r.path==='wrapped'?`Not flagged as written, but what is wrapped or encoded inside it scores ${Math.round(r.inside*100)}%. The numbers above are for the value as written.`:r.skip?'Skipped before the brain looked: it is '+(SKIP[r.skip]||r.skip)+'.':r.path==='confirmed'?`The name sounds secret, so the alarm bar is ${Math.round(r.confirm*100)}%.`:r.path==='sure'?`The name looks harmless, but the brain is more than ${Math.round(r.sure*100)}% sure.`:`The alarm bar is ${Math.round(r.confirm*100)}% for names that sound secret and ${Math.round(r.sure*100)}% for the rest.`;
+  if(t&&t.unsure&&!r.skip)$('#lWhy').textContent+=' The brain is unsure here: at this score it cannot tell the two apart reliably, so judge it yourself.'}
 $('#lk').oninput=$('#lv').oninput=()=>{$$('#presets button').forEach(b=>b.setAttribute('aria-pressed','false'));clearTimeout(labT);labT=setTimeout(lab,150)};
 $('#labBtn').onclick=async()=>{try{const p=await proof(),pr=$('#presets');if(!pr.children.length)p.presets.forEach(x=>{const b=h('button','',x.label);b.onclick=()=>{$('#lk').value=x.key;$('#lv').value=x.value;$$('#presets button').forEach(y=>y.setAttribute('aria-pressed',String(y===b)));lab()};pr.append(b)});
   $('#lab').showModal();if(!$('#lk').value&&pr.children[0])pr.children[0].click()}catch(e){alert(e.message)}};
@@ -507,7 +509,7 @@ const RUN={
   async test(a){const m=/^(\S+)\s+([\s\S]+)$/.exec(a||'');if(!m)return tl('err','Usage: /test <NAME> <value>   for example /test DEPLOY_PASSWORD hunter2');
     try{const r=await api('/api/brain',{key:m[1],value:m[2],place:'env-job'}),t=r.trace;tl('dim',`# the brain on ${m[1]} = ${r.preview||'(empty)'}`);
       tl(r.flagged?'err':'ok',`  old rule: ${r.old?'ALARM':'quiet'}   brain: ${r.flagged?'ALARM':'quiet'}${t&&!r.skip?'   score '+Math.round(t.score*100)+'%':''}`);
-      tl('dim','  '+(r.skip?'skipped before the brain looked: it is '+(SKIP[r.skip]||r.skip):r.path==='confirmed'?`the name sounds secret, so the alarm bar is ${Math.round(r.confirm*100)}%`:r.path==='sure'?`the name looks harmless, but the brain is more than ${Math.round(r.sure*100)}% sure`:`the alarm bar is ${Math.round(r.confirm*100)}% for names that sound secret, ${Math.round(r.sure*100)}% for the rest`));
+      tl('dim','  '+(r.path==='wrapped'?`something wrapped or encoded inside it scores ${Math.round(r.inside*100)}%`:r.skip?'skipped before the brain looked: it is '+(SKIP[r.skip]||r.skip):r.path==='confirmed'?`the name sounds secret, so the alarm bar is ${Math.round(r.confirm*100)}%`:r.path==='sure'?`the name looks harmless, but the brain is more than ${Math.round(r.sure*100)}% sure`:`the alarm bar is ${Math.round(r.confirm*100)}% for names that sound secret, ${Math.round(r.sure*100)}% for the rest`));
       if(t&&!r.skip){const mx=Math.max(...t.votes.map(Math.abs),1e-6);for(let y=0;y<8;y++){const d=h('div','tl nrow');for(let x=0;x<8;x++){const i=y*8+x,on=t.neurons[i]>0,c=h('span',on?(t.votes[i]>=0?'nh':'nc'):'no','●');if(on)c.style.opacity=String(.35+.65*Math.min(1,Math.abs(t.votes[i])/mx));d.append(c,' ')}TB.append(d)}tl('dim','  64 neurons: red pushes towards "secret", green towards "harmless", dark did not fire');tl('dim',`  network ${Math.round(t.network_score*100)}% · forest ${Math.round(100/(1+Math.exp(-t.forest_z)))}% · together ${Math.round(t.score*100)}%`+(t.user_shift?` · team head ${t.user_shift>0?'+':''}${t.user_shift.toFixed(1)}`:''));t.forest_top.forEach(x=>tl('dim',`  forest ${x.push>=0?'▲':'▼'} ${x.input} ${x.push>=0?'+':''}${x.push.toFixed(1)}`))}
     }catch(e){tl('err',e.message)}},
   explain(a){a?runCli(['--explain',a.toUpperCase()]):tl('err','Usage: /explain PC006')},
@@ -607,18 +609,19 @@ try{const v=localStorage.getItem('pc-view');if(v==='code'||v==='flow')S.view=v}c
 
 
 /* why this score: what changes if a piece of the value is removed (typed test values only, never values from your files) */
-async function occlude(key,value){const all=[...value],cov=Math.min(all.length,48),size=cov<=32?1:2,sc=async(k,v)=>{const r=await api('/api/brain',{key:k,value:v,place:'env-job'});return r.trace?r.trace.score:0};
-  const full=await sc(key,value),deltas=new Array(cov).fill(0),starts=[];for(let i=0;i<cov;i+=size)starts.push(i);let n=0;
-  await Promise.all(Array.from({length:6},async()=>{while(n<starts.length){const i=starts[n++],v=await sc(key,all.slice(0,i).concat(all.slice(i+size)).join(''));for(let j=i;j<Math.min(i+size,cov);j++)deltas[j]=full-v}}));
+async function occlude(key,value){const all=[...value],cov=Math.min(all.length,128),size=Math.min(4,Math.max(all.length-1,1)),sc=async(k,v)=>{const r=await api('/api/brain',{key:k,value:v,place:'env-job'});return r.trace?r.trace.score:0};
+  const full=await sc(key,value),total=new Array(cov).fill(0),count=new Array(cov).fill(0),starts=[];for(let i=0;i+size<=cov;i++)starts.push(i);let n=0;
+  await Promise.all(Array.from({length:6},async()=>{while(n<starts.length){const i=starts[n++],v=await sc(key,all.slice(0,i).concat(all.slice(i+size)).join(''));for(let j=i;j<i+size;j++){total[j]+=full-v;count[j]++}}}));
+  const deltas=total.map((t,i)=>t/Math.max(count[i],1));
   const noName=await sc('X',value),noValue=await sc(key,'');
   return{full,deltas,all,covered:cov,size,max:Math.max(...deltas.map(Math.abs),1e-6),nameEffect:(full-noName)*100,valueEffect:(full-noValue)*100}}
 const sgn=x=>(x>=0?'+':'−')+Math.abs(x).toFixed(0);
 $('#whyBtn').onclick=async()=>{const key=$('#lk').value.trim(),value=$('#lv').value,box=$('#whyBox');if(!key||!value){box.hidden=false;box.replaceChildren(h('p','muted','Type a name and a value first.'));return}
   box.hidden=false;box.replaceChildren(h('p','muted','Re-scoring the value with each piece removed…'));
   try{const w=await occlude(key,value);box.replaceChildren();const chars=h('div','whychars');
-    w.all.forEach((c,i)=>{const sp=h('span','',c);if(i<w.covered){const d=w.deltas[i],a=Math.min(1,Math.abs(d)/w.max);if(Math.abs(d)>=.005){sp.className=d>0?'p':'g';sp.style.setProperty('--a',String(a));sp.title=`${sgn(d*100)} points if this ${w.size>1?'piece':'character'} is present`}}chars.append(sp)});
+    w.all.forEach((c,i)=>{const sp=h('span','',c);if(i<w.covered){const d=w.deltas[i],a=Math.min(1,Math.abs(d)/w.max);if(Math.abs(d)>=.005){sp.className=d>0?'p':'g';sp.style.setProperty('--a',String(a));sp.title=`${sgn(d*100)} points from the pieces around this character`}}chars.append(sp)});
     const pts=h('div','pts');const pb=(t,x)=>{const d=h('div','');d.append(h('span','muted',t),h('br'),h('b','',sgn(x)+' points'));return d};pts.append(pb('The name moves the score by',w.nameEffect),pb('The value moves it by',w.valueEffect));
-    box.append(h('b','','Why this score? What changes if a piece is removed'),chars,pts,h('p','muted',`Red: removing this piece lowers the score, so it pushes towards "secret". Green: removing it raises the score, so it pushes towards "harmless". ${w.all.length>w.covered?'Only the first '+w.covered+' characters are tested. ':''}The name effect is the score minus the score with a neutral name; the value effect is the score minus the score with an empty value. They overlap, so they do not add up. This is what the model does, not proof of why a human would call it a secret.`))}
+    box.append(h('b','','Why this score? What changes if a piece is removed'),chars,pts,h('p','muted',`Four characters are removed at a time. Red: removing the characters around here lowers the score, so this part pushes towards "secret". Green: removing them raises it, so it pushes towards "harmless". ${w.all.length>w.covered?'Only the first '+w.covered+' characters are tested. ':''}The name effect is the score minus the score with a neutral name; the value effect is the score minus the score with an empty value. They overlap, so they do not add up. This is what the model does, not proof of why a human would call it a secret.`))}
   catch(e){box.replaceChildren(h('p','muted',e.message))}};
 $('#lk').addEventListener('input',()=>{$('#whyBox').hidden=true});$('#lv').addEventListener('input',()=>{$('#whyBox').hidden=true});
 
@@ -630,7 +633,7 @@ async function sendLabel(v,label){try{const r=await api('/api/label',{path:S.sel
 function fbRow(v){const d=h('div','fb'),mine=S.labels[labelId(v)];
   const mk=(t,l)=>{const b=h('button','fbtn'+(mine===l?' on':''),(mine===l?'✓ ':'')+t);b.title='Saved as model features in ~/.pipechecker/feedback.jsonl, never as the value. The file is private to you.';b.onclick=e=>{e.stopPropagation();sendLabel(v,l)};return b};
   d.append(h('span','muted','Your verdict:'),mk('Real secret','secret'),mk('Not a secret','not_secret'));return d}
-const unsure=v=>{if(v.score==null||v.skip_reason)return false;const th=S.proof?S.proof.evidence.thresholds:{confirm:.2,sure:.5},bar=v.heuristic&&v.place!=='with'?th.confirm:th.sure;return Math.abs(v.score-bar)<=.15};
+const unsure=v=>v.unsure===true;
 Object.assign(RUN,{
   async why(a){const m=/^(\S+)\s+([\s\S]+)$/.exec(a||'');if(!m)return tl('err','Usage: /why <NAME> <value>   for example /why DEPLOY_PASSWORD hunter2');
     try{const w=await occlude(m[1],m[2]);tl('dim',`# why the brain says ${Math.round(w.full*100)}% on ${m[1]}: what changes if a piece is removed`);
@@ -642,7 +645,7 @@ Object.assign(RUN,{
     S.files.forEach(f=>{const r=S.res[f.path];if(!r||r.unreadable)return;const seen={};(r.values||[]).forEach(v=>{const id=[v.job,v.key,v.place].join('|');seen[id]=(seen[id]??-1)+1;v._occ=seen[id];
       if(unsure(v)&&!S.labels[[root,f.path,v.job,v.key,v.place,v._occ].join('|')]){const bar=v.heuristic&&v.place!=='with'?th.confirm:th.sure;L.push({f,v,bar,d:Math.abs(v.score-bar)})}})});
     L.sort((a,b)=>a.d-b.d);if(!L.length)return tl('dim','Nothing unsure and unlabelled in the pipelines checked so far.');
-    tl('dim',`# ${L.length} value${L.length===1?'':'s'} near the alarm bar and not labelled yet, nearest first. Click a file, then open Secret check to give your verdict.`);
+    tl('dim',`# ${L.length} value${L.length===1?'':'s'} the brain is unsure about and you have not labelled yet, nearest the alarm bar first. Click a file, then open Secret check to give your verdict.`);
     L.slice(0,15).forEach(({f,v,bar})=>tseg('warn',[{t:nice(f.path),c:'k',f:()=>{S.tab='pass';pick(f.path)}},`   ${v.key}   score ${Math.round(v.score*100)}% (bar ${Math.round(bar*100)}%)`]))}
 });
 

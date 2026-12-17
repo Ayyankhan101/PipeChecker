@@ -108,11 +108,11 @@ describe('auditing', () => {
     assert.ok(by.DEPLOY_PASSWORD.score > 0.9);
   });
 
-  it('puts the near-the-bar values of unsure.yml inside 0.15 of the 0.2 alarm bar', async () => {
+  it('keeps the values of unsure.yml unflagged and inside the unsure band', async () => {
     const r = await audit('unsure.yml');
     for (const v of r.json.values) {
       assert.equal(v.flagged, false);
-      assert.ok(Math.abs(v.score - 0.2) <= 0.15, `${v.key} scored ${v.score}`);
+      assert.ok(v.unsure && v.score >= 0.048 && v.score <= 0.321, `${v.key} scored ${v.score}`);
     }
     assert.equal(r.json.values.length, 2);
   });

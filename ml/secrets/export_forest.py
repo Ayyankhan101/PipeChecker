@@ -49,7 +49,12 @@ def main():
     assert dump["objective"].startswith("binary") and dump["num_class"] == 1
     out = dict(version=1, n_features=F.N_INPUT, feature_version=1, threshold=0.5, confirm_threshold=0.2, sure_threshold=0.5,
                trees=[flatten(t["tree_structure"]) for t in dump["tree_info"]])
+    # the unsure band belongs to the scores, so it is stale now: keep the old one so the crate still compiles, then
+    # rebuild and run ml/secrets/conformal.py to measure it again
+    old = json.loads(PATH.read_text())
+    out.update({k: old[k] for k in ("unsure_low", "unsure_high")})
     PATH.write_text(json.dumps(out, separators=(",", ":")))
+    print("now rebuild and run ml/secrets/conformal.py")
     forest = Forest()
     xv = X["val"].toarray().astype(np.float32)
     ref = model.predict(xv, raw_score=True)
