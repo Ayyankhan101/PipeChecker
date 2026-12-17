@@ -1,0 +1,8 @@
+{
+ "cases": 200,
+ "window": 4,
+ "random_position_hit_rate": 0.5960800562052151,
+ "pieces_hit_rate": 0.785,
+ "window_hit_rate": 0.845,
+ "passes": true
+}

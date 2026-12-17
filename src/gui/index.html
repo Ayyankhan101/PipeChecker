@@ -607,18 +607,19 @@ try{const v=localStorage.getItem('pc-view');if(v==='code'||v==='flow')S.view=v}c
 
 
 /* why this score: what changes if a piece of the value is removed (typed test values only, never values from your files) */
-async function occlude(key,value){const all=[...value],cov=Math.min(all.length,48),size=cov<=32?1:2,sc=async(k,v)=>{const r=await api('/api/brain',{key:k,value:v,place:'env-job'});return r.trace?r.trace.score:0};
-  const full=await sc(key,value),deltas=new Array(cov).fill(0),starts=[];for(let i=0;i<cov;i+=size)starts.push(i);let n=0;
-  await Promise.all(Array.from({length:6},async()=>{while(n<starts.length){const i=starts[n++],v=await sc(key,all.slice(0,i).concat(all.slice(i+size)).join(''));for(let j=i;j<Math.min(i+size,cov);j++)deltas[j]=full-v}}));
+async function occlude(key,value){const all=[...value],cov=Math.min(all.length,128),size=Math.min(4,Math.max(all.length-1,1)),sc=async(k,v)=>{const r=await api('/api/brain',{key:k,value:v,place:'env-job'});return r.trace?r.trace.score:0};
+  const full=await sc(key,value),total=new Array(cov).fill(0),count=new Array(cov).fill(0),starts=[];for(let i=0;i+size<=cov;i++)starts.push(i);let n=0;
+  await Promise.all(Array.from({length:6},async()=>{while(n<starts.length){const i=starts[n++],v=await sc(key,all.slice(0,i).concat(all.slice(i+size)).join(''));for(let j=i;j<i+size;j++){total[j]+=full-v;count[j]++}}}));
+  const deltas=total.map((t,i)=>t/Math.max(count[i],1));
   const noName=await sc('X',value),noValue=await sc(key,'');
   return{full,deltas,all,covered:cov,size,max:Math.max(...deltas.map(Math.abs),1e-6),nameEffect:(full-noName)*100,valueEffect:(full-noValue)*100}}
 const sgn=x=>(x>=0?'+':'−')+Math.abs(x).toFixed(0);
 $('#whyBtn').onclick=async()=>{const key=$('#lk').value.trim(),value=$('#lv').value,box=$('#whyBox');if(!key||!value){box.hidden=false;box.replaceChildren(h('p','muted','Type a name and a value first.'));return}
   box.hidden=false;box.replaceChildren(h('p','muted','Re-scoring the value with each piece removed…'));
   try{const w=await occlude(key,value);box.replaceChildren();const chars=h('div','whychars');
-    w.all.forEach((c,i)=>{const sp=h('span','',c);if(i<w.covered){const d=w.deltas[i],a=Math.min(1,Math.abs(d)/w.max);if(Math.abs(d)>=.005){sp.className=d>0?'p':'g';sp.style.setProperty('--a',String(a));sp.title=`${sgn(d*100)} points if this ${w.size>1?'piece':'character'} is present`}}chars.append(sp)});
+    w.all.forEach((c,i)=>{const sp=h('span','',c);if(i<w.covered){const d=w.deltas[i],a=Math.min(1,Math.abs(d)/w.max);if(Math.abs(d)>=.005){sp.className=d>0?'p':'g';sp.style.setProperty('--a',String(a));sp.title=`${sgn(d*100)} points from the pieces around this character`}}chars.append(sp)});
     const pts=h('div','pts');const pb=(t,x)=>{const d=h('div','');d.append(h('span','muted',t),h('br'),h('b','',sgn(x)+' points'));return d};pts.append(pb('The name moves the score by',w.nameEffect),pb('The value moves it by',w.valueEffect));
-    box.append(h('b','','Why this score? What changes if a piece is removed'),chars,pts,h('p','muted',`Red: removing this piece lowers the score, so it pushes towards "secret". Green: removing it raises the score, so it pushes towards "harmless". ${w.all.length>w.covered?'Only the first '+w.covered+' characters are tested. ':''}The name effect is the score minus the score with a neutral name; the value effect is the score minus the score with an empty value. They overlap, so they do not add up. This is what the model does, not proof of why a human would call it a secret.`))}
+    box.append(h('b','','Why this score? What changes if a piece is removed'),chars,pts,h('p','muted',`Four characters are removed at a time. Red: removing the characters around here lowers the score, so this part pushes towards "secret". Green: removing them raises it, so it pushes towards "harmless". ${w.all.length>w.covered?'Only the first '+w.covered+' characters are tested. ':''}The name effect is the score minus the score with a neutral name; the value effect is the score minus the score with an empty value. They overlap, so they do not add up. This is what the model does, not proof of why a human would call it a secret.`))}
   catch(e){box.replaceChildren(h('p','muted',e.message))}};
 $('#lk').addEventListener('input',()=>{$('#whyBox').hidden=true});$('#lv').addEventListener('input',()=>{$('#whyBox').hidden=true});
 

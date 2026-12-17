@@ -1067,6 +1067,16 @@ impl App {
         for r in &trace.forest_top {
             out.push(format!("  {:+.2}  {}", r.push, r.input));
         }
+        if let Some(heat) = gui_ops::heat_of(&source, &target) {
+            out.push(
+                "Where in the value: one mark per character, taller pushes toward secret.".into(),
+            );
+            out.extend(
+                heat_marks(&heat)
+                    .chunks(60)
+                    .map(|row| format!("  {}", row.iter().collect::<String>())),
+            );
+        }
         out
     }
 
@@ -1772,6 +1782,21 @@ pub fn run(target: Option<&str>, baseline: Option<&str>) -> io::Result<()> {
             }
         }
     }
+}
+
+/// Heat as bar characters: position by position, never the value itself.
+fn heat_marks(heat: &[f32]) -> Vec<char> {
+    const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let max = heat.iter().fold(1e-6_f32, |m, &d| m.max(d));
+    heat.iter()
+        .map(|&d| {
+            if d < 0.005 {
+                '·'
+            } else {
+                BARS[(d / max * 7.0).round() as usize]
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -2848,6 +2873,21 @@ mod tests {
         // the value is masked, never whole
         assert!(!text.contains(RAW) && !text.contains(&RAW[..8]), "{text}");
         assert!(text.contains("Xk93"), "{text}");
+        // one mark per character of the value, and no character of it
+        let marks = text
+            .lines()
+            .skip_while(|l| !l.starts_with("Where in the value"))
+            .nth(1)
+            .unwrap();
+        assert_eq!(
+            marks.trim_start().chars().count(),
+            RAW.chars().count(),
+            "{marks}"
+        );
+        assert!(
+            marks.trim_start().chars().all(|c| "·▁▂▃▄▅▆▇█".contains(c)),
+            "{marks}"
+        );
     }
 
     #[test]

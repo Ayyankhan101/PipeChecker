@@ -1,0 +1,8 @@
+{
+ "f1": 0.9584942084942085,
+ "precision": 0.9668938656280428,
+ "recall": 0.9502392344497608,
+ "unseen_provider_recall": 0.9313953488372093,
+ "real_held_out_values": 5707,
+ "real_held_out_flags": 9
+}

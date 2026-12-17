@@ -310,7 +310,7 @@ function renderLab() {
     ...t.dense.flatMap(([name, v]) => [h('dt', {}, name), h('dd', {}, fmt(v))]),
   );
   $('#whyBox').className = 'why muted small';
-  $('#whyBox').textContent = 'Press the button: the value is rescored with each character removed, and the characters that moved the score are coloured.';
+  $('#whyBox').textContent = 'Press the button: the value is rescored with four characters removed at a time, and the characters that moved the score are coloured.';
 }
 
 $('#whyBtn').addEventListener('click', () => {
@@ -326,14 +326,14 @@ $('#whyBtn').addEventListener('click', () => {
       const sp = h('span', {}, c);
       if (Math.abs(d) >= 0.005) {
         sp.style.background = `color-mix(in srgb, var(${d > 0 ? '--orange' : '--blue'}) ${Math.round(18 + 62 * Math.abs(d) / max)}%, transparent)`;
-        sp.title = `${d > 0 ? '+' : '-'}${Math.abs(d * 100).toFixed(0)} points if this ${w.size > 1 ? 'piece' : 'character'} is present`;
+        sp.title = `${d > 0 ? '+' : '-'}${Math.abs(d * 100).toFixed(0)} points from the pieces around this character`;
       }
       return sp;
     })),
     h('div', { class: 'pts' },
       h('span', {}, 'The name moves the score by ', h('b', {}, `${w.nameEffect >= 0 ? '+' : '-'}${Math.abs(w.nameEffect).toFixed(0)} points`)),
       h('span', {}, 'The value moves it by ', h('b', {}, `${w.valueEffect >= 0 ? '+' : '-'}${Math.abs(w.valueEffect).toFixed(0)} points`))),
-    h('p', { class: 'muted small' }, 'Orange: removing this piece lowers the score, so it pushes towards "secret". Blue: removing it raises the score, so it pushes towards "harmless".'
+    h('p', { class: 'muted small' }, 'Orange: removing the characters around here lowers the score, so this part pushes towards "secret". Blue: removing them raises it, so it pushes towards "harmless".'
       + (w.all.length > w.covered ? ` Only the first ${w.covered} characters are tested.` : '')
       + ' This is what the model does, not proof of how a person would judge the value.'),
   );

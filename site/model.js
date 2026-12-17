@@ -239,20 +239,26 @@ export function trace(model, key, value, where = 'env-step') {
 export const score = (model, key, value, where = 'env-step') => trace(model, key, value, where).score;
 
 /**
- * "Why this score?": rescore the value with each character (or pair, for long values) removed. A positive delta
- * means the piece pushes towards "secret". Same method as the dashboard's occlusion view.
+ * "Why this score?": remove four characters at a time, one step apart, and give each character the mean change over
+ * the windows that covered it. A positive delta means it pushes towards "secret". Same method as the dashboard and
+ * the terminal view (`explain_positions` in the Rust code).
  */
 export function occlude(model, key, value, where = 'env-step') {
   const all = Array.from(value);
-  const covered = Math.min(all.length, 48);
-  const size = covered <= 32 ? 1 : 2;
+  const covered = Math.min(all.length, 128);
+  const size = Math.min(4, Math.max(all.length - 1, 1));
   const full = score(model, key, value, where);
-  const deltas = new Array(covered).fill(0);
-  for (let i = 0; i < covered; i += size) {
+  const total = new Array(covered).fill(0);
+  const count = new Array(covered).fill(0);
+  for (let i = 0; i + size <= covered; i++) {
     const without = all.slice(0, i).concat(all.slice(i + size)).join('');
     const d = full - score(model, key, without, where);
-    for (let j = i; j < Math.min(i + size, covered); j++) deltas[j] = d;
+    for (let j = i; j < i + size; j++) {
+      total[j] += d;
+      count[j] += 1;
+    }
   }
+  const deltas = total.map((t, i) => t / Math.max(count[i], 1));
   return {
     full,
     all,

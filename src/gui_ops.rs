@@ -435,6 +435,19 @@ pub fn trace_of(
     content: &str,
     target: &LabelTarget,
 ) -> Option<crate::auditors::secret_model::Trace> {
+    let (key, value, place) = value_of(content, target)?;
+    Some(crate::auditors::secret_model::trace(&key, &value, place))
+}
+
+/// Which positions of the value `target` names push the score up; see `secret_model::explain_positions`.
+pub fn heat_of(content: &str, target: &LabelTarget) -> Option<Vec<f32>> {
+    let (key, value, place) = value_of(content, target)?;
+    Some(crate::auditors::secret_model::explain_positions(
+        &key, &value, place,
+    ))
+}
+
+fn value_of(content: &str, target: &LabelTarget) -> Option<(String, String, &'static str)> {
     let provider = parsers::detect_provider(content).ok()?;
     let pipeline = parsers::parse(content, provider).ok()?;
     let (_, key, value, place) = crate::gui_report::raw_values(&pipeline)
@@ -444,7 +457,7 @@ pub fn trace_of(
     if crate::gui_report::mask(&value) != target.preview {
         return None;
     }
-    Some(crate::auditors::secret_model::trace(&key, &value, place))
+    Some((key, value, place))
 }
 
 /// Keep the person's verdict ("secret" or "not_secret") on one value of one file.

@@ -405,6 +405,42 @@ pub fn network_score(key: &str, value: &str, where_: &str) -> f32 {
     sigmoid(forward(key, value, where_).z)
 }
 
+/// Characters removed at a time by [`explain_positions`].
+const EXPLAIN_WINDOW: usize = 4;
+/// Positions [`explain_positions`] covers; the features read no further.
+const EXPLAIN_CHARS: usize = 128;
+
+/// How much each character of `value` holds the score up: a window of four characters is removed, one step at a time,
+/// and each position gets the mean drop over the windows that covered it. Positive pushes towards "secret". It returns
+/// numbers only, never the characters.
+pub fn explain_positions(key: &str, value: &str, where_: &str) -> Vec<f32> {
+    let chars: Vec<char> = value.chars().collect();
+    if chars.is_empty() {
+        return Vec::new();
+    }
+    let size = EXPLAIN_WINDOW.min((chars.len() - 1).max(1));
+    let covered = chars.len().min(EXPLAIN_CHARS);
+    let full = score(key, value, where_);
+    let mut total = vec![0.0_f32; covered];
+    let mut count = vec![0_u32; covered];
+    for start in 0..=covered - size {
+        let rest: String = chars[..start]
+            .iter()
+            .chain(&chars[start + size..])
+            .collect();
+        let drop = full - score(key, &rest, where_);
+        for i in start..start + size {
+            total[i] += drop;
+            count[i] += 1;
+        }
+    }
+    total
+        .iter()
+        .zip(&count)
+        .map(|(t, &c)| t / c.max(1) as f32)
+        .collect()
+}
+
 const DENSE_NAMES: [&str; N_DENSE] = [
     "length",
     "variety (entropy)",
@@ -597,5 +633,31 @@ mod tests {
             let s = score("", v, "with");
             assert!((0.0..=1.0).contains(&s));
         }
+    }
+
+    #[test]
+    fn the_explanation_is_hottest_on_the_planted_secret() {
+        let token = "Xk93jD02mZq81LpW7vRt5Qa";
+        let value = format!("deploy-{token}-production");
+        let heat = explain_positions("API_KEY", &value, "env-job");
+        assert_eq!(heat.len(), value.chars().count());
+        let hottest = (0..heat.len())
+            .max_by(|&a, &b| heat[a].total_cmp(&heat[b]))
+            .unwrap();
+        assert!(
+            (7..7 + token.len()).contains(&hottest),
+            "{hottest}: {heat:?}"
+        );
+    }
+
+    #[test]
+    fn the_explanation_handles_short_long_and_multibyte_values() {
+        assert!(explain_positions("API_KEY", "", "with").is_empty());
+        assert_eq!(explain_positions("API_KEY", "a", "with").len(), 1);
+        assert_eq!(explain_positions("API_KEY", "né€", "with").len(), 3);
+        assert_eq!(
+            explain_positions("API_KEY", &"ab1".repeat(100), "with").len(),
+            128
+        );
     }
 }
