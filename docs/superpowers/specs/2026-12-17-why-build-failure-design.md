@@ -68,6 +68,16 @@ train on this excerpt and are scored on it, so the numbers describe what ships. 
 | GitHub Actions, about 3,000 unlabelled | distillation only: the teacher labels them | none |
 
 - A project or repository is in one split only, the unlabelled set included.
+
+**Change, 2026-12-17, approved; no model had run on a GitHub log.**
+
+- All GitHub sets (test, train, unlabelled) take CI runs only: started by a push, a pull request or a merge queue, and
+  not a chore by the workflow's name or file (title, label, template, CLA, issue, auto-merge, Scala Steward). The first
+  sample of "newest failed jobs" was mostly repository chores. The rule reads run metadata, never a label, but it was
+  written after that sample had been labelled.
+- The same sample was also distorted by a bug: `gh` withholds a response that contains colour codes unless told
+  otherwise, so coloured logs were skipped without a message, and most test and build output is coloured. Both samples
+  were thrown away and the sets collected again.
 - Raw logs stay in gitignored `ml/data/why/`. Only ids and labels are committed. Python reads them with `-I`.
 - LogChunks is credited in the docs, as its licence requires.
 
