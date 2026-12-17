@@ -6,3 +6,4 @@ hit rate, last lines that look like errors: 0.561
 hit rate, line scorer:                     0.573
 difference: +0.013 (95% over projects -0.115 to +0.152)
 gate (at least +0.100): FAIL, the heuristic ships
+sanity, no gate: 252 of 256 GitHub test logs have an ##[error] line; the picked lines hold one in 0.413 (scorer), 0.960 (last error lines), 0.960 (shipped)
