@@ -69,6 +69,9 @@ train on this excerpt and are scored on it, so the numbers describe what ships. 
 
 - A project or repository is in one split only, the unlabelled set included.
 
+**Collected, 2026-12-17:** 256 test, 157 train and 3,021 unlabelled GitHub logs. The unlabelled set is now frozen.
+Timeout (8 test logs) and permission (7) are under the 10-example bar and are not in the headline macro-F1.
+
 **Change, 2026-12-17, approved; no model had run on a GitHub log.**
 
 - All GitHub sets (test, train, unlabelled) take CI runs only: started by a push, a pull request or a merge queue, and
