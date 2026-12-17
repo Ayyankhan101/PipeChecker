@@ -1,0 +1,10 @@
+[
+  {"raw": "one\ntwo\r\nthree\n", "clean": ["one", "two", "three"]},
+  {"raw": "\u001b[31;1merror\u001b[0m: bad\n\u001b]0;title\u0007shown", "clean": ["error: bad", "shown"]},
+  {"raw": "10%\r50%\rdone 100%\r\nnext", "clean": ["done 100%", "next"]},
+  {"raw": "travis_fold:start:install\r\u001b[0K$ npm install\ntravis_time:end:0a:start=1 kept", "clean": ["$ npm install", " kept"]},
+  {"raw": "build\tRun tests\t2026-01-02T03:04:05.1234567Z FAILED a::b\nbuild\tRun tests\t﻿2026-01-02T03:04:05Z ok", "clean": ["FAILED a::b", "ok"]},
+  {"raw": "﻿2026-01-02T03:04:05.0Z ##[group]Run npm ci\n2026-01-02T03:04:06Z ##[endgroup]\n2026-01-02T03:04:07Z ##[error]Process completed with exit code 1.", "clean": ["Run npm ci", "", "##[error]Process completed with exit code 1."]},
+  {"raw": "a\tb\tc\nünïcøde ✗ \u0001\u0085x", "clean": ["a\tb\tc", "ünïcøde ✗ x"]},
+  {"raw": "", "clean": []}
+]

@@ -52,7 +52,7 @@ else `other`.
   last inner `\r`; drop ANSI CSI/OSC sequences and other control characters; drop `travis_(fold|time):\S+`; drop `gh`
   job and step columns when a timestamp follows; drop a leading ISO timestamp and BOM; drop `##[group]`/`##[endgroup]`.
 - `why::locate_heuristic(lines: &[String]) -> Vec<usize>`: last 10 non-blank lines matching
-  `error|fail|fatal|exception|denied|timed out|not found`, else last 10 non-blank lines.
+  `error|err!|fail|fatal|exception|denied|timed out|not found`, else last 10 non-blank lines.
 - `why::explain(raw: &str) -> Explanation { kind: &'static str, confidence: Option<f32>, unsure: bool,
   second: Option<&'static str>, lines: Vec<(usize, String)>, hint: String }` (`Serialize`; line numbers 1-based;
   printed lines cut to 200 characters).

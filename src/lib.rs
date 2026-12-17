@@ -34,6 +34,7 @@ pub mod models;
 pub mod parsers;
 #[doc(hidden)]
 pub mod suppress;
+pub mod why;
 
 // The dashboard, the animated terminal screen and the ML data export are part of the command-line
 // program. They are public only because the binary lives in the same package, so they are not
