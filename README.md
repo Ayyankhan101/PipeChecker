@@ -159,7 +159,7 @@ What it changes on 3,300 real public workflows (31,667 values):
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/funnel-dark.svg">
-    <img alt="Bar chart: the original rule flags 1,349 real values, exact filters 701, the shipped model 10, of which 6 look like real keys" src="docs/assets/funnel-light.svg" width="720">
+    <img alt="Bar chart: the original rule flags 1,349 real values, exact filters 690, the shipped model 9, of which 6 look like real keys" src="docs/assets/funnel-light.svg" width="720">
   </picture>
 </p>
 
@@ -168,25 +168,23 @@ And on the held-out test, where the right answers are known:
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/false-alarms-dark.svg">
-    <img alt="Bar chart of false alarms per 1,000 look-alike values: original rule 457.7, rule plus exact filters 334.7, previous model 137.4, shipped model 35.2" src="docs/assets/false-alarms-light.svg" width="720">
+    <img alt="Bar chart of false alarms per 1,000 look-alike values: original rule 457.7, rule plus exact filters 328.7, previous model 137.4, shipped model 17.6" src="docs/assets/false-alarms-light.svg" width="720">
   </picture>
 </p>
 
 | Measured | Original rule | This detector |
 |---|---|---|
-| Real values flagged (31,667 values, 3,300 public workflows) | 1,349 | 10 (6 look like real keys) |
-| False alarms per 1,000 look-alikes (held-out test) | 458 | 35 |
-| F1 on the held-out test | 0.63 | 0.94 |
-| Cost | | about 20 µs per value, 855 KB inside the binary |
+| Real values flagged (31,667 values, 3,300 public workflows) | 1,349 | 9 (6 look like real keys) |
+| False alarms per 1,000 look-alikes (held-out test) | 458 | 18 |
+| F1 on the held-out test | 0.63 | 0.96 |
+| Cost | | about 50 µs per value, 1.2 MB of model files inside the binary |
 
-*(The real-value, look-alike and F1 figures here were measured on the network alone. The shipped network plus forest flags 9 of the real values, raises 18 false alarms per 1,000 look-alikes and scores F1 0.96.)*
-
-**A neural network is not obviously the right tool here, and the repo says so.** On the same data, gradient-boosted trees score a little higher than the shipped network, and logistic regression is close:
+**A neural network is not obviously the right tool here, and the repo says so.** Trained alone on the same data, gradient-boosted trees score a little higher than the network, and logistic regression is close. That is why a forest of trees now votes beside the network:
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/baselines-dark.svg">
-    <img alt="Bar chart of F1: entropy only 0.622, logistic regression 0.940, gradient-boosted trees 0.969, neural network 0.953" src="docs/assets/baselines-light.svg" width="720">
+    <img alt="Bar chart of F1: entropy only 0.622, logistic regression 0.940, gradient-boosted trees 0.969, the neural network half of the shipped detector 0.953" src="docs/assets/baselines-light.svg" width="720">
   </picture>
 </p>
 
@@ -198,14 +196,14 @@ The positives are generated from community credential formats, not leaked secret
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/training-dark.svg">
-    <img alt="Two line charts, training loss and validation average precision per epoch, for two training stages; the shipped stage 2 peaks at epoch 6" src="docs/assets/training-light.svg" width="720">
+    <img alt="Two line charts of the network's training, loss and validation average precision per epoch, for two stages; the shipped stage 2 peaks at epoch 6" src="docs/assets/training-light.svg" width="720">
   </picture>
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/calibration-dark.svg">
-    <img alt="Reliability diagram: mean predicted score against the fraction that were secrets, in ten bins, close to the diagonal" src="docs/assets/calibration-light.svg" width="720">
+    <img alt="Reliability diagram of the network without the forest: mean predicted score against the fraction that were secrets, in ten bins, close to the diagonal" src="docs/assets/calibration-light.svg" width="720">
   </picture>
 </p>
 

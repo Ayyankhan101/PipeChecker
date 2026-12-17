@@ -49,13 +49,13 @@
 
   <section id="values">
     <h2><span>2</span> Which values could be passwords</h2>
-    <p class="lead">For every <code>env:</code> and <code>with:</code> value in the pipeline above, the old name-based rule and the network each give a verdict. Exact filters skip the obvious cases (references, numbers, versions, hashes) before the network sees them.</p>
+    <p class="lead">For every <code>env:</code> and <code>with:</code> value in the pipeline above, the old name-based rule and the detector each give a verdict. Exact filters skip the obvious cases (references, numbers, versions, hashes) before the network and forest see them.</p>
     <div class="card scroll"><table id="valueTable" class="values"></table></div>
   </section>
 
   <section id="lab">
     <h2><span>3</span> Score a value yourself</h2>
-    <p class="lead">Type a name and a value. The network reads the characters of the value, its shape and the words in the name. <b>Nothing is sent anywhere.</b> Use made-up values, not real credentials.</p>
+    <p class="lead">Type a name and a value. The network and forest read the characters of the value, its shape and the words in the name. <b>Nothing is sent anywhere.</b> Use made-up values, not real credentials.</p>
     <div class="card">
       <div class="presets" id="presets"></div>
       <div class="labform">
@@ -82,19 +82,19 @@
 
   <section id="evidence">
     <h2><span>4</span> The evidence</h2>
-    <p class="lead">These are the numbers behind the detector. Hover any bar or point. The test values are generated from public key formats, not leaked secrets, so precision on real data rests on a handful of values; the <a href="https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ML_SECRET_DETECTOR.md">write-up</a> says so, and so does the fact that gradient-boosted trees score a little higher than this network.</p>
+    <p class="lead">These are the numbers behind the detector. Hover any bar or point. The test values are generated from public key formats, not leaked secrets, so precision on real data rests on a handful of values; the <a href="https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ML_SECRET_DETECTOR.md">write-up</a> says so, and so does the fact that gradient-boosted trees alone score a little higher than the network alone, which is why a forest votes beside it.</p>
     <div class="card">
       <div class="head"><b>Four detectors, same held-out test</b><div class="chips" id="metricChips" role="tablist" aria-label="Metric"></div></div>
       <svg id="chartPolicies" role="img" aria-label="Held-out comparison"></svg>
     </div>
     <div class="grid2">
       <div class="card">
-        <div class="head"><b>Training</b><div class="chips" id="trainChips" role="tablist" aria-label="Training metric"></div></div>
+        <div class="head"><b>Training the network</b><div class="chips" id="trainChips" role="tablist" aria-label="Training metric"></div></div>
         <svg id="chartTrain" role="img" aria-label="Training curves"></svg>
         <div class="legend"><span><i class="dot orange"></i>Stage 1</span><span><i class="dot blue"></i>Stage 2 (shipped)</span></div>
       </div>
       <div class="card">
-        <div class="head"><b>Is a score a probability?</b></div>
+        <div class="head"><b>Is a network score a probability?</b></div>
         <svg id="chartCal" role="img" aria-label="Calibration"></svg>
         <p class="muted small" id="calNote"></p>
       </div>

@@ -153,7 +153,7 @@ describe('live page', () => {
     assert.match(second, /457\.7/);
     await page.hover('#chartPolicies rect >> nth=3');
     await page.waitForSelector('#tip:not([hidden])');
-    assert.match(await page.textContent('#tip'), /Shipped model: False alarms per 1,000 35\.2/);
+    assert.match(await page.textContent('#tip'), /Shipped model: False alarms per 1,000 17\.6/);
     await close();
   });
 

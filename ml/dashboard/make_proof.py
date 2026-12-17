@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Write src/gui/proof.json, the evidence shown on the dashboard's Proof page.
 
-Every number comes from ml/results/secret_policies.json (written by ml/secrets/evaluate.py), so the page can only show
-what the evaluation measured. Re-run evaluate.py, then this script, then rebuild.
+The detector's numbers come from ml/results/secret_ensemble_policies.json (ml/secrets/evaluate_ensemble.py: the shipped
+network plus forest), the previous model's row from ml/results/secret_policies.json (ml/secrets/evaluate.py), so the page
+can only show what the evaluations measured. The seeds, training and ablation blocks describe the network alone. Re-run
+the evaluation, then this script, then rebuild.
 
 Run from the repository root:  python3 ml/dashboard/make_proof.py
 """
@@ -13,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "ml" / "results" / "secret_policies.json"
+SHIPPED = ROOT / "ml" / "results" / "secret_ensemble_policies.json"
 OUT = ROOT / "src" / "gui" / "proof.json"
 CURVE = ROOT / "ml" / "results" / "secret_training_curve.json"
 ABLATION = ROOT / "ml" / "results" / "secret_model.json"
@@ -68,7 +71,14 @@ def training_section():
 
 def main():
     d = json.loads(SRC.read_text())
-    syn, real = d["synthetic"], d["real"]["all"]
+    e = json.loads(SHIPPED.read_text())
+    real = e["real"]["all"]
+    syn = {
+        "original heuristic": e["synthetic"]["original heuristic"],
+        "heuristic + exact rules": e["synthetic"]["heuristic + exact rules"],
+        "shipped model": d["synthetic"]["shipped model"],  # the model before this one
+        "new model": e["synthetic"]["ensemble"],  # what ships: network plus forest
+    }
     a = json.loads(ABLATION.read_text())
     out = {
         "held_out": [
@@ -88,7 +98,7 @@ def main():
             "values": real["values"],
             "original": real["original"],
             "exact_rules": real["exact_rules"],
-            "brain": real["new model"],
+            "brain": real["ensemble"],
             # hand-labelled by the author from masked previews, shape, length and key name (docs/ML_SECRET_DETECTOR.md)
             "credential_looking": 6,
         },
@@ -100,6 +110,8 @@ def main():
             "training_positives": 10000,
             "gitleaks_rules": 214,
             "held_out_providers": 31,
+            "forest_trees": 200,
+            "forest_json_kb": 315,
         },
         "training": training_section(),
         "ablation": {
@@ -110,7 +122,7 @@ def main():
             "rust": between(RUST.read_text(), "fn sparse_counts(", "const DENSE_NAMES"),
             "python": between(TRAIN.read_text(), "class Net(", "def predict("),
         },
-        "thresholds": {"confirm": d["thresholds"]["new"][0], "sure": d["thresholds"]["new"][1]},
+        "thresholds": {"confirm": e["thresholds"]["ensemble"][0], "sure": e["thresholds"]["ensemble"][1]},
     }
     if SEEDS.exists():  # ml/secrets/seeds.py: the same recipe trained again with other seeds
         s = json.loads(SEEDS.read_text())
