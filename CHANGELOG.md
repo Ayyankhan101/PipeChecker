@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-17
+
+The dashboard's Evidence figures now describe the detector that ships. 0.6.8 was published with figures for the network alone. No change to what `pipechecker` reports: detection is the same as 0.6.8.
+
+### Fixed
+- The Evidence window of `pipechecker gui` shows the network and forest together: F1 0.958 (was 0.943), precision 0.967 (was 0.937), 17.6 false alarms per 1,000 (was 35.2), and 9 real values flagged (was 10). The rule with exact filters reads F1 0.692 (was 0.689) and leaves 690 real values flagged (was 701).
+- The calibration chart and the five-run table there are labelled as the network alone.
+- The README and its charts carry the same figures.
+
 ## [0.6.8] - 2026-12-17
 
 The secret check (PC006) looks inside disguised values, says when it is unsure and explains its score more precisely. It can report secrets it used to miss.
