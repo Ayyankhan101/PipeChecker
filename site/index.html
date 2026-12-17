@@ -68,7 +68,7 @@
         <div class="meter" id="meter"><i id="meterFill"></i><b class="tick" style="left:20%"></b><b class="tick" style="left:50%"></b></div>
         <p id="verdict" class="verdict"></p>
       </div>
-      <p class="muted small">The real tool runs exact filters first (empty, reference, number, version, path, plain text, hash). This box is the network and the forest together, so a value those filters would skip can still score high here.</p>
+      <p class="muted small">The real tool runs exact filters first (empty, reference, number, version, path, plain text, hash). This box is the network and the forest together, so a value those filters would skip can still score high here. It also scores the text as typed: the tool itself looks inside encoded and wrapped values (base64, hex, URLs, connection strings and others).</p>
       <div class="head"><b>The 64 neurons</b><span class="muted">each bar is one neuron's vote: <i class="dot orange"></i> towards secret, <i class="dot blue"></i> towards harmless</span></div>
       <svg id="neurons" role="img" aria-label="Votes of the 64 neurons"></svg>
       <p id="sum" class="muted small"></p>

@@ -18,8 +18,10 @@ Work on `develop`. Each task ends with its tests passing and a commit.
 - `ml/secrets/charcnn.py`: model, training (hard-negative mining as in `train.py`), five seeds, export of seed 0 to
   `src/ml/secret_chars.json`, golden vectors in `tests/data/chars_golden.json`.
 - `src/auditors/char_model.rs`: forward pass in plain Rust; golden test.
-- `ml/secrets/judge_charcnn.py`: apply the bars; write `ml/results/char_model.json`.
+- `ml/secrets/charcnn.py`: apply the bars; write `ml/results/char_model.json`.
 - If it passes: `secret_model::score` averages three logits; `Trace` gains the third score.
+
+Outcome: the bars failed, so no `char_model.rs` was added and `charcnn.py` does its own judging.
 
 ## Task 4: attacker
 - `examples/secret_eval.rs` already scores records line by line; the attacker drives it.

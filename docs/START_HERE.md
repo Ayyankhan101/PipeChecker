@@ -75,7 +75,7 @@ A simple rule says "the name contains PASSWORD, so raise an alarm". That shouts 
 
 On the same example file, only `DEPLOY_PASSWORD` raised an alarm. `GITHUB_TOKEN: ${{ github.token }}` is a reference, so an exact filter skips it. `RELEASE_COMMIT: 3f2a9c1d…` is a commit hash, which looks random but is public. `BUILD_NAME: release-candidate-7` scored low.
 
-On 31,667 real values from about 3,300 public workflows the old rule raised 1,349 alarms and the detector raises 10. An alarm that is almost always wrong gets ignored, and then a real secret gets ignored too. Limits: it was trained on generated secrets, not leaked ones, and a 64-character hex key looks exactly like a hash. Details, data and the comparison with simpler models are in the [secret detector notes](ML_SECRET_DETECTOR.md).
+On 31,667 real values from about 3,300 public workflows the old rule raised 1,349 alarms and the detector raises 10. An alarm that is almost always wrong gets ignored, and then a real secret gets ignored too. Limits: it was trained on generated secrets, not leaked ones, and a 64-character hex key looks exactly like a hash. A password hidden in base64, a URL or a connection string is read too; one that is reversed, split or encrypted is not. Details, data and the comparison with simpler models are in the [secret detector notes](ML_SECRET_DETECTOR.md).
 
 ## How to use it
 

@@ -54,6 +54,8 @@ Nothing is written when you press `f`, `s`, `b`, `S`, `B`, `u` or `v`. Each open
 
 Shows what the rule checks and what it found here. For a hardcoded-secret finding (PC006) it also shows how the learned detector scored the value: the network's probability, the 200-tree forest's probability, the two together (the score that decides), the team head's shift if you trained one with `train-feedback`, and the five features the forest weighed most. A value the rule-based check also suspects is flagged from 20%, any value from 50%. It uses the same trace as the dashboard's detector view, and nothing in it writes anything; any key but `↑` `↓` closes it.
 
+On a secret, the view also draws one row of bars showing which positions of the value pushed the score up (`·` for none; the characters are never shown), says whether the score is in the unsure band, and says when the alarm came from something found inside an encoded or wrapped value.
+
 ### Editors
 
 `e` uses `$VISUAL`, else `$EDITOR` (flags are allowed, for example `code -w`). It opens the file at the finding's line with `+LINE FILE` (vi, vim, nvim, nano, emacs and most others), `--goto FILE:LINE` (VS Code and its forks) or `FILE:LINE` (Sublime Text, Zed, Helix). The browser steps aside while the editor runs and rescans when it exits. On Windows only programs `Command` can start directly work (a `.cmd` shim such as `code.cmd` needs its full name), and `+LINE` is not understood by Notepad.

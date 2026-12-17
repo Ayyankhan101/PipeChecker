@@ -658,3 +658,28 @@ No experiment was run. Decision (2026-12-16): the broad rule ships as **PC030, o
 - `python3 ml/dashboard/make_proof.py` writes `src/gui/proof.json` (the numbers in the dashboard's Evidence panel) from the evaluation results.
 - `python3 ml/dashboard/make_library.py` copies the scraped workflows to `~/Desktop/PipeChecker-training-workflows` with an `INDEX.json`. The dashboard no longer shows a library; the index is what a sample-folder recipe reads.
 - The hosted replay copy of the dashboard (`build_gui.py`) was retired in 0.5.1.
+
+## Attacking the secret detector, a character network, and an unsure band (0.6.8)
+
+Design and bars, written before the runs: [`docs/superpowers/specs/2026-12-17-attack-and-defend-design.md`](../docs/superpowers/specs/2026-12-17-attack-and-defend-design.md). Full account: [`docs/ML_SECRET_DETECTOR.md`](../docs/ML_SECRET_DETECTOR.md).
+
+```
+cargo build --release --example secret_eval --example values_report
+python3 ml/secrets/explain_eval.py     # results/explain.json
+python3 ml/secrets/charcnn.py          # results/char_model.json (not shipped)
+python3 ml/secrets/harden.py           # results/attack_defend.json
+python3 ml/secrets/conformal.py        # results/conformal.json, writes the band into src/ml/secret_trees.json
+```
+
+| Part | Result |
+|---|---|
+| Score explanation (4-character window) | strongest character inside a planted token 84.5%, earlier method 78.5%, random 59.6%: shipped |
+| Disguises against 0.6.7 | 0% caught on the 20 worst wrappings, because the exact rules skipped the wrapper |
+| Retraining on disguised values | 0% caught, unseen-provider recall 0.932 to 0.903: not shipped |
+| Unwrapping rule | 76.5% caught, test and real-value numbers unchanged: shipped |
+| Evolving against random attacker | no better in any of 5 seeds |
+| Character network as third voter | unseen-provider recall gain 0.09 points, two of five seeds below baseline: not shipped |
+| Conformal unsure band | 0.048 to 0.320, coverage 94.8% and 95.4%: shipped |
+
+The rule's catch rate is measured against the wrappings it was written for, so it is an upper bound for those and says nothing about others.
+
