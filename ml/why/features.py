@@ -2,6 +2,7 @@
 
 ASCII-only case folding and digits, FNV-1a over UTF-8 bytes (as PC006 does).
 """
+import functools
 import math
 import os
 import re
@@ -10,6 +11,7 @@ import numpy as np
 
 LOCATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "why", "locator.npz")
 LINE_BUCKETS = 8192
+KIND_BUCKETS = 8192  # for words and pairs, and again for 3-grams
 PICKED, CONTEXT, WIDTH = 10, 5, 200  # as in src/why/mod.rs
 
 WORD = re.compile(r"[a-z0-9]+|[^\x00-\x7f]+")
@@ -17,6 +19,7 @@ LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789", "abcdefghijklmnopqr
 ERROR = re.compile(r"error|err!|fail|fatal|exception|denied|timed out|not found", re.I | re.A)
 
 
+@functools.lru_cache(maxsize=1 << 20)
 def fnv(text):
     h = 0xcbf29ce484222325
     for byte in text.encode("utf-8"):
@@ -41,6 +44,19 @@ def line_features(lines, i):
     out[LINE_BUCKETS] = (len(lines) - 1 - i) / len(lines)  # how far from the end
     out[LINE_BUCKETS + 1] = 1.0 if ERROR.search(lines[i][:WIDTH]) else 0.0
     return out
+
+
+def kind_features(excerpt):
+    """Sparse vector of an excerpt: hashed words, word pairs and character 3-grams, log counts, unit length."""
+    text = excerpt.translate(LOWER)
+    w = WORD.findall(text)
+    counts = {}
+    for k in [fnv(x) % KIND_BUCKETS for x in w] + [fnv(a + " " + b) % KIND_BUCKETS for a, b in zip(w, w[1:])] + [
+            KIND_BUCKETS + fnv(text[i:i + 3]) % KIND_BUCKETS for i in range(len(text) - 2)]:
+        counts[k] = counts.get(k, 0) + 1
+    values = {k: math.log1p(counts[k]) for k in sorted(counts)}
+    norm = math.sqrt(sum(v * v for v in values.values()))
+    return {k: v / norm for k, v in values.items()}
 
 
 def heuristic(lines):

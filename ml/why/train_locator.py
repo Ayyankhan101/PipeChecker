@@ -15,7 +15,7 @@ from sklearn.linear_model import LogisticRegression
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from clean import clean, read  # noqa: E402
-from data import gha, logchunks  # noqa: E402
+from data import gha, lc_order, logchunks  # noqa: E402
 from features import LINE_BUCKETS, LOCATOR, heuristic, line_features, line_scores, locate, window  # noqa: E402
 
 RESULT = os.path.join(HERE, "..", "results", "why_locator.txt")
@@ -23,8 +23,7 @@ NEGATIVES = 200  # unmarked lines taken from each training log
 
 
 def split(records):
-    projects = sorted({r["project"] for r in records})
-    random.Random(0).shuffle(projects)
+    projects = lc_order(records)
     return set(projects[:16]), set(projects[16:28]), set(projects[28:])  # test, validation, training
 
 

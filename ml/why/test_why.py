@@ -17,7 +17,7 @@ assert chunk_lines(["a", "", "x FAIL one", "two", "three y", "b"], "FAIL one\ntw
 assert chunk_lines(["a", "b"], "zzz") == set()
 assert kind("npm ERR! code ERESOLVE") == "dependency"
 assert kind("test result: ok. 5 passed; 0 failed") == "other"
-from features import heuristic, line_features, window, words  # noqa: E402
+from features import heuristic, kind_features, line_features, window, words  # noqa: E402
 
 assert words("Error: E0425 at x9, café!") == ["error", "e0000", "at", "x0", "caf", "é"]
 assert line_features(["exit 1"], 0) == line_features(["exit 9"], 0)
@@ -28,4 +28,9 @@ assert window(["a"], [1.0], 10) == [0]
 assert window([], [], 10) == []
 assert heuristic(["ok", "x error", "y"]) == [1]
 assert heuristic(["a", "", "b"]) == [0, 2]
+assert kind_features("") == {}
+assert list(kind_features("ab").values()) == [1.0]
+assert kind_features("Exit 137 FAIL") == kind_features("exit 255 fail")
+assert abs(sum(v * v for v in kind_features("connection refused by host").values()) - 1) < 1e-9
+assert max(kind_features("é\tü connection")) < 16384
 print("ok")

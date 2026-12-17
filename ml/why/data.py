@@ -1,7 +1,9 @@
 """The two log collections under ml/data/why/ (gitignored). Run with python3 -I."""
+import csv
 import glob
 import json
 import os
+import random
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -57,6 +59,18 @@ def logchunks():
                 "chunk_lines": chunk_lines(clean(read(path)), chunk),
             })
     return records
+
+
+def labels():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "labels.csv"), encoding="utf-8") as f:
+        return {r["id"]: r["kind"] for r in csv.DictReader(f)}
+
+
+def lc_order(records):
+    """LogChunks projects in a fixed random order; the first 16 are only ever tested on."""
+    projects = sorted({r["project"] for r in records})
+    random.Random(0).shuffle(projects)
+    return projects
 
 
 def gha(split=None):
