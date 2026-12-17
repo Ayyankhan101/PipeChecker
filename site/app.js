@@ -284,6 +284,7 @@ function renderLab() {
     : t.score >= m.confirm
       ? `Borderline. It becomes an alarm only if the name also looks like a secret, which is what the old name rule decides (score from ${fmt(m.confirm)} to ${fmt(m.sure)}).`
       : `Quiet. The combined score is below the alarm threshold (${fmt(m.confirm)}).`;
+  if (t.unsure) $('#verdict').textContent += ` Unsure: between ${fmt(m.unsureLow)} and ${fmt(m.unsureHigh)} the detector cannot place a value reliably, so a person should look.`;
 
   const W = 760, H = 124, mid = 62, slot = W / 64;
   const max = Math.max(1, ...t.votes.map(Math.abs));

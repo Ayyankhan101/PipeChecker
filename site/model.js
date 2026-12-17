@@ -151,6 +151,8 @@ export function loadModel(json, forest) {
     threshold: forest.threshold,
     confirm: forest.confirm_threshold,
     sure: forest.sure_threshold,
+    unsureLow: forest.unsure_low,
+    unsureHigh: forest.unsure_high,
     w1: Float32Array.from(json.w1),
     b1: Float32Array.from(json.b1),
     w2: Float32Array.from(json.w2),
@@ -233,8 +235,12 @@ export function trace(model, key, value, where = 'env-step') {
     forestBias: fc.bias,
     forestTop: fc.top,
     score: 1 / (1 + Math.exp(-(z + fz) / 2)),
+    unsure: isUnsure(model, 1 / (1 + Math.exp(-(z + fz) / 2))),
   };
 }
+
+/** Scores the detector cannot place: split conformal prediction at 95% coverage (ml/secrets/conformal.py). */
+export const isUnsure = (model, p) => p >= model.unsureLow && p <= model.unsureHigh;
 
 export const score = (model, key, value, where = 'env-step') => trace(model, key, value, where).score;
 

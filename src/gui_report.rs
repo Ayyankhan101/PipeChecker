@@ -61,6 +61,8 @@ pub struct ValueInfo {
     pub score: Option<f32>,
     pub flagged: bool,
     pub path: &'static str,
+    /// The detector looked and cannot place the score (`secret_model::unsure_band`).
+    pub unsure: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -277,6 +279,9 @@ fn collect_values(pipeline: &Pipeline, use_ml: bool) -> Vec<ValueInfo> {
                 score: e.score,
                 flagged: e.flagged,
                 path: e.path,
+                unsure: e.skip_reason.is_none()
+                    && e.score
+                        .is_some_and(crate::auditors::secret_model::is_unsure),
                 key,
                 place,
             }

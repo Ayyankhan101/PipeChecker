@@ -1051,6 +1051,13 @@ impl App {
             format!("  network   {}   64 hidden units", pct(trace.z)),
             format!("  forest    {}   200 trees", pct(trace.forest_z)),
         ];
+        if trace.wrapped {
+            out.insert(
+                0,
+                "Found inside the value (decoded or unwrapped); what follows is about that part."
+                    .into(),
+            );
+        }
         if trace.user_shift != 0.0 {
             out.push(format!(
                 "  team head shifts the combined logit by {:+.2} (ml_user_weights)",
@@ -1062,6 +1069,17 @@ impl App {
             "A value the rule-based check also suspects is flagged from {:.0}%; any value from {:.0}%.",
             100.0 * secret_model::confirm_threshold(),
             100.0 * secret_model::sure_threshold()
+        ));
+        let (low, high) = secret_model::unsure_band();
+        out.push(format!(
+            "Unsure band {:.0}% to {:.0}% (95% coverage on data like the training data): this one is {}.",
+            100.0 * low,
+            100.0 * high,
+            if trace.unsure {
+                "inside it, so press v and give your verdict"
+            } else {
+                "outside it"
+            }
         ));
         out.push("The forest looked mostly at (+ toward secret, - toward not):".into());
         for r in &trace.forest_top {

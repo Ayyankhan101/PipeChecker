@@ -59,6 +59,9 @@ struct ForestFile {
     threshold: f32,
     confirm_threshold: f32,
     sure_threshold: f32,
+    /// The scores between these two are "unsure" (`ml/secrets/conformal.py`).
+    unsure_low: f32,
+    unsure_high: f32,
     trees: Vec<Tree>,
 }
 
@@ -67,6 +70,7 @@ struct Ensemble {
     threshold: f32,
     confirm: f32,
     sure: f32,
+    unsure: (f32, f32),
 }
 
 static ENSEMBLE: OnceLock<Ensemble> = OnceLock::new();
@@ -83,6 +87,7 @@ fn ensemble() -> &'static Ensemble {
             threshold: f.threshold,
             confirm: f.confirm_threshold,
             sure: f.sure_threshold,
+            unsure: (f.unsure_low, f.unsure_high),
         }
     })
 }
@@ -100,6 +105,18 @@ pub fn confirm_threshold() -> f32 {
 /// A value the heuristic does not suspect is still flagged when the score is at least this high.
 pub fn sure_threshold() -> f32 {
     ensemble().sure
+}
+
+/// The band of scores the detector cannot place: split conformal prediction at 95% coverage per class. It holds for
+/// values like the ones it was calibrated on, not for token formats never seen.
+pub fn unsure_band() -> (f32, f32) {
+    ensemble().unsure
+}
+
+/// Whether `score` falls in [`unsure_band`].
+pub fn is_unsure(score: f32) -> bool {
+    let (low, high) = unsure_band();
+    (low..=high).contains(&score)
 }
 
 fn fnv1a(text: &str) -> u64 {
@@ -484,6 +501,10 @@ pub struct Trace {
     pub user_shift: f32,
     /// The verdict: the average of the two logits plus `user_shift`, through the sigmoid.
     pub score: f32,
+    /// The score is in [`unsure_band`]: worth asking a person.
+    pub unsure: bool,
+    /// These are the parts for something found inside the value, not for the value as written.
+    pub wrapped: bool,
 }
 
 /// One input that moved the forest's score, by how much (positive pushes toward "secret").
@@ -540,6 +561,8 @@ pub fn trace(key: &str, value: &str, where_: &str) -> Trace {
         forest_top,
         user_shift,
         score: sigmoid((f.z + forest_z) / 2.0 + user_shift),
+        unsure: is_unsure(sigmoid((f.z + forest_z) / 2.0 + user_shift)),
+        wrapped: false,
     }
 }
 
@@ -659,5 +682,13 @@ mod tests {
             explain_positions("API_KEY", &"ab1".repeat(100), "with").len(),
             128
         );
+    }
+
+    #[test]
+    fn the_unsure_band_lies_between_the_two_sure_ends() {
+        let (low, high) = unsure_band();
+        assert!(0.0 < low && low < high && high < 1.0, "{low} {high}");
+        assert!(is_unsure((low + high) / 2.0));
+        assert!(!is_unsure(low / 2.0) && !is_unsure((high + 1.0) / 2.0));
     }
 }

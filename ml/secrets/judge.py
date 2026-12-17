@@ -11,6 +11,7 @@ real.jsonl (values of public workflows; only repositories in the validation and 
 import json
 import pathlib
 import sys
+import zlib
 
 import numpy as np
 
@@ -29,6 +30,11 @@ def load():
         for r, s in zip(group, run_rust(group)):
             r["heuristic"], r["exact_skip"], r["rust"] = s["heuristic"], s["exact_skip"], s["ml"]
     return rows, real
+
+
+def calibration_half(row):
+    """Half of the validation split: never used to stop training, kept for conformal calibration."""
+    return zlib.crc32(row["value"].encode()) % 2 == 1
 
 
 def logit(p):

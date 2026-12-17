@@ -10,6 +10,7 @@
 use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Severity};
 use regex::Regex;
+use std::borrow::Cow;
 use std::sync::OnceLock;
 static SECRET_REGEX: OnceLock<Regex> = OnceLock::new();
 static ENV_REGEX: OnceLock<Regex> = OnceLock::new();
@@ -44,13 +45,16 @@ const SECRET_VALUE_PATTERNS: &[&str] = &[
 pub struct Verdict {
     /// Learned detector score, when it took part in the decision.
     pub ml_score: Option<f32>,
+    /// The alarm came from something found inside the value (see [`judged_value`]), not from the value as written.
+    pub wrapped: bool,
 }
 
 /// Decide whether `key: value` is a hardcoded secret.
 ///
 /// With `use_ml == false` this is the original hand-written heuristic. With `use_ml == true`:
 /// exact rules first rule out values that cannot be credentials (references, numbers, versions, hashes under hash
-/// keys, ...); then the learned scorer confirms the heuristic's suspicion or adds a flag when it is sure.
+/// keys, ...); then the learned scorer confirms the heuristic's suspicion or adds a flag when it is sure. A value that
+/// raises nothing as written is then unwrapped and decoded, and each thing inside is judged the same way.
 pub fn hardcoded_secret_verdict(
     key: &str,
     value: &str,
@@ -58,18 +62,47 @@ pub fn hardcoded_secret_verdict(
     use_ml: bool,
 ) -> Option<Verdict> {
     if !use_ml {
-        return is_potential_secret(key, value).then_some(Verdict { ml_score: None });
+        return is_potential_secret(key, value).then_some(Verdict {
+            ml_score: None,
+            wrapped: false,
+        });
     }
+    let verdict = |score, wrapped| Verdict {
+        ml_score: Some(score),
+        wrapped,
+    };
+    alarm(key, value, where_)
+        .map(|score| verdict(score, false))
+        .or_else(|| inside_alarm(key, value, where_).map(|(_, score)| verdict(score, true)))
+}
+
+/// The score when `value`, taken as written, raises the alarm.
+fn alarm(key: &str, value: &str, where_: &str) -> Option<f32> {
     if clearly_not_secret(key, value) {
         return None;
     }
     let score = super::secret_model::score(key, value, where_);
-    let heuristic = is_potential_secret(key, value);
-    let flagged = (heuristic && score >= super::secret_model::confirm_threshold())
+    let flagged = (is_potential_secret(key, value)
+        && score >= super::secret_model::confirm_threshold())
         || score >= super::secret_model::sure_threshold();
-    flagged.then_some(Verdict {
-        ml_score: Some(score),
-    })
+    flagged.then_some(score)
+}
+
+/// The first thing wrapped or encoded inside `value` that raises the alarm, and its score.
+fn inside_alarm(key: &str, value: &str, where_: &str) -> Option<(String, f32)> {
+    super::unwrap::inner_values(value)
+        .into_iter()
+        .find_map(|inner| alarm(key, &inner, where_).map(|score| (inner, score)))
+}
+
+/// The text a verdict on `value` rests on: the value itself, unless only something inside it raises the alarm.
+pub fn judged_value<'a>(key: &str, value: &'a str, where_: &str) -> Cow<'a, str> {
+    if alarm(key, value, where_).is_none() {
+        if let Some((inner, _)) = inside_alarm(key, value, where_) {
+            return Cow::Owned(inner);
+        }
+    }
+    Cow::Borrowed(value)
 }
 
 /// Everything the secret check knows about one `key: value` pair, for reports and dashboards.
@@ -82,12 +115,29 @@ pub struct ValueExplanation {
     pub score: Option<f32>,
     /// The final verdict, identical to what PC006 reports.
     pub flagged: bool,
-    /// How the verdict was reached: `skipped`, `heuristic` (detector off), `sure`, `confirmed` or `passed`.
+    /// How the verdict was reached: `skipped`, `heuristic` (detector off), `sure`, `confirmed`, `wrapped` (something
+    /// inside the value raised it; `score` is that part's) or `passed`.
     pub path: &'static str,
 }
 
 /// Explain the PC006 decision for one value without producing an issue.
 pub fn explain_value(key: &str, value: &str, where_: &str, use_ml: bool) -> ValueExplanation {
+    let plain = explain_as_written(key, value, where_, use_ml);
+    if use_ml && !plain.flagged {
+        if let Some((_, score)) = inside_alarm(key, value, where_) {
+            return ValueExplanation {
+                skip_reason: None,
+                heuristic: plain.heuristic,
+                score: Some(score),
+                flagged: true,
+                path: "wrapped",
+            };
+        }
+    }
+    plain
+}
+
+fn explain_as_written(key: &str, value: &str, where_: &str, use_ml: bool) -> ValueExplanation {
     let heuristic = is_potential_secret(key, value);
     if !use_ml {
         return ValueExplanation {
@@ -127,7 +177,14 @@ pub fn explain_value(key: &str, value: &str, where_: &str, use_ml: bool) -> Valu
 
 fn score_note(v: &Verdict) -> String {
     v.ml_score
-        .map(|s| format!(" (learned detector score {s:.2})"))
+        .map(|s| {
+            let inside = if v.wrapped {
+                "found inside an encoded or wrapped value; "
+            } else {
+                ""
+            };
+            format!(" ({inside}learned detector score {s:.2})")
+        })
         .unwrap_or_default()
 }
 
@@ -814,6 +871,53 @@ fn check_pull_request_target(pipeline: &Pipeline, issues: &mut Vec<Issue>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_secret_wrapped_or_encoded_is_found_and_said_to_be() {
+        // a made-up token, and the same one in base64
+        let token = "Xk93jD02mZq81LpW7vRt5Qa";
+        let wrapped = "WGs5M2pEMDJtWnE4MUxwVzd2UnQ1UWE=";
+        for value in [
+            wrapped.to_string(),
+            format!("{{\"token\": \"{wrapped}\"}}"),
+            format!("Bearer {wrapped}"),
+        ] {
+            let e = super::explain_value("DEPLOY_PASSWORD", &value, "env-job", true);
+            assert!(e.flagged, "{value}");
+            let v = super::hardcoded_secret_verdict("DEPLOY_PASSWORD", &value, "env-job", true);
+            assert!(v.is_some(), "{value}");
+        }
+        let e = super::explain_value(
+            "DEPLOY_PASSWORD",
+            &format!("Bearer {wrapped}"),
+            "env-job",
+            true,
+        );
+        if e.path == "wrapped" {
+            assert_eq!(
+                super::judged_value("DEPLOY_PASSWORD", &format!("Bearer {wrapped}"), "env-job"),
+                wrapped
+            );
+        }
+        // a plain alarm is not called wrapped
+        let v = super::hardcoded_secret_verdict("DEPLOY_PASSWORD", token, "env-job", true).unwrap();
+        assert!(!v.wrapped);
+    }
+
+    #[test]
+    fn a_reference_inside_a_wrapper_is_still_a_reference() {
+        for value in [
+            "Server=db;User=app;Password=${{ secrets.DB }};",
+            "https://deploy:${{ secrets.TOKEN }}@git.example.com/app.git",
+            "\"${{ secrets.TOKEN }}\"",
+        ] {
+            assert!(
+                super::hardcoded_secret_verdict("DEPLOY_PASSWORD", value, "env-job", true)
+                    .is_none(),
+                "{value}"
+            );
+        }
+    }
+
     #[test]
     fn patterns_addresses_urls_and_public_keys_are_not_credentials() {
         for (key, value, code) in [

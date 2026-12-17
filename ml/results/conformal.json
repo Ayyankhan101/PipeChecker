@@ -1,0 +1,22 @@
+{
+ "coverage_target": 0.95,
+ "calibration_rows": 4470,
+ "unsure_low": 0.048191770911216736,
+ "unsure_high": 0.32024794816970825,
+ "test_coverage": {
+  "secret": 0.9483253588516747,
+  "harmless": 0.9543638598647818
+ },
+ "real_unsure_share": 0.0003504468196951113,
+ "real_margin_share": 0.00017522340984755565,
+ "queue": 338,
+ "test_mistakes": 165,
+ "mistakes_in_band": 107,
+ "mistakes_nearest_the_bar": 106,
+ "bars": {
+  "coverage_each_class_at_least_0.93": true,
+  "unsure_real_values_at_most_0.02": true,
+  "band_holds_more_mistakes_than_margin": true
+ },
+ "passes": true
+}

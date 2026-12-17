@@ -235,6 +235,7 @@ pub fn brain(key: &str, value: &str, place: &str) -> Value {
         "key": key, "preview": mask(&value), "length": value.chars().count(),
         "old": is_potential_secret(key, &value), "flagged": e.flagged, "skip": e.skip_reason,
         "path": e.path, "confirm": confirm_threshold(), "sure": sure_threshold(),
+        "inside": e.score.filter(|_| e.path == "wrapped"),
         "trace": trace(key, &value, place),
     })
 }
