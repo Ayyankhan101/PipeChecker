@@ -33,4 +33,12 @@ assert list(kind_features("ab").values()) == [1.0]
 assert kind_features("Exit 137 FAIL") == kind_features("exit 255 fail")
 assert abs(sum(v * v for v in kind_features("connection refused by host").values()) - 1) < 1e-9
 assert max(kind_features("é\tü connection")) < 16384
+import numpy as np  # noqa: E402
+from sklearn.metrics import f1_score  # noqa: E402
+
+from evaluate import counts, macro_f1  # noqa: E402
+
+truth, said = [0, 1, 1, 2, 2, 2], [0, 1, 2, 2, 0, 2]
+assert np.isclose(macro_f1(counts(truth, said, list("aabbcc"), [1, 2]).sum(0)),
+                  f1_score(truth, said, labels=[1, 2], average="macro"))
 print("ok")

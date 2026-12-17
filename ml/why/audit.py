@@ -1,0 +1,86 @@
+"""Your blind check of the AI-made labels. python3 -I ml/why/audit.py sheet|kappa
+
+sheet writes 100 random labelled logs without their labels; fill the kind column of answers.csv; kappa compares.
+"""
+import csv
+import os
+import random
+import sys
+
+from sklearn.metrics import cohen_kappa_score
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from batches import CODES, excerpt  # noqa: E402
+from data import ROOT, gha, labels, logchunks  # noqa: E402
+
+DIR = os.path.join(ROOT, "audit")
+SHEET, ANSWERS = os.path.join(DIR, "sheet.md"), os.path.join(DIR, "answers.csv")
+BAR = 0.7
+RUBRIC = """# Why did each build fail?
+
+Write one code per number in `answers.csv`. When two fit, the one higher in this list wins.
+
+- `m` timeout: a time limit, or the job was killed for memory or disk. A test that hit its time limit is timeout.
+- `n` network: connection, DNS, TLS, HTTP 5xx or rate-limit failure talking to a remote machine.
+- `p` permission: 401/403, a missing token or secret, or a file or action the job may not use.
+- `d` dependency: a package could not be found, resolved, verified or installed, and the registry did answer.
+- `b` build: the project's own code did not compile or type-check.
+- `t` test: a test ran and failed.
+- `l` lint: a linter, formatter or style check failed.
+- `o` other: anything else, or the log does not say.
+
+Open the full log when the excerpt is not enough.
+"""
+
+
+def answers():
+    with open(ANSWERS, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def sheet():
+    if os.path.exists(ANSWERS) and any(r["kind"].strip() for r in answers()):
+        sys.exit(f"{ANSWERS} already has answers; move it away first")
+    records = {r["id"]: r for r in logchunks() + gha()}
+    ids = random.Random(0).sample(sorted(labels()), 100)
+    os.makedirs(DIR, exist_ok=True)
+    with open(SHEET, "w", encoding="utf-8") as f:
+        f.write(RUBRIC)
+        for n, i in enumerate(ids, 1):
+            f.write(f"\n## {n}\n\nFull log: `{os.path.abspath(records[i]['path'])}`\n\n"
+                    f"~~~~\n{excerpt(records[i])}\n~~~~\n")
+    with open(ANSWERS, "w", newline="") as f:
+        out = csv.writer(f, lineterminator="\n")
+        out.writerow(["number", "id", "kind"])
+        out.writerows((n, i, "") for n, i in enumerate(ids, 1))
+    print(os.path.abspath(SHEET))
+    print(os.path.abspath(ANSWERS))
+
+
+def kappa():
+    """(agreement, Cohen's kappa, [(number, yours, Claude's)] where they differ)."""
+    claude, given = labels(), answers()
+    yours = []
+    for r in given:
+        k = r["kind"].strip().lower()
+        k = CODES.get(k, k)
+        if k not in CODES.values():
+            sys.exit(f"answers.csv number {r['number']}: {r['kind']!r} is not one of {' '.join(CODES)}")
+        yours.append(k)
+    theirs = [claude[r["id"]] for r in given]
+    differ = [(r["number"], a, b) for r, a, b in zip(given, yours, theirs) if a != b]
+    return 1 - len(differ) / len(given), cohen_kappa_score(yours, theirs), differ
+
+
+def main():
+    if sys.argv[1] == "sheet":
+        sheet()
+        return
+    agreement, k, differ = kappa()
+    print(f"agreement {agreement:.0%}, Cohen's kappa {k:.2f} ({'passes' if k >= BAR else 'below'} {BAR})")
+    for number, a, b in differ:
+        print(f"  {number}: you {a}, Claude {b}")
+
+
+if __name__ == "__main__":
+    main()

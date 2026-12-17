@@ -11,6 +11,7 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from batches import excerpt as labelling_excerpt  # noqa: E402
 from data import ROOT  # noqa: E402
 from keywords import KINDS  # noqa: E402
 from train_small import TEACHER, classes, examples, macro_f1  # noqa: E402
@@ -23,7 +24,10 @@ def main(epochs):
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     ex = examples()
     tokenizer = AutoTokenizer.from_pretrained(MODEL, local_files_only=True, truncation_side="left")
-    ids = tokenizer([r["excerpt"] for r in ex], truncation=True, max_length=512)["input_ids"]
+    test = [r for r in ex if r["split"] == "test"]
+    # The labelling excerpts of the test logs are scored too, to show what picking the lines costs.
+    texts = [r["excerpt"] for r in ex] + [labelling_excerpt(r) for r in test]
+    ids = tokenizer(texts, truncation=True, max_length=512)["input_ids"]
     train = [i for i, r in enumerate(ex) if r["split"] == "train"]
     val = [i for i, r in enumerate(ex) if r["split"] == "val"]
     y = {i: KINDS.index(ex[i]["kind"]) for i in train}
@@ -67,9 +71,11 @@ def main(epochs):
             if best is None or score > best[0]:
                 best = score, {k: v.cpu().clone() for k, v in model.state_dict().items()}
         model.load_state_dict(best[1])
-        probs.append(predict(model, list(range(len(ex)))))
+        probs.append(predict(model, list(range(len(texts)))))
         scores.append(best[0])
-    np.savez(TEACHER, ids=np.array([r["id"] for r in ex]), probs=np.stack(probs))
+    probs = np.stack(probs)
+    np.savez(TEACHER, ids=np.array([r["id"] for r in ex]), probs=probs[:, :len(ex)],
+             labelling_ids=np.array([r["id"] for r in test]), labelling_probs=probs[:, len(ex):])
     print("teacher: best validation macro-F1 per seed " + " ".join(f"{s:.3f}" for s in scores))
 
 
