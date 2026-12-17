@@ -33,7 +33,7 @@ gha:absinthe-graphql/dataloader:145337111167,lint
 gha:allinurl/goaccess:127600392912,other
 gha:alltheplaces/alltheplaces:152819260968,dependency
 gha:apache/hadoop:152389479477,other
-gha:apache/hadoop:154012235890,other
+gha:apache/hadoop:154012235890,network
 gha:apple/swift-protobuf:153796700944,network
 gha:auth0/auth0.js:154319204644,lint
 gha:baserow/baserow:152496865545,network

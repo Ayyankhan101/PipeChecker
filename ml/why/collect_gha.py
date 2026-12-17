@@ -24,6 +24,10 @@ LANGUAGES = ["Python", "JavaScript", "TypeScript", "Go", "Rust", "Java", "C++", 
              "Swift", "C", "Scala", "Shell", "Dart", "Elixir"]
 STARS = ["100..300", "300..1000", "1000..5000", ">5000"]
 NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+# CI means a run started by a code change. Without this, most "failed jobs" are repository chores: PR title checks,
+# labellers, CLA bots, project boards.
+EVENTS = {"push", "pull_request", "merge_group"}
+CHORE = re.compile(r"label|title|template|steward|auto.?merge|(?<![a-z])(cla|issues?)(?![a-z])", re.I)
 
 calls = 0
 WORKERS = 6
@@ -92,9 +96,14 @@ def failed_job(repo, run):
     return None
 
 
+def is_ci(run):
+    workflow = f"{run.get('name')} {str(run.get('path')).split('/')[-1]}"
+    return run.get("event") in EVENTS and not CHORE.search(workflow)
+
+
 def take(repo, split, wanted, index):
     """Up to `wanted` failed jobs of one repository, from different workflows."""
-    runs = (gh(f"repos/{repo}/actions/runs?status=failure&per_page=20&created=%3E{SINCE}") or {}).get(
+    runs = (gh(f"repos/{repo}/actions/runs?status=failure&per_page=50&created=%3E{SINCE}") or {}).get(
         "workflow_runs", [])
     if split == "train":
         timed = gh(f"repos/{repo}/actions/runs?status=timed_out&per_page=3&created=%3E{SINCE}")
@@ -103,7 +112,7 @@ def take(repo, split, wanted, index):
     for run in runs:
         if taken >= wanted:
             break
-        if run["workflow_id"] in workflows:
+        if not is_ci(run) or run["workflow_id"] in workflows:
             continue
         workflows.add(run["workflow_id"])
         job = failed_job(repo, run)

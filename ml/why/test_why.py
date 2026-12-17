@@ -41,4 +41,11 @@ from evaluate import counts, macro_f1  # noqa: E402
 truth, said = [0, 1, 1, 2, 2, 2], [0, 1, 2, 2, 0, 2]
 assert np.isclose(macro_f1(counts(truth, said, list("aabbcc"), [1, 2]).sum(0)),
                   f1_score(truth, said, labels=[1, 2], average="macro"))
+from collect_gha import is_ci  # noqa: E402
+
+assert is_ci({"event": "push", "name": "CI", "path": ".github/workflows/ci.yml"})
+assert not is_ci({"event": "pull_request_target", "name": "CI", "path": "ci.yml"})
+assert not is_ci({"event": "pull_request", "name": "Lint PR Title", "path": "lint-pr-title.yml"})
+assert not is_ci({"event": "pull_request", "name": "CLA Assistant", "path": "cla.yml"})
+assert is_ci({"event": "pull_request", "name": "Classic build", "path": "classic.yml"})
 print("ok")

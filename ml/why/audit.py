@@ -29,6 +29,13 @@ Write one code per number in `answers.csv`. When two fit, the one higher in this
 - `l` lint: a linter, formatter or style check failed.
 - `o` other: anything else, or the log does not say.
 
+How the common cases go:
+
+- A check of the PR title, commit messages or PR description: `l`.
+- A CLA, a required label, an approval, or "another check failed": `o`.
+- A registry answering 401: `p`. Answering 429 or 5xx: `n`.
+- A language or runtime version that is not available: `d`.
+
 Open the full log when the excerpt is not enough.
 """
 
@@ -42,7 +49,12 @@ def sheet():
     if os.path.exists(ANSWERS) and any(r["kind"].strip() for r in answers()):
         sys.exit(f"{ANSWERS} already has answers; move it away first")
     records = {r["id"]: r for r in logchunks() + gha()}
-    ids = random.Random(0).sample(sorted(labels()), 100)
+    # Half from the main test set, half from everything else, so that both are checked.
+    known = sorted(i for i in labels() if i in records)
+    main_set = [i for i in known if records[i].get("split") == "test"]
+    rng = random.Random(0)
+    ids = rng.sample(main_set, 50) + rng.sample([i for i in known if i not in set(main_set)], 50)
+    rng.shuffle(ids)
     os.makedirs(DIR, exist_ok=True)
     with open(SHEET, "w", encoding="utf-8") as f:
         f.write(RUBRIC)
