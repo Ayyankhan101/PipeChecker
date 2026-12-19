@@ -1,0 +1,13 @@
+{
+  "kinds": [
+    "timeout",
+    "network",
+    "permission",
+    "dependency",
+    "build",
+    "test",
+    "lint",
+    "other"
+  ],
+  "threshold": 0.4293426275253296
+}

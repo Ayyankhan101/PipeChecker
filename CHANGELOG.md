@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0]
+
+### Added
+
+- `pipechecker why <log|->` highlights likely failure lines in a build log and suggests a next step. It accepts
+  files or stdin, supports text and JSON output, and shows two likely categories when unsure.
+- The command bundles an offline linear classifier. It scored 0.438 macro-F1 on 256 held-out GitHub Actions logs,
+  compared with 0.345 for keywords, 0.378 for CodeBERT, and 0.420 for the distilled student. The labels and the
+  blind agreement audit were AI-generated. See the [evaluation](ml/results/why_eval.txt).
+
 ## [0.6.9] - 2026-12-17
 
 The dashboard's Evidence figures now describe the detector that ships. 0.6.8 was published with figures for the network alone. No change to what `pipechecker` reports: detection is the same as 0.6.8.

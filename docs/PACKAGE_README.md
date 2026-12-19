@@ -22,6 +22,7 @@ pipechecker --diff               # only workflow files changed on this branch
 pipechecker --fix                # apply safe fixes (--fix-dry-run to preview)
 pipechecker --explain PC006      # what a rule means and how to fix it
 pipechecker --ci                 # strict, quiet, JSON: for pipelines
+pipechecker why build.log        # find likely failure lines and suggest a next step
 pipechecker gui                  # web dashboard on 127.0.0.1
 pipechecker tui                  # browse findings; fix, silence or baseline them
 pipechecker hack                 # animated terminal UI
@@ -34,6 +35,9 @@ Use `pipechecker artifact-trace .github/workflows/ci.yml` to find the job that d
 `pipechecker timing --history runs-v1.json` is an opt-in pilot for sustained slowdowns. [Timing guide](https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/TIMING.md)
 
 Both commands also run in the terminal inside `pipechecker gui` with files in the selected folder. The animated `pipechecker hack` view shows audit findings and the secret detector.
+
+`pipechecker why -` reads a build log from stdin. Add `--format json` for the category, confidence, alternative
+when unsure, original line numbers, and a suggested next step. The bundled classifier runs offline.
 
 ## What it checks
 

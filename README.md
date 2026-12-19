@@ -45,6 +45,18 @@ Use `pipechecker artifact-trace WORKFLOW.yml` to investigate where a GitHub Acti
 
 Try `pipechecker timing --history runs-v1.json` to surface sustained slowdowns in GitHub Actions. [Timing pilot and input format](docs/TIMING.md)
 
+### Explain a failed build
+
+```bash
+pipechecker why build.log
+gh run view 123 --log-failed | pipechecker why - --format json
+```
+
+`why` shows likely failure lines with their original line numbers, a failure category, and a suggested next step.
+The bundled linear classifier runs offline. When the score is low or the excerpt has little evidence of a failure,
+`why` shows two likely categories and marks the result `unsure`. Use the log lines to confirm the cause.
+See the [held-out evaluation](ml/README.md#what-should-classify-build-failures-in-pipechecker-why).
+
 ## See it
 
 The dashboard (`pipechecker gui`) draws every pipeline's jobs as a graph, lists the problems with a fix for each, and shows, for every value that could be a password, the old rule's verdict next to the neural network's.

@@ -701,8 +701,14 @@ labels, and its agreement score measures consistency between the two labellers. 
 | Same student trained without the teacher | 0.408 | 0.456 |
 
 The primary test covers 256 logs from 165 repositories. Macro-F1 covers the six categories with at least 10
-examples. The teacher and student both failed their shipping thresholds. The linear classifier is the candidate
-for `why`, paired with the last-error-lines heuristic after the line scorer missed its separate threshold.
+examples. The teacher and student both failed their shipping thresholds. The linear classifier is bundled with
+`why`, paired with the last-error-lines heuristic after the line scorer missed its separate threshold. The
+shipped classifier can misclassify clear failures. It labels the synthetic npm resolution and connection timeout
+examples as lint, so the highlighted lines remain important when checking a suggested cause.
+
+The Travis CI data and failure line annotations come from [LogChunks](https://zenodo.org/records/3632351)
+by Carolin Brandt, Annibale Panichella, and Moritz Beller (CC BY 4.0). The failure categories added for this
+experiment are AI-generated.
 
 The distilled student gained 0.012 macro-F1 over the no-teacher ablation, meeting the pre-specified positive-gain
 rule. The paired 95% interval across repositories spans −0.047 to +0.072, so the gain is uncertain. The ablation
@@ -712,4 +718,9 @@ and those extra examples.
 See the [full evaluation](results/why_eval.txt) for all splits and the [training record](results/why_train.txt) for
 validation results. With the local data and weights, run `python3 -I ml/why/evaluate.py --ai-audit` using
 `ml/data/why/audit/ai_answers.csv`.
+
+`python3 -I ml/why/export.py` exports the selected coefficients and confidence threshold and builds synthetic
+reference cases. `cargo test --locked rust_matches_python` checks the Rust excerpt, sparse feature indices and
+values, and all eight probabilities against Python within `1e-5`. The held-out scores measure the classifier.
+The CLI also marks weak evidence as unsure and leaves clearly successful excerpts unclassified.
 

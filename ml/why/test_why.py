@@ -16,6 +16,7 @@ with open(os.path.join(HERE, "..", "..", "tests", "data", "why_clean_golden.json
 assert chunk_lines(["a", "", "x FAIL one", "two", "three y", "b"], "FAIL one\ntwo\nthree") == {2, 3, 4}
 assert chunk_lines(["a", "b"], "zzz") == set()
 assert kind("npm ERR! code ERESOLVE") == "dependency"
+assert kind("pip install x\nERROR: connect timed out while fetching index") == "network"
 assert kind("test result: ok. 5 passed; 0 failed") == "other"
 from features import heuristic, kind_features, line_features, window, words  # noqa: E402
 

@@ -1,4 +1,4 @@
-"""Model 0: the keyword table itself, the same file and the same first-match order as `pipechecker why`."""
+"""Model 0: frozen keyword baseline and the class order used by `pipechecker why`."""
 import json
 import os
 import re
@@ -7,7 +7,7 @@ _PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sr
 with open(_PATH, encoding="utf-8") as f:
     TABLE = json.load(f)
 KINDS = TABLE["order"]
-_RULES = {k: [re.compile(r, re.I) for r in TABLE["rules"][k]] for k in KINDS}
+_RULES = {k: [re.compile(r, re.IGNORECASE) for r in TABLE["rules"][k]] for k in KINDS}
 
 
 def kind(excerpt):
