@@ -77,8 +77,11 @@ fn features(excerpt: &str) -> Vec<(usize, f32)> {
 
 fn weights(row: usize) -> impl Iterator<Item = f32> {
     WEIGHTS[row * ROW_BYTES..(row + 1) * ROW_BYTES]
-        .chunks_exact(size_of::<f32>())
-        .map(|bytes| f32::from_le_bytes(bytes.try_into().expect("one float coefficient")))
+        .as_chunks::<{ size_of::<f32>() }>()
+        .0
+        .iter()
+        .copied()
+        .map(f32::from_le_bytes)
 }
 
 pub(super) fn classify(excerpt: &str) -> [f32; CLASSES] {
