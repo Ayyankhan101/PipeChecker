@@ -1,4 +1,4 @@
-"""The four models on logs none of them saw, and the gates. python3 -I ml/why/evaluate.py
+"""The four models and no-teacher ablation on held-out logs. python3 -I ml/why/evaluate.py
 
 Refuses to run before the label audit passes.
 """
@@ -13,12 +13,12 @@ sys.path.insert(0, HERE)
 from audit import BAR, kappa  # noqa: E402
 from batches import excerpt as labelling_excerpt  # noqa: E402
 from keywords import KINDS, kind  # noqa: E402
-from train_small import (LINEAR, STUDENT, TEACHER, examples, matrix, predict_linear,  # noqa: E402
+from train_small import (ABLATION, LINEAR, STUDENT, TEACHER, examples, matrix, predict_linear,  # noqa: E402
                          predict_student)
 
 RESULT = os.path.join(HERE, "..", "results", "why_eval.txt")
 SCORED = os.path.join(HERE, "scored.json")
-NAMES = ["keyword table", "word counts + linear", "teacher (CodeBERT)", "student"]
+NAMES = ["keyword table", "word counts + linear", "teacher (CodeBERT)", "student", "no-teacher ablation"]
 
 
 def counts(y, p, groups, scored):
@@ -41,6 +41,11 @@ def macro_f1(c):
     return (2 * tp / np.maximum(2 * tp + fp + fn, 1)).mean(-1)
 
 
+def student_predictions(x, weights):
+    return [predict_student(x, {k: weights[f"{k}_{s}"] for k in ("q1", "s1", "b1", "q2", "s2", "b2")}).argmax(1)
+            for s in range(3)]
+
+
 def predictions(records, texts, teacher_ids, teacher_probs):
     """Per model, one array of predicted categories per seed."""
     x = matrix([{"excerpt": t} for t in texts])
@@ -48,13 +53,14 @@ def predictions(records, texts, teacher_ids, teacher_probs):
         linear = [predict_linear(x, f).argmax(1)]
     with np.load(STUDENT) as f:
         shipped = int(f["shipped"])
-        student = [predict_student(x, {k: f[f"{k}_{s}"] for k in ("q1", "s1", "b1", "q2", "s2", "b2")}).argmax(1)
-                   for s in range(3)]
+        student = student_predictions(x, f)
+    with np.load(ABLATION) as f:
+        ablation = student_predictions(x, f)
     at = {i: n for n, i in enumerate(teacher_ids)}
     rows = [at[r["id"]] for r in records]
     teacher = [teacher_probs[s][rows].argmax(1) for s in range(len(teacher_probs))]
     table = [np.array([KINDS.index(kind(t)) for t in texts])]
-    return [table, linear, teacher, student], shipped
+    return [table, linear, teacher, student, ablation], shipped
 
 
 def measure(records, texts, teacher_ids, teacher_probs, scored):
@@ -97,6 +103,8 @@ def gates(results):
               "student gate (beats both, +0.030 over linear" + (", half the teacher's gain" if teacher else "")
               + f"): {'PASS' if student else 'FAIL'}",
               f"ships: {NAMES[3] if student else NAMES[best]}"]
+    over_ablation, _, _, text2 = difference(results, 3, 4)
+    lines += [text2, f"distillation credited under the fixed rule: {'yes' if over_ablation > 0 else 'no'}"]
     return lines
 
 

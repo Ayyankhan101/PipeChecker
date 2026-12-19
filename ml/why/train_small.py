@@ -2,6 +2,7 @@
 
 python3 -I ml/why/train_small.py linear     before the teacher
 python3 -I ml/why/train_small.py student    after teacher.py has written its probabilities
+python3 -I ml/why/train_small.py ablation   train without teacher probabilities
 
 Neither looks at a test log; evaluate.py does that.
 """
@@ -27,6 +28,7 @@ EXCERPTS = os.path.join(ROOT, "excerpts.jsonl")  # delete it if the line picker 
 LINEAR = os.path.join(ROOT, "linear.npz")
 STUDENT = os.path.join(ROOT, "student.npz")
 TEACHER = os.path.join(ROOT, "teacher.npz")
+ABLATION = os.path.join(ROOT, "ablation.npz")
 
 
 def excerpts(records):
@@ -42,8 +44,8 @@ def excerpts(records):
     return cache
 
 
-def examples():
-    """Every log with its excerpt, its split (train, val, test, unlabelled) and its label if it has one."""
+def examples(splits=None):
+    """Logs in the requested splits, with their excerpts and labels where available."""
     lc, hub, kinds = logchunks(), gha(), labels()
     test = set(lc_order(lc)[:16])
     hub_test = {r["project"].lower() for r in hub if r["split"] == "test"}
@@ -57,11 +59,14 @@ def examples():
     projects = sorted({r["project"] for r in out if r["split"] == "train"})
     random.Random(0).shuffle(projects)
     val = set(projects[:round(0.15 * len(projects))])
-    text = excerpts(out)
-    kept, missing = [], 0
     for r in out:
         if r["split"] == "train" and r["project"] in val:
             r["split"] = "val"
+    if splits is not None:
+        out = [r for r in out if r["split"] in splits]
+    text = excerpts(out)
+    kept, missing = [], 0
+    for r in out:
         r["kind"] = None if r["split"] == "unlabelled" else kinds.get(r["id"])
         r["excerpt"] = text[r["id"]]
         if r["split"] != "unlabelled" and r["kind"] is None:
@@ -155,10 +160,14 @@ def one_student(x, y, soft, weight, xv, yv, a, dropout, seed):
         net.train()
         for batch in torch.randperm(len(y)).split(64):
             z = net(torch.from_numpy(x[batch.numpy()].toarray()))
-            target, probs = y[batch], soft[batch]
-            kl = (probs * (probs.clamp_min(1e-9).log() - torch.log_softmax(z / 2, 1))).sum(1) * 4
+            target = y[batch]
             hard = nn.functional.cross_entropy(z, target.clamp_min(0), weight=weight, reduction="none")
-            loss = torch.where(target >= 0, a * hard + (1 - a) * kl, (1 - a) * kl).mean()
+            if soft is None:
+                loss = hard.mean()
+            else:
+                probs = soft[batch]
+                kl = (probs * (probs.clamp_min(1e-9).log() - torch.log_softmax(z / 2, 1))).sum(1) * 4
+                loss = torch.where(target >= 0, a * hard + (1 - a) * kl, (1 - a) * kl).mean()
             optimiser.zero_grad()
             loss.backward()
             optimiser.step()
@@ -205,5 +214,21 @@ def student():
           f"seed {shipped} ships")
 
 
+def ablation():
+    import torch
+
+    ex = examples(("train", "val"))
+    train, val = ([r for r in ex if r["split"] == s] for s in ("train", "val"))
+    x, xv, yv = matrix(train), matrix(val), classes(val)
+    y = torch.from_numpy(classes(train))
+    counts = np.bincount(y.numpy(), minlength=len(KINDS))
+    weight = counts.sum() / (len(KINDS) * np.maximum(counts, 1))
+    runs = [one_student(x, y, None, weight, xv, yv, 1.0, 0.0, seed) for seed in range(3)]
+    keys = {f"{k}_{seed}": v for seed, (_, run) in enumerate(runs) for k, v in run.items()}
+    np.savez(ABLATION, **keys)
+    print(f"no-teacher ablation: {len(train)} training logs, {len(val)} validation logs, "
+          "a=1.0 dropout=0.0; validation macro-F1 " + " ".join(f"{score:.3f}" for score, _ in runs))
+
+
 if __name__ == "__main__":
-    {"linear": linear, "student": student}[sys.argv[1]]()
+    {"linear": linear, "student": student, "ablation": ablation}[sys.argv[1]]()
