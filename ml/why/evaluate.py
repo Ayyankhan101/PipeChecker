@@ -2,6 +2,7 @@
 
 Refuses to run before the label audit passes.
 """
+import argparse
 import json
 import os
 import sys
@@ -10,7 +11,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from audit import BAR, kappa  # noqa: E402
+from audit import AI_ANSWERS, BAR, kappa  # noqa: E402
 from batches import excerpt as labelling_excerpt  # noqa: E402
 from keywords import KINDS, kind  # noqa: E402
 from train_small import (ABLATION, LINEAR, STUDENT, TEACHER, examples, matrix, predict_linear,  # noqa: E402
@@ -52,7 +53,7 @@ def predictions(records, texts, teacher_ids, teacher_probs):
     with np.load(LINEAR) as f:
         linear = [predict_linear(x, f).argmax(1)]
     with np.load(STUDENT) as f:
-        shipped = int(f["shipped"])
+        selected_seed = int(f["shipped"])
         student = student_predictions(x, f)
     with np.load(ABLATION) as f:
         ablation = student_predictions(x, f)
@@ -60,14 +61,14 @@ def predictions(records, texts, teacher_ids, teacher_probs):
     rows = [at[r["id"]] for r in records]
     teacher = [teacher_probs[s][rows].argmax(1) for s in range(len(teacher_probs))]
     table = [np.array([KINDS.index(kind(t)) for t in texts])]
-    return [table, linear, teacher, student, ablation], shipped
+    return [table, linear, teacher, student, ablation], selected_seed
 
 
 def measure(records, texts, teacher_ids, teacher_probs, scored):
     """(lines of the report, per model the score and the bootstrap samples of the score)."""
     y = [KINDS.index(r["kind"]) for r in records]
     groups = [r["project"] for r in records]
-    models, shipped = predictions(records, texts, teacher_ids, teacher_probs)
+    models, selected_seed = predictions(records, texts, teacher_ids, teacher_probs)
     n = len(set(groups))
     picks = np.random.default_rng(0).integers(n, size=(5000, n))
     lines, results = [], []
@@ -79,7 +80,7 @@ def measure(records, texts, teacher_ids, teacher_probs, scored):
         accuracy = np.mean([np.mean(p == np.array(y)) for p in runs])
         spread = f" (seeds {' '.join(f'{v:.3f}' for v in each)})" if len(each) > 1 else ""
         if name == "student":
-            spread = spread[:-1] + f"; shipped {each[shipped]:.3f})"
+            spread = spread[:-1] + f"; seed {selected_seed} chosen on validation scored {each[selected_seed]:.3f})"
         lines.append(f"  {name:<22} macro-F1 {np.mean(each):.3f}  accuracy {accuracy:.3f}{spread}")
     return lines, results
 
@@ -109,16 +110,21 @@ def gates(results):
 
 
 def main():
-    agreement, k, _ = kappa()
-    if k < BAR:
-        sys.exit(f"label audit: kappa {k:.2f} is below {BAR}; fix the rubric and relabel first")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ai-audit", action="store_true", help="use the independent AI labels in ai_answers.csv")
+    args = parser.parse_args()
+    audit_source = "AI-to-AI" if args.ai_audit else "human-to-AI"
+    agreement, k, _ = kappa(path=AI_ANSWERS if args.ai_audit else None)
+    if not np.isfinite(k) or k < BAR:
+        sys.exit(f"label audit: kappa {k:.2f} did not meet the {BAR:.2f} threshold; review the labels first")
     with open(SCORED) as f:
         scored = [KINDS.index(c) for c in json.load(f)]
     ex = examples()
     with np.load(TEACHER) as f:
         normal = f["ids"].tolist(), f["probs"]
         labelled = f["labelling_ids"].tolist(), f["labelling_probs"]
-    report = [f"pipechecker why, cause of failure. Label audit: agreement {agreement:.0%}, kappa {k:.2f}.",
+    report = [f"pipechecker why, cause of failure. {audit_source} label audit: "
+              f"agreement {agreement:.0%}, kappa {k:.3f} (required {BAR:.2f}).",
               "Scored categories: " + ", ".join(KINDS[i] for i in scored) + "."]
     for source, title in (("gha", "GitHub test logs"), ("lc", "held-out LogChunks projects")):
         records = [r for r in ex if r["split"] == "test" and r["source"] == source]

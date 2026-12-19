@@ -15,6 +15,7 @@ from data import ROOT, gha, labels, logchunks  # noqa: E402
 
 DIR = os.path.join(ROOT, "audit")
 SHEET, ANSWERS = os.path.join(DIR, "sheet.md"), os.path.join(DIR, "answers.csv")
+AI_ANSWERS = os.path.join(DIR, "ai_answers.csv")
 BAR = 0.7
 RUBRIC = """# Why did each build fail?
 
@@ -40,8 +41,8 @@ Open the full log when the excerpt is not enough.
 """
 
 
-def answers():
-    with open(ANSWERS, newline="") as f:
+def answers(path=None):
+    with open(path or ANSWERS, newline="") as f:
         return list(csv.DictReader(f))
 
 
@@ -69,15 +70,16 @@ def sheet():
     print(os.path.abspath(ANSWERS))
 
 
-def kappa(only=None):
+def kappa(only=None, *, path=None):
     """(agreement, Cohen's kappa, [(number, yours, Claude's)] where they differ), over the ids in `only`."""
-    claude, given = labels(), [r for r in answers() if only is None or r["id"] in only]
+    claude, given = labels(), [r for r in answers(path) if only is None or r["id"] in only]
     yours = []
     for r in given:
         k = r["kind"].strip().lower()
         k = CODES.get(k, k)
         if k not in CODES.values():
-            sys.exit(f"answers.csv number {r['number']}: {r['kind']!r} is not one of {' '.join(CODES)}")
+            sys.exit(f"{os.path.basename(path or ANSWERS)} number {r['number']}: "
+                     f"{r['kind']!r} is not one of {' '.join(CODES)}")
         yours.append(k)
     theirs = [claude[r["id"]] for r in given]
     differ = [(r["number"], a, b) for r, a, b in zip(given, yours, theirs) if a != b]

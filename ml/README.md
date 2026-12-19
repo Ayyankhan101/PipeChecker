@@ -684,3 +684,32 @@ python3 ml/secrets/conformal.py        # results/conformal.json, writes the band
 
 The rule's catch rate is measured against the wrappings it was written for, so it is an upper bound for those and says nothing about others.
 
+## What should classify build failures in `pipechecker why`?
+
+The [design](../docs/superpowers/specs/2026-12-17-why-build-failure-design.md) set GitHub Actions as the primary
+test set and fixed the model selection rules before evaluation. This run used an AI-to-AI audit in place of the
+planned human audit. Codex labelled 100 CI logs blind to Claude's reference labels. They agreed on 82 of 100
+cases (Cohen's κ 0.777, above the 0.70 threshold). The experiment measures performance against AI-generated
+labels, and its agreement score measures consistency between the two labellers. Human agreement remains unmeasured.
+
+| Model | GitHub held-out macro-F1 | Accuracy |
+|---|---:|---:|
+| Keyword table | 0.345 | 0.363 |
+| Hashed word and character counts with a linear classifier | **0.438** | **0.488** |
+| Fine-tuned CodeBERT teacher | 0.378 | 0.418 |
+| Distilled student | 0.420 | 0.482 |
+| Same student trained without the teacher | 0.408 | 0.456 |
+
+The primary test covers 256 logs from 165 repositories. Macro-F1 covers the six categories with at least 10
+examples. The teacher and student both failed their shipping thresholds. The linear classifier is the candidate
+for `why`, paired with the last-error-lines heuristic after the line scorer missed its separate threshold.
+
+The distilled student gained 0.012 macro-F1 over the no-teacher ablation, meeting the pre-specified positive-gain
+rule. The paired 95% interval across repositories spans −0.047 to +0.072, so the gain is uncertain. The ablation
+also removes the unlabeled logs, so the comparison tests the training recipe that includes both teacher targets
+and those extra examples.
+
+See the [full evaluation](results/why_eval.txt) for all splits and the [training record](results/why_train.txt) for
+validation results. With the local data and weights, run `python3 -I ml/why/evaluate.py --ai-audit` using
+`ml/data/why/audit/ai_answers.csv`.
+
