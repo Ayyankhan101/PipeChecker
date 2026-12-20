@@ -1,0 +1,92 @@
+PipeChecker why learned failed-step classifier
+
+Frozen candidate 4aab482. Previous hybrid control 97a932a.
+
+Why the earlier changes did not transfer
+
+The rule expansion improved the replay of the second collection from 60/120 to
+103/120. The next repository-disjoint benchmark improved from 65/120 to 67/120,
+with no gain in other, dependency, network or permission. The large replay gain
+measured wording the rules had already seen. On the third collection, rules left
+41 jobs unanswered and the linear fallback added only nine correct answers.
+The previous hybrid could also promote a test or lint job name to a diagnosis.
+
+The evaluator correctly counted all jobs and every abstention. A separate audit
+found that five later holdout jobs had been downloaded as surplus from earlier
+batches. Their repositories were absent from the earlier frozen manifests and there
+is no evidence those logs were reviewed before their later evaluations. The fourth
+collector excludes all prior downloads, including surplus files.
+
+Different approach
+
+A regularized multinomial logistic model combines the failed step's focused output,
+the step command and job name, the type of rule match, and the existing linear scores.
+Specific diagnostics and direct transport, permission, and timeout evidence retain
+precedence. Plain-log behavior carries forward, and the classifier displays scoped
+source lines for a learned diagnosis when the failed step is known.
+
+Training used 360 jobs from the three previously opened collections and 413 older
+GitHub jobs weighted 0.7. The estimator uses L2 regularization with C=10 and the
+existing 0.25 hybrid confidence cutoff. Leaving each of the three collections out
+of the fit gave 102/120, 105/120, and 79/120 under the actual CLI decision policy.
+The rule tables already incorporated evidence from earlier collections, so these
+are development results. Rust and Python agreed on probabilities, output categories
+and abstentions for 24 development jobs.
+
+Fourth holdout protocol
+
+One failed Actions job each from 120 public non-fork repositories. The manifest
+excludes the earlier collections and downloads, training, development, and
+LogChunks. Candidate 4aab482 was committed before any fourth-collection log was
+reviewed. Manifest SHA-256:
+af412159d0c0db843d1949d02969417618b232a7e5b546106b6dc3b69bc51517.
+
+The implementing AI assigned causes with model predictions hidden and supplied a
+same-job source citation for every label. Blind A independently reviewed 30 jobs
+chosen without replacement using Python random seed 4671. Initial labels agreed on
+21/30. One independent citation was outside its job and another pointed to
+unrelated setup output. They were checked against the primary same-job evidence
+along with the disagreements, before scoring. This is an AI-to-AI evaluation.
+Reference SHA-256:
+5b387fa9ac807a7312a0d49d496bb4de29e4be1ea23d23fe126e3987052d8de5.
+
+Frozen comparison
+
+Every classifier saw the same 120 jobs. All unsure answers counted as wrong.
+The strict over-60% gate requires at least 73 correct answers.
+
+  Previous hybrid:            79/120 correct (65.8%), 5 unsure
+  Rules only:                  66/120 correct (55.0%), 42 unsure
+  Linear:                      26/120 correct (21.7%), 83 unsure
+  Linear at hybrid cutoff:     55/120 correct (45.8%), 17 unsure
+  Learned hybrid:              88/120 correct (73.3%), 1 unsure
+
+The learned hybrid fixed 11 misses and lost two hits against the previous hybrid.
+It passed the gate by 15 jobs. On this collection the previous hybrid also passed.
+
+Correct answers by reference category:
+
+  Category       Jobs   Previous   Learned
+  build             8          7         7
+  dependency       18          9        12
+  lint             14         10        13
+  network          15         10        10
+  other            21          6        10
+  permission        8          6         5
+  test             34         30        30
+  timeout           2          1         1
+
+The display-only follow-up 8d0d74d keeps early failure lines and uses the failed-step
+footer for silent failures. All four classifier paths produced the same predictions
+and abstentions on a diagnostic replay of the 120 jobs.
+
+To reproduce, build the why_compare release example at 97a932a, copy the executable,
+then rebuild at 4aab482. With the frozen manifest and local raw logs, run:
+
+python3 -I ml/why/evaluate_hybrid.py --fourth \
+    --reference ml/why/hybrid_fourth_reference.csv --baseline-binary /path/to/previous/why_compare
+
+To reproduce the head export, build the why_training release example and run
+`python3 -I ml/why/train_hybrid.py --export --text` with NumPy, SciPy, and scikit-learn.
+After rebuilding, the same script accepts `--verify --text` to check numeric and
+decision parity. Raw logs remain local and GitHub's retention can limit replays.

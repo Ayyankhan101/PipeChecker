@@ -782,3 +782,15 @@ unsure was counted as wrong. A separate AI reviewer agreed with 21 of 30 randoml
 labels before adjudication. See the [third benchmark report](results/why_hybrid_third.txt)
 and [frozen reference](why/hybrid_third_reference.csv).
 
+### Learned failed-step classifier
+
+An L2-regularized classifier now combines the failed-step excerpt, diagnostic
+strength, command and job phase, and the original linear scores. Explicit causes
+retain precedence. The fourth holdout used 120 public repositories and excluded
+surplus downloads from earlier collections.
+
+The learned hybrid scored **88/120 (73.3%)**, up from 79/120 (65.8%) for the previous
+hybrid on the same jobs. Every unsure counted as wrong. The result passed the
+over-60% gate against source-checked AI labels. [Fourth benchmark report](results/why_hybrid_fourth.txt)
+and [frozen reference](why/hybrid_fourth_reference.csv).
+
