@@ -790,7 +790,8 @@ retain precedence. The fourth holdout used 120 public repositories and excluded
 surplus downloads from earlier collections.
 
 The learned hybrid scored **88/120 (73.3%)**, up from 79/120 (65.8%) for the previous
-hybrid on the same jobs. Every unsure counted as wrong. The result passed the
-over-60% gate against source-checked AI labels. [Fourth benchmark report](results/why_hybrid_fourth.txt)
+hybrid on the same jobs. Every unsure counted as wrong. The evaluator now requires
+at least 70% accuracy (84 correct out of 120). The learned hybrid meets that gate
+against the frozen, source-checked AI labels. [Fourth benchmark report](results/why_hybrid_fourth.txt)
 and [frozen reference](why/hybrid_fourth_reference.csv).
 

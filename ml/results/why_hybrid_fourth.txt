@@ -62,7 +62,12 @@ The strict over-60% gate requires at least 73 correct answers.
   Learned hybrid:              88/120 correct (73.3%), 1 unsure
 
 The learned hybrid fixed 11 misses and lost two hits against the previous hybrid.
-It passed the gate by 15 jobs. On this collection the previous hybrid also passed.
+It passed the original over-60% gate by 15 jobs. On this collection the previous
+hybrid also passed the original gate.
+
+The current evaluator requires at least 70% (84/120) and exits unsuccessfully
+below that threshold. A replay of the same frozen benchmark gives 88/120 for
+the learned hybrid, four correct answers above the current minimum.
 
 Correct answers by reference category:
 

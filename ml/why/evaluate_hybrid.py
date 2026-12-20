@@ -2,6 +2,7 @@
 
 Build with `cargo build --release --example why_compare`. Use `--development` for the previously scored logs.
 Run with `python3 -I ml/why/evaluate_hybrid.py` only after freezing the candidate and blind reference labels.
+The command exits with status 1 if the hybrid falls below 70% accuracy.
 """
 
 import argparse
@@ -16,6 +17,8 @@ sys.path.insert(0, str(HERE))
 from collect_hybrid_test import HOLDOUTS, SIZE, add_round_argument, previous_repositories  # noqa: E402
 from data import gha, labels  # noqa: E402
 from keywords import KINDS  # noqa: E402
+
+MIN_ACCURACY_PERCENT = 70
 
 
 def fresh(reference=None, *, round_number=1):
@@ -102,8 +105,11 @@ def main():
         improved = sum(h and not b for h, b in zip(hybrid, baseline, strict=True))
         regressed = sum(b and not h for h, b in zip(hybrid, baseline, strict=True))
         print(f"Hybrid vs {name}: fixes {improved} misses and loses {regressed} hits.")
-    print(f"Strictly above 60%: {'PASS' if sum(hybrid) * 5 > n * 3 else 'FAIL'}")
+    required = (MIN_ACCURACY_PERCENT * n + 99) // 100
+    passed = sum(hybrid) >= required
+    print(f"At least {MIN_ACCURACY_PERCENT}% ({required}/{n} required): {'PASS' if passed else 'FAIL'}")
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
