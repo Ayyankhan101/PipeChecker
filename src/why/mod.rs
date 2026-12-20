@@ -139,6 +139,23 @@ fn ended_in_success(lines: &[String]) -> bool {
         .is_some_and(|line| SUCCESS.is_match(line))
 }
 
+static BUILD_SUCCESS: LazyLock<Regex> = LazyLock::new(|| {
+    ascii_nocase(r"^(?:build (?:succeeded|successful)\.?|(?:\[info\][ \t]+)?build success)$")
+});
+
+fn ended_in_build_success(lines: &[String]) -> bool {
+    static MAVEN_FOOTER: LazyLock<Regex> =
+        LazyLock::new(|| ascii_nocase(r"^\[info\][ \t]*(?:-{3,}$|(?:total time|finished at):|$)"));
+    lines
+        .iter()
+        .rev()
+        .map(|line| line.trim())
+        .find(|line| {
+            !line.is_empty() && !line.eq_ignore_ascii_case("done.") && !MAVEN_FOOTER.is_match(line)
+        })
+        .is_some_and(|line| BUILD_SUCCESS.is_match(line))
+}
+
 #[doc(hidden)]
 pub fn explain_with(raw: &str, classifier: Classifier) -> Explanation {
     let lines = clean::clean(raw);
@@ -146,9 +163,21 @@ pub fn explain_with(raw: &str, classifier: Classifier) -> Explanation {
     let text = excerpt(&lines, &picked).join("\n");
     let mut shown: Vec<_> = picked.iter().map(|&i| (i + 1, cut(&lines[i]))).collect();
     let has_failure = failure_in(&text);
-    if picked.is_empty() || (!has_failure && ended_in_success(&lines)) {
+    let use_diagnostics = matches!(classifier, Classifier::Rules | Classifier::Hybrid);
+    let step = if use_diagnostics {
+        diagnostics::first_failed_step(raw, &lines)
+    } else {
+        None
+    };
+    let plain_hybrid = classifier == Classifier::Hybrid
+        && step.is_none()
+        && diagnostics::job_name(&lines).is_empty();
+    let build_succeeded = plain_hybrid && ended_in_build_success(&lines);
+    if picked.is_empty() || build_succeeded || (!has_failure && ended_in_success(&lines)) {
         let hint = if picked.is_empty() {
             "no failing line was found: the log is empty."
+        } else if build_succeeded {
+            "no failing line was found: the log ends with a successful build."
         } else {
             "no failing line was found in the log excerpt."
         };
@@ -157,16 +186,24 @@ pub fn explain_with(raw: &str, classifier: Classifier) -> Explanation {
             confidence: None,
             unsure: classifier == Classifier::Rules,
             second: None,
-            lines: shown,
+            lines: if build_succeeded { Vec::new() } else { shown },
             hint: hint.to_string(),
         };
     }
 
     let mut structured = None;
     let mut model_failure = has_failure;
-    if matches!(classifier, Classifier::Rules | Classifier::Hybrid) {
-        let step = diagnostics::first_failed_step(raw, &lines);
-        let diagnosis = diagnostics::classify(&lines, &text, step.as_ref());
+    if use_diagnostics {
+        let mut diagnosis = diagnostics::classify(&lines, &text, step.as_ref());
+        if diagnosis.is_none() && plain_hybrid && has_failure {
+            let excerpt_start = picked[0].saturating_sub(CONTEXT);
+            let after_last_success = lines
+                .iter()
+                .rposition(|line| BUILD_SUCCESS.is_match(line.trim()))
+                .map_or(0, |i| i + 1);
+            diagnosis =
+                diagnostics::early_specific_diagnosis(&lines[..excerpt_start], after_last_success);
+        }
         let rule = if classifier == Classifier::Hybrid {
             let signals = hybrid::Signals::new(&lines, &text, step.as_ref(), diagnosis);
             if signals.override_kind.is_some() || !signals.structured {
