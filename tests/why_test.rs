@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use pipechecker::why::{self, clean::clean};
+use pipechecker::why::{self, clean::clean, Classifier};
 
 const NPM: &str = "\
 > demo@1.0.0 install
@@ -39,10 +39,11 @@ fn clean_matches_golden() {
 }
 
 #[test]
-fn npm_resolve_shows_the_failing_line_with_a_model_score() {
+fn npm_resolve_uses_the_dependency_diagnostic() {
     let e = why::explain(NPM);
-    assert_eq!(e.kind, "lint"); // The frozen classifier misclassifies this synthetic log.
-    assert!((e.confidence.unwrap() - 0.51446).abs() < 1e-5);
+    assert_eq!(e.kind, "dependency");
+    assert_eq!(e.confidence, None);
+    assert!(!e.unsure);
     assert!(e
         .lines
         .iter()
@@ -52,11 +53,36 @@ fn npm_resolve_shows_the_failing_line_with_a_model_score() {
 
 #[test]
 fn low_confidence_reports_two_kinds() {
-    let e = why::explain("Build request returned HTTP 429\n");
+    let e = why::explain_with("Build request returned HTTP 429\n", Classifier::Linear);
     assert_eq!(e.kind, "dependency");
     assert!(e.unsure);
     assert_eq!(e.second.as_deref(), Some("lint"));
     assert!(e.to_string().starts_with("why: unsure (dependency"));
+}
+
+#[test]
+fn transport_error_takes_precedence_over_install_step() {
+    let raw = "##[group]Run npm ci\n##[endgroup]\nnpm error code EAI_AGAIN\n\
+               ##[error]Process completed with exit code 1.\n";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "network");
+    assert!(!e.unsure);
+}
+
+#[test]
+fn failed_step_can_identify_test_without_an_assertion_in_the_excerpt() {
+    let raw = "##[group]Run go test ./...\n##[endgroup]\nChecking output\n\
+               ##[error]Process completed with exit code 1.\n";
+    assert_eq!(why::explain(raw).kind, "test");
+    let unsupported = why::explain_with("Run go test ./...\nChecking output\n", Classifier::Rules);
+    assert!(unsupported.unsure);
+}
+
+#[test]
+fn connection_timeout_is_network() {
+    let e = why::explain("pip install x\nERROR: connect timed out while fetching index\n");
+    assert_eq!(e.kind, "network");
+    assert!(!e.unsure);
 }
 
 #[test]
@@ -99,7 +125,8 @@ fn passing_log_is_other() {
 #[test]
 fn passing_tests_do_not_hide_a_later_build_failure() {
     let e = why::explain("test result: ok. 5 passed; 0 failed\nerror: could not compile `café`\n");
-    assert!(e.confidence.is_some());
+    assert_eq!(e.kind, "build");
+    assert!(!e.unsure);
     assert!(e.lines.iter().any(|(n, _)| *n == 2));
 }
 
@@ -130,7 +157,7 @@ fn non_utf8_and_huge_line_finish() {
     log.extend(b" error: could not compile\nerror: could not compile `x`\n");
     let (code, out) = run(&["why", "-"], &log);
     assert_eq!(code, 0);
-    assert!(out.starts_with("why: unsure (build"), "{out}");
+    assert!(out.starts_with("why: build"), "{out}");
     assert!(out.len() < 4000, "printed lines must be cut: {}", out.len());
 }
 
@@ -139,8 +166,8 @@ fn cli_reads_stdin_and_prints_json() {
     let (code, out) = run(&["why", "-", "--format", "json"], NPM.as_bytes());
     assert_eq!(code, 0);
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(v["kind"], "lint");
-    assert!((v["confidence"].as_f64().unwrap() - 0.51446).abs() < 1e-5);
+    assert_eq!(v["kind"], "dependency");
+    assert!(v["confidence"].is_null());
     assert_eq!(v["unsure"], false);
     assert_eq!(v["lines"][0][0], 2);
 }

@@ -1,6 +1,7 @@
 //! `pipechecker why`: which lines of a CI log show the failure, and what kind of failure it is.
 
 pub mod clean;
+mod diagnostics;
 mod model;
 
 use std::collections::BTreeSet;
@@ -15,11 +16,13 @@ pub const PICKED: usize = 10;
 pub const CONTEXT: usize = 5;
 /// Characters kept of any one line.
 pub const WIDTH: usize = 200;
+// Chosen on the previous GitHub set under the new scoring rule for unanswered logs.
+const HYBRID_THRESHOLD: f32 = 0.25;
 
 #[derive(Debug, Serialize)]
 pub struct Explanation {
     pub kind: String,
-    /// The model's probability for `kind`; absent for empty or clearly successful logs.
+    /// The model's probability for `kind`; absent when no model probability is used.
     pub confidence: Option<f32>,
     pub unsure: bool,
     /// The next likeliest kind, given when unsure.
@@ -83,7 +86,22 @@ pub fn excerpt(lines: &[String], picked: &[usize]) -> Vec<String> {
     wanted.into_iter().map(|i| cut(&lines[i])).collect()
 }
 
+/// Select a classifier or a confidence-threshold control for evaluation.
+#[doc(hidden)]
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum Classifier {
+    Rules,
+    Linear,
+    Hybrid,
+    LinearAtHybridThreshold,
+}
+
 pub fn explain(raw: &str) -> Explanation {
+    explain_with(raw, Classifier::Hybrid)
+}
+
+#[doc(hidden)]
+pub fn explain_with(raw: &str, classifier: Classifier) -> Explanation {
     static ZERO_FAILURES: LazyLock<Regex> = LazyLock::new(|| {
         ascii_nocase(
             r"\b(?:(?:0|no)[ \t]+(?:errors?|fails?|failed|failures?)|(?:errors?|fails?|failed|failures?)[ \t]*[:=][ \t]*0)\b",
@@ -120,11 +138,34 @@ pub fn explain(raw: &str) -> Explanation {
         return Explanation {
             kind: "other".to_string(),
             confidence: None,
-            unsure: false,
+            unsure: classifier == Classifier::Rules,
             second: None,
             lines: shown,
             hint: hint.to_string(),
         };
+    }
+
+    if matches!(classifier, Classifier::Rules | Classifier::Hybrid) {
+        if let Some(kind) = diagnostics::classify(&lines, &text) {
+            return Explanation {
+                kind: kind.to_string(),
+                confidence: None,
+                unsure: false,
+                second: None,
+                lines: shown,
+                hint: HINTS.hints[kind].clone(),
+            };
+        }
+        if classifier == Classifier::Rules {
+            return Explanation {
+                kind: "other".to_string(),
+                confidence: None,
+                unsure: true,
+                second: None,
+                lines: shown,
+                hint: HINTS.hints["other"].clone(),
+            };
+        }
     }
 
     let scores = model::classify(&text);
@@ -134,7 +175,15 @@ pub fn explain(raw: &str) -> Explanation {
     let best = ranked[0];
     let kind = &meta.kinds[best];
     let confidence = scores[best];
-    let unsure = !has_failure || confidence < meta.threshold;
+    let threshold = if matches!(
+        classifier,
+        Classifier::Hybrid | Classifier::LinearAtHybridThreshold
+    ) {
+        HYBRID_THRESHOLD
+    } else {
+        meta.threshold
+    };
+    let unsure = !has_failure || confidence < threshold;
     Explanation {
         kind: kind.clone(),
         confidence: Some(confidence),
