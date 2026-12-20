@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-20
+
+`pipechecker why` reads logs from `gh`, and the dashboard can explain a pasted log.
+
 ### Added
 
 - The dashboard (`pipechecker gui`) has an **Explain a log** button: paste the log of a failed CI run, or open a log
