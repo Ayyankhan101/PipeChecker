@@ -180,10 +180,11 @@ pub fn explain_with(raw: &str, classifier: Classifier) -> Explanation {
                 });
                 if corroborated.is_none() {
                     if let Some(step) = &step {
-                        let scoped = step.picked(&lines);
-                        if !scoped.is_empty() {
-                            shown = scoped.iter().map(|&i| (i + 1, cut(&lines[i]))).collect();
-                        }
+                        shown = step
+                            .display_evidence(&lines)
+                            .into_iter()
+                            .map(|i| (i + 1, cut(&lines[i])))
+                            .collect();
                     }
                 }
                 structured = Some(scores);

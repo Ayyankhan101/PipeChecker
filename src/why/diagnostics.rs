@@ -249,17 +249,43 @@ impl Step {
         self.terminated
     }
 
-    pub(super) fn picked(&self, lines: &[String]) -> Vec<usize> {
-        let start = self.output.min(self.end);
-        super::locate_heuristic(&lines[start..self.end])
-            .into_iter()
-            .map(|i| start + i)
-            .collect()
-    }
-
     /// Preserve early diagnostics and late summaries without the echoed script or cleanup.
     pub(super) fn focused(&self, lines: &[String]) -> String {
-        let body = &lines[self.output.min(self.end)..self.end];
+        self.focused_indices(lines)
+            .into_iter()
+            .map(|index| cut(&lines[index]))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    pub(super) fn display_evidence(&self, lines: &[String]) -> Vec<usize> {
+        let focused = self.focused_indices(lines);
+        let error_lines: Vec<_> = focused
+            .iter()
+            .copied()
+            .filter(|&i| super::failure_in(&cut(&lines[i])))
+            .collect();
+        let mut visible = if error_lines.is_empty() {
+            focused
+                .into_iter()
+                .filter(|&i| !lines[i].trim().is_empty())
+                .collect()
+        } else {
+            error_lines
+        };
+        if visible.is_empty() {
+            visible.push(self.end.min(lines.len() - 1));
+        } else if visible.len() > super::PICKED {
+            // Keep the first diagnostic as well as the final summaries.
+            let tail = visible.len() - super::PICKED + 1;
+            visible.drain(1..tail);
+        }
+        visible
+    }
+
+    fn focused_indices(&self, lines: &[String]) -> Vec<usize> {
+        let start = self.output.min(self.end);
+        let body = &lines[start..self.end];
         let indices = super::locate_heuristic(body);
         let first = body.len().min(5);
         let early = super::locate_heuristic(&body[..body.len().saturating_sub(15)]);
@@ -268,10 +294,6 @@ impl Step {
         for index in indices {
             selected.extend(index.saturating_sub(1)..(index + 2).min(body.len()));
         }
-        selected
-            .into_iter()
-            .map(|index| cut(&body[index]))
-            .collect::<Vec<_>>()
-            .join("\n")
+        selected.into_iter().map(|index| start + index).collect()
     }
 }

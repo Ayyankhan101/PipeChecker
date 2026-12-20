@@ -207,6 +207,25 @@ fn learned_hybrid_can_override_a_job_name_but_keeps_transport_evidence() {
 }
 
 #[test]
+fn learned_explanation_keeps_early_evidence_and_uses_the_footer_for_silent_steps() {
+    let step = "##[group]Run ./ci/check\n##[endgroup]\n";
+    let exit = "##[error]Process completed with exit code 1.\n";
+    let wrapped = format!(
+        "{step}Error: deployment gate refused promotion because approval is pending\n{}{exit}",
+        "error: wrapper reported failure\n".repeat(15)
+    );
+    assert!(why::explain(&wrapped).lines.iter().any(|(i, _)| *i == 3));
+
+    let silent = format!(
+        "{step}{exit}Post job cleanup.\n{}",
+        "error: cleanup report\n".repeat(16)
+    );
+    let result = why::explain(&silent);
+    assert_eq!(result.lines.len(), 1);
+    assert_eq!(result.lines[0].0, 3);
+}
+
+#[test]
 fn typescript_eslint_warning_does_not_override_a_failed_test() {
     let step = "##[group]Run npm test\n##[endgroup]\n";
     let exit = "##[error]Process completed with exit code 1.\n";
