@@ -1,0 +1,39 @@
+PipeChecker why hybrid experiment, candidate ad2eb98.
+
+Sampling: one failed GitHub Actions job from each of 120 previously unused public repositories.
+The ordered candidate pool was the earlier repository search cache. Collection used the original
+CI workflow filters and excluded the previous GitHub indices, visited repositories, and all
+LogChunks repositories. The manifest was frozen before labelling. No candidate was selected by
+its predicted category or whether its failure was easy to label.
+
+Reference: one blind AI labeller per log, using the same eight failure categories. Human
+agreement was not measured. The labels and implementation were fixed before scoring.
+After scoring, a second AI labeller independently reviewed 24 rows selected with seed 335.
+Agreement was 7/24 (29.2%), with Cohen's kappa 0.134. The original reference and headline
+scores above the development section were retained. This small audit indicates that the
+reference categories need adjudication before a release accuracy claim.
+
+Scoring: the actual Rust classifier paths. Every log stays in the denominator, including each
+unsure prediction. The gate requires strictly more than 60% correct, so 73 of 120 must be correct.
+
+Fresh GitHub holdout
+  Rules only:                  44/120 correct (36.7%), 42 unsure
+  Linear (0.429343 cutoff):     23/120 correct (19.2%), 81 unsure
+  Linear (0.25 cutoff):         48/120 correct (40.0%), 22 unsure
+  Hybrid (0.25 cutoff):         54/120 correct (45.0%), 11 unsure
+  Hybrid vs original linear: 34 misses fixed, 3 hits lost.
+  Hybrid vs same-cutoff linear: 12 misses fixed, 6 hits lost.
+  Gate: FAIL.
+
+Earlier GitHub set (256 jobs, reused for development, excluded from the fresh headline)
+  Rules only:                  127/256 correct (49.6%), 94 unsure
+  Linear (0.429343 cutoff):      62/256 correct (24.2%), 160 unsure
+  Linear (0.25 cutoff):         110/256 correct (43.0%), 48 unsure
+  Hybrid (0.25 cutoff):         158/256 correct (61.7%), 22 unsure
+
+The 48.8% result for the original linear classifier on the earlier set used its maximum-score
+category even when the command would say unsure. It uses a different scoring rule.
+
+After opening the fresh set, a development-only probe refit the linear fallback on the 413
+historical GitHub examples. The best variant got 57/120 correct with the same rule front end on
+the already seen jobs. This probe did not select a release candidate or supply a second test.

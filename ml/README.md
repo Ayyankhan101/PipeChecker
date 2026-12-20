@@ -724,3 +724,20 @@ reference cases. `cargo test --locked rust_matches_python` checks the Rust excer
 values, and all eight probabilities against Python within `1e-5`. The held-out scores measure the classifier.
 The CLI also marks weak evidence as unsure and leaves clearly successful excerpts unclassified.
 
+### Hybrid follow-up
+
+The candidate checks specific error messages and the command in the last failed GitHub Actions step, then
+falls back to the original linear weights. Rule answers carry no model probability. The fallback cutoff is
+0.25, chosen on the previous GitHub benchmark after it became development data. The fresh evaluation also
+includes a linear control at the same cutoff to separate the effect of rules from the effect of answering more.
+
+On 120 previously unused repositories with blind AI labels, the hybrid got **54 of 120 correct (45.0%)** and was
+unsure 11 times. Rules alone got 36.7%, the original linear CLI got 19.2%, and the same-cutoff linear control
+got 40.0%. Every unsure counted as wrong. The strict **over 60%** threshold failed. A second blind AI reviewer
+agreed on only 7 of 24 sampled labels (κ 0.134), so these references need adjudication before making a release
+accuracy claim. This is a development candidate with an unmet release gate.
+See the [protocol and results](results/why_hybrid.txt).
+
+To repeat the evaluation with the local manifest, raw logs, and reference labels, build
+`cargo build --release --example why_compare` and run `python3 -I ml/why/evaluate_hybrid.py`.
+
