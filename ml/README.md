@@ -769,3 +769,16 @@ The follow-up used AI-assigned, source-checked labels. The first audits included
 which was corrected before scoring. See the [follow-up report](results/why_hybrid_followup.txt)
 and [frozen reference](why/hybrid_followup_reference.csv).
 
+### Policy, infrastructure, and dependency failures
+
+The third candidate recognizes more explicit policy rejections, transport and authorization
+errors, and missing packages, images, SDKs, and toolchains. It can read failed action output
+when GitHub supplies an error annotation without an exit footer. The linear model and both
+confidence cutoffs carry forward.
+
+The updated hybrid scored **67/120 (55.8%)** on a third set of public repositories, compared
+with 65/120 (54.2%) for the previous hybrid. The gate requires 73 correct answers. Each
+unsure was counted as wrong. A separate AI reviewer agreed with 21 of 30 randomly audited
+labels before adjudication. See the [third benchmark report](results/why_hybrid_third.txt)
+and [frozen reference](why/hybrid_third_reference.csv).
+

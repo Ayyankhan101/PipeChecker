@@ -1,0 +1,65 @@
+PipeChecker why policy, infrastructure, and dependency follow-up
+
+Frozen candidate 14885ce. Previous hybrid control bbfa911.
+
+Development
+
+On the second holdout, the previous candidate misclassified 21 of 23 other failures
+and eight of 14 dependency failures. The new diagnostics distinguish explicit policy
+rejections and upstream status checks from lint, and missing packages, container
+images and SDKs from test-runner wrappers. They recognize transport and access errors
+before dependency wrappers. When an action emits an error annotation without an exit
+footer, the rules can examine the annotated step before guessing from the log excerpt.
+
+Third holdout protocol
+
+One failed GitHub Actions job from each of 120 public repositories. The collector excluded
+repositories from training and development, LogChunks, and both earlier holdouts. It used
+the previous collection order and CI filters. The candidate was committed before the
+implementing AI read the fresh logs. Frozen manifest SHA-256:
+30a4a73ebe5f4963b4bbbd05251a3932b264c06438c68c97981cc0bad3ee697b.
+
+The implementing AI assigned one cause per job from source log evidence with
+predictions hidden. A separate AI reviewer audited 30 jobs selected without replacement
+using Python random seed 2365. The reviewers initially agreed on 21 of those 30 jobs
+(70.0%). The nine disagreements were resolved against the same-job source evidence
+before scoring. An explicit interpreter memory exhaustion was classified as timeout,
+and a missing dependency that prevented a test suite from starting remained dependency.
+The benchmark measures agreement with these AI labels. It has no human reference.
+Frozen reference SHA-256:
+254645ea86261ef54485afa6e5eaea520826686de0993a175b0847d40945b4d4.
+
+Frozen comparison
+
+The same 120 raw jobs were passed to every classifier. All unsure answers counted as
+wrong. The original linear cutoff was 0.429343. The hybrid and matching linear
+control used 0.25. The gate requires strictly more than 60%, or 73 of 120.
+
+  Previous hybrid:            65/120 correct (54.2%), 6 unsure
+  Updated rules only:         58/120 correct (48.3%), 41 unsure
+  Linear:                     26/120 correct (21.7%), 73 unsure
+  Linear at hybrid cutoff:    47/120 correct (39.2%), 12 unsure
+  Updated hybrid:             67/120 correct (55.8%), 6 unsure
+
+The revised hybrid fixed two misses from the previous hybrid and lost no hits.
+Gate failed, six correct answers short. The larger gain on the development replay
+did not transfer to this holdout.
+
+The two additional hits were lint and test jobs. Both hybrids correctly classified
+4/24 other, 9/14 dependency, 7/10 network, and 5/6 permission jobs. The benchmark
+shows no measured gain on those target categories.
+
+A separate review fix (e487cee) restricts the TypeScript ESLint signature to error
+diagnostics. Its regression tests cover assertion failures with incidental warnings
+and two ESLint error formats. A diagnostic replay changed zero predictions across
+all four classifier paths on the 120 already scored jobs. The frozen comparison
+above applies to 14885ce.
+
+To reproduce, build the why_compare release example at bbfa911, copy the executable,
+then rebuild it at 14885ce. Use the frozen manifest and raw logs:
+
+python3 -I ml/why/evaluate_hybrid.py --third \
+    --reference ml/why/hybrid_third_reference.csv --baseline-binary /path/to/previous/why_compare
+
+The reference records exact public GitHub Actions job IDs. Raw logs and source
+evidence remain local. GitHub log retention may limit replays on another machine.
