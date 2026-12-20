@@ -16,11 +16,20 @@ import collect_gha  # noqa: E402
 from data import GHA, LOGCHUNKS, ROOT  # noqa: E402
 
 SIZE = 120
-HOLDOUT = Path(ROOT) / "hybrid_test"
-FOLLOWUP = Path(ROOT) / "hybrid_test_followup"
+HOLDOUTS = tuple(Path(ROOT) / name for name in ("hybrid_test", "hybrid_test_followup", "hybrid_test_third"))
+REFERENCES = ("hybrid_reference_v2.csv", "hybrid_followup_reference.csv")
 
 
-def previous_repositories(*, followup=False):
+def add_round_argument(parser):
+    rounds = parser.add_mutually_exclusive_group()
+    rounds.add_argument("--followup", dest="round_number", action="store_const", const=2,
+                        help="use the second holdout")
+    rounds.add_argument("--third", dest="round_number", action="store_const", const=3,
+                        help="use the third holdout")
+    parser.set_defaults(round_number=1)
+
+
+def previous_repositories(round_number=1):
     previous = {"ayyankhan101/pipechecker"}
     for path in Path(GHA).glob("index*.jsonl"):
         with path.open(encoding="utf-8") as rows:
@@ -30,26 +39,26 @@ def previous_repositories(*, followup=False):
             previous.update(row.strip().casefold() for row in rows)
     xml = Path(LOGCHUNKS) / "build-failure-reason"
     previous.update(path.stem.replace("@", "/").casefold() for path in xml.glob("*/*.xml"))
-    if followup:
-        indexed = HOLDOUT / "index.jsonl"
+    for holdout, reference in zip(HOLDOUTS[:round_number - 1], REFERENCES):
+        indexed = holdout / "index.jsonl"
         if indexed.exists():
             with indexed.open(encoding="utf-8") as rows:
                 previous.update(json.loads(row)["repo"].casefold() for row in rows)
-        with Path(__file__).with_name("hybrid_reference_v2.csv").open(newline="", encoding="utf-8") as rows:
+        with Path(__file__).with_name(reference).open(newline="", encoding="utf-8") as rows:
             previous.update(row["id"].split(":")[1].casefold() for row in csv.DictReader(rows))
     return previous
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--followup", action="store_true", help="exclude and preserve the original hybrid holdout")
+    add_round_argument(parser)
     args = parser.parse_args()
-    destination = FOLLOWUP if args.followup else HOLDOUT
+    destination = HOLDOUTS[args.round_number - 1]
     manifest = destination / "index.jsonl"
     if manifest.exists():
         sys.exit(f"Holdout is already frozen at {manifest}")
     with (Path(GHA) / "repositories.json").open(encoding="utf-8") as source:
-        seen = previous_repositories(followup=args.followup)
+        seen = previous_repositories(args.round_number)
         candidates = []
         for repo in json.load(source):
             key = repo.casefold()

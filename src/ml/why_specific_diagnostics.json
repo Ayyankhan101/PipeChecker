@@ -5,30 +5,43 @@
     "vulnerabilities found!|[1-9][0-9]* vulnerabilities? \\([1-9][0-9]* (?:low|moderate|high|critical)|security audit (?:failed|found)",
     "^(?:##\\[error\\])?(?:invalid configuration:|parsererror:)|(?:ktlint|spotless).{0,90}could not initialize class|operation not permitted across (?:file ?systems|devices)|invalid cross-device link",
     "does not provide attribute .{0,50}(?:packages|defaultPackage)|package repository URL does not match|found no (?:license|licence) file|required (?:license|licence) file .{0,60}(?:missing|not found)",
-    "^(?:##\\[error\\])?tests for [0-9a-f]{7,40} concluded ['\"]failure|upstream (?:job|workflow|run).{0,45}(?:concluded failure|did not succeed)"
+    "^(?:##\\[error\\])?tests for [0-9a-f]{7,40} concluded ['\"]failure|upstream (?:job|workflow|run).{0,45}(?:concluded failure|did not succeed)",
+    "a required (?:ci )?(?:job|check|status) did not pass|no successful .{1,65} status was found|selected jobs failed, were cancelle?d|approval (?:is )?required for this (?:job|workflow)|merging to .{1,40} is paused|push declined due to repository rule violations|protected branch update failed",
+    "^##\\[error\\](?:reference does not exist|disallowed link host:|no approved baseline yet:)|\\[rejected\\].{0,100}\\((?:fetch first|non-fast-forward)\\)|updates were rejected because the remote contains work|pull request.{0,60}(?:changed|was updated) after the trigger|\\bPR #[0-9]+ was updated after the trigger",
+    "lockfile verification did not produce a result|(?:artifact|image) .{0,60}(?:could not be notarized|notarization failed)|could not find .{0,40}ticket in response|hdiutil: create failed - resource busy|curl error \\(23\\): failed writing received data|error: internalerror\\(description:",
+    "^##\\[error\\]action failed with error:.{0,110}exceeding the configured maximum|^##\\[error\\]docker login .{0,45}failed with exit code|failed to push .{0,150}unexpected status from .{0,280}400 bad request|^\\s*(?:>>> )?error 1048 \\(23000\\).{0,90}cannot be null"
   ],
   "network": [
-    "remote (?:computer|host) refused (?:the )?(?:network )?connection|connection timed out after [0-9]+ (?:milliseconds|ms)|error sending request for url|server returned HTTP response code: (?:429|50[0234])"
+    "remote (?:computer|host) refused (?:the )?(?:network )?connection|connection timed out after [0-9]+ (?:milliseconds|ms)|error sending request for url|server returned HTTP response code: (?:429|50[0234])",
+    "the requested URL returned error: (?:429|50[0234])\\b|failed to connect to .{0,120}(?:could not connect|timed out)|\\b(?:ssl|tls) connection timeout|temporarily unavailable due to .{0,35}server load|\\bstatus[: ]+50[0234]\\b.{0,110}server error",
+    "^\\s*(?:caused by: )?java\\.io\\.IOException at HttpURLConnection\\.|^\\s*(?:##\\[error\\]|(?:error|fatal): ?)?connection refused(?:[.! ]|$)"
   ],
   "timeout": [
     "timeouterror: .{0,60}(?:waiting failed|[0-9]+ ?ms exceeded)|not ready after (?:its )?startup timeout|(?:operation|job) .{0,20}timed out waiting|context deadline exceeded"
   ],
   "permission": [
-    "fatal: detected dubious ownership|fatal: could not read (?:username|password)|(?:invalid|expired) (?:access token|credentials)|access denied for user"
+    "fatal: detected dubious ownership|fatal: could not read (?:username|password)|(?:invalid|expired) (?:access token|credentials)|access denied for user",
+    "\\bEOTP\\b|operation requires a one-time password|api key (?:is )?(?:invalid|has expired)|does not have permission to access|(?:secret|token)[_a-z]* is unavailable \\(fork|^\\s*(?:##\\[error\\]|(?:error|fatal): ?)?permission denied(?:[.! ]|$)"
   ],
   "dependency": [
     "could not (?:resolve|find) .{0,120}:[a-z0-9_.-]+:[a-z0-9_.-]+|unknownpluginexception:|failed to install the following SDK components",
     "requires (?:Xcode|Android SDK|an SDK) [0-9]|installed (?:Xcode|SDK|toolchain).{0,50}(?:incompatible|not supported|too old)|version [0-9][^ ]* is older than [0-9]|error: .{0,15}update the lock file .{0,260}--locked",
-    "no (?:compatible|matching) (?:SDK|toolchain)"
+    "no (?:compatible|matching) (?:SDK|toolchain)|no SDKs available for this platform|requires JDK [0-9]+.{0,45}you have JDK [0-9]+|the version .{1,28} with architecture .{1,25} was not found",
+    "plugin \\[id: .{1,175}version: .{1,40}\\] was not found|could not resolve plugin artifact|failed to collect dependencies at|manifest for .{1,120} not found|manifest unknown: manifest unknown",
+    "cannot open shared object file: no such file|error while loading shared libraries:|fatal error: (?:lib[a-z0-9_-]+/[^:]{1,75}|openssl/[^:]{1,75}|python\\.h|jni\\.h|zlib\\.h): no such file or directory",
+    "dependency ['\"][^'\"]+['\"] requires libraries and applications that|does not support (?:chromium|firefox|webkit) on |cannot install dependencies for .{1,100}with playwright|filenotfoundexception at HttpURLConnection\\."
   ],
   "lint": [
     "PMD [0-9.]+ has found [1-9][0-9]* violations?|\\bscalafmt:.{0,140}(?:isn.t formatted|must be formatted)|looseequalitycomparison:|redundantcondition:|items after a test module",
     "unused dependencies in .{0,80}lock file|contains no .{0,80}(?:license|licence) header|explicit-any findings|PR description is missing the .{1,100} section",
-    "(?:^| )script rector .{0,140}--dry-run.{0,140}(?:returned with error|failed)|^error: \\[[^]]+\\]: [1-9][0-9]* issues found|^.*would be (?:fixed|reformatted) by .{0,30}(?:ruff|prettier|eslint)"
+    "(?:^| )script rector .{0,140}--dry-run.{0,140}(?:returned with error|failed)|^error: \\[[^]]+\\]: [1-9][0-9]* issues found|^.*would be (?:fixed|reformatted) by .{0,30}(?:ruff|prettier|eslint)",
+    "code should be clang-formatted|\\b-Wclang-format-violations\\b|\\[actionlint\\].{0,120}found [1-9][0-9]* errors?|(?:jshint|eslint|ruff|prettier)(?::[a-z-]+)?[\"`']? (?:task )?failed|@typescript-eslint/[a-z-]+|clippy::[a-z_]+.{0,12}(?:implied|warn|deny)",
+    "shadowed package(?:\\(s\\)|s)? are behind the official repositories|the working directory should be clean before running build|lockfile .{0,75}needs to be updated, but .{0,16}--check"
   ],
   "build": [
     "org\\.jetbrains\\.kotlin\\.backend\\.common\\.backendexception|backend internal error: exception during (?:IR lowering|code generation)",
-    "\\berror\\[e[0-9]{4}\\]|\\berror (?:ts[0-9]{4}|cs[0-9]{4}|c[0-9]{4})\\b|undefined reference to|fatal error: .+\\.(?:h|hpp): no such file or directory"
+    "\\berror\\[e[0-9]{4}\\]|\\berror (?:ts[0-9]{4}|cs[0-9]{4}|c[0-9]{4})\\b|undefined (?:reference to|symbol:)|fatal error: .+\\.(?:h|hpp): no such file or directory",
+    "\\[MISSING_EXPORT\\]|no matching export in|could not parse/generate dep info|(?:\\.py:[0-9]+: error: ).{0,90}(?:incompatible type|has type|typeddict|\\[assert-type\\])"
   ],
   "test": [
     "assertionerror|^\\s*(?:\\[info\\] )?.{0,260}\\*\\*\\* FAILED \\*\\*\\*|\\btests?\\s+[1-9][0-9]* failed\\s*\\|\\s*[0-9]+ passed|^\\s*--- fail:|test result: failed"

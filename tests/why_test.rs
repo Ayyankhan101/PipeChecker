@@ -141,6 +141,73 @@ fn early_step_cause_is_shown_after_long_output() {
 }
 
 #[test]
+fn workflow_outcome_explains_policy_failure_without_exit_footer() {
+    let raw = "\
+Complete job name: Unit Tests
+##[group]Run validate-required-checks
+  echo 'Could not resolve org.example:widget:1.0'
+##[endgroup]
+##[error]A required CI job did not pass: abandoned
+Post job cleanup.
+typo checker found an unrelated spelling error
+";
+    let result = why::explain(raw);
+    assert_eq!(result.kind, "other");
+    assert!(!result.unsure);
+    assert!(result.lines.iter().any(|(number, _)| *number == 5));
+}
+
+#[test]
+fn missing_test_container_is_a_dependency_failure() {
+    let raw = "\
+##[group]Run cargo test
+##[endgroup]
+Caused by: manifest for registry.example/test-database:99 not found
+AssertionError: container setup failed
+##[error]Process completed with exit code 1.
+";
+    let result = why::explain(raw);
+    assert_eq!(result.kind, "dependency");
+    assert!(!result.unsure);
+}
+
+#[test]
+fn test_setup_transport_error_is_distinct_from_asserted_text() {
+    let step = "##[group]Run pytest\n##[endgroup]\n";
+    let exit = "##[error]Process completed with exit code 1.\n";
+    let setup = format!("{step}Connection refused\nAssertionError: service setup failed\n{exit}");
+    let assertion = format!("{step}AssertionError: expected 'Connection refused'\n{exit}");
+    assert_eq!(why::explain(&setup).kind, "network");
+    assert_eq!(why::explain(&assertion).kind, "test");
+}
+
+#[test]
+fn annotated_download_error_identifies_runner_transport() {
+    let raw = "\
+##[group]Run fetch-fixtures
+##[endgroup]
+##[error]fatal: unable to access upstream: The requested URL returned error: 503
+Post job cleanup.
+";
+    assert_eq!(why::explain(raw).kind, "network");
+}
+
+#[test]
+fn provisional_annotation_leaves_test_result_to_confirmed_failed_step() {
+    let raw = "\
+##[group]Run preflight
+##[endgroup]
+##[error]A required CI job did not pass: abandoned
+##[end-action id=preflight;outcome=success;conclusion=success;duration_ms=4]
+##[group]Run cargo test
+##[endgroup]
+AssertionError: expected one item
+##[error]Process completed with exit code 1.
+";
+    assert_eq!(why::explain(raw).kind, "test");
+}
+
+#[test]
 fn connection_timeout_is_network() {
     let e = why::explain("pip install x\nERROR: connect timed out while fetching index\n");
     assert_eq!(e.kind, "network");

@@ -13,25 +13,25 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from collect_hybrid_test import FOLLOWUP, HOLDOUT, SIZE, previous_repositories  # noqa: E402
+from collect_hybrid_test import HOLDOUTS, SIZE, add_round_argument, previous_repositories  # noqa: E402
 from data import gha, labels  # noqa: E402
 from keywords import KINDS  # noqa: E402
 
 
-def fresh(reference=None, *, followup=False):
-    source_dir = FOLLOWUP if followup else HOLDOUT
+def fresh(reference=None, *, round_number=1):
+    source_dir = HOLDOUTS[round_number - 1]
     with (source_dir / "index.jsonl").open(encoding="utf-8") as source:
         records = [json.loads(row) for row in source]
     repositories = {row["repo"].casefold() for row in records}
-    if len(records) != SIZE or len(repositories) != SIZE or repositories & previous_repositories(followup=followup):
+    if len(records) != SIZE or len(repositories) != SIZE or repositories & previous_repositories(round_number):
         raise ValueError("expected the frozen sample of previously unused repositories")
     if len({row["file"] for row in records}) != SIZE or any(
         not row["id"].startswith(f"gha:{row['repo']}:") for row in records
     ):
         raise ValueError("invalid job identities in the frozen manifest")
     answers = []
-    if followup and reference is None:
-        raise ValueError("follow-up holdout requires a frozen reference keyed by job ID")
+    if round_number > 1 and reference is None:
+        raise ValueError("later holdouts require a frozen reference keyed by job ID")
     sources = [reference] if reference is not None else [source_dir / name for name in ("labels_a.csv", "labels_b.csv")]
     for path in sources:
         with path.open(newline="", encoding="utf-8") as source:
@@ -57,17 +57,17 @@ def main():
     dataset = parser.add_mutually_exclusive_group()
     dataset.add_argument("--development", action="store_true")
     dataset.add_argument("--reference", type=Path, help="CSV with number, id and revised kind for each holdout job")
-    parser.add_argument("--followup", action="store_true", help="score a new repository-disjoint holdout")
+    add_round_argument(parser)
     parser.add_argument("--baseline-binary", type=Path, help="previous why_compare executable")
     args = parser.parse_args()
-    if args.followup and args.reference is None:
-        parser.error("--followup requires --reference")
+    if args.round_number > 1 and args.reference is None:
+        parser.error("--followup and --third require --reference")
     if args.development:
         known = labels()
         records = [row for row in gha("test") if row["id"] in known]
         paths, expected = [row["path"] for row in records], [known[row["id"]] for row in records]
     else:
-        paths, expected = fresh(args.reference, followup=args.followup)
+        paths, expected = fresh(args.reference, round_number=args.round_number)
     n = len(paths)
     if not n or any(kind not in KINDS for kind in expected):
         raise ValueError("invalid reference labels")
@@ -75,7 +75,9 @@ def main():
     predictions = predict(binary, paths)
     if args.development:
         print("Previous GitHub set, now development")
-    elif args.followup:
+    elif args.round_number == 3:
+        print("Third GitHub holdout, blind reference labels")
+    elif args.round_number == 2:
         print("Follow-up GitHub holdout, blind reference labels")
     elif args.reference is not None:
         print("Same GitHub holdout, revised reference labels")

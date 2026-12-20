@@ -69,16 +69,28 @@ struct Step {
     command: usize,
     output: usize,
     end: usize,
+    annotated: bool,
+    terminated: bool,
 }
 
 fn first_failed_step(raw: &str, lines: &[String]) -> Option<Step> {
-    let mut step = None;
+    let mut step: Option<Step> = None;
+    let mut annotated = None;
     for ((i, line), original) in lines.iter().enumerate().zip(raw.split('\n')) {
-        if line.starts_with("Run ") && original.contains("##[group]Run ") {
+        let starts_step = line.starts_with("Run ") && original.contains("##[group]Run ");
+        if starts_step || line == "Post job cleanup." {
+            if let Some(mut finished) = step.take().filter(|step| step.annotated) {
+                finished.end = i;
+                annotated = Some(finished);
+            }
+        }
+        if starts_step {
             step = Some(Step {
                 command: i,
                 output: i + 1,
                 end: i + 1,
+                annotated: false,
+                terminated: false,
             });
         } else if let Some(current) = &mut step {
             if line.is_empty()
@@ -94,15 +106,22 @@ fn first_failed_step(raw: &str, lines: &[String]) -> Option<Step> {
                 });
                 if !continued {
                     current.end = i;
+                    current.terminated = true;
                     return step;
                 }
             }
             if action_end {
                 step = None;
+            } else if line.starts_with("##[error]") {
+                current.annotated = true;
             }
         }
     }
-    None
+    if let Some(mut finished) = step.filter(|step| step.annotated) {
+        finished.end = lines.len();
+        annotated = Some(finished);
+    }
+    annotated
 }
 
 fn cause(text: &str) -> Option<(&'static str, &RegexSet, usize)> {
@@ -111,7 +130,7 @@ fn cause(text: &str) -> Option<(&'static str, &RegexSet, usize)> {
         let kind = SPECIFIC_KINDS[index];
         // An install, build or test wrapper can report failure after a transport
         // or access error, including the transport signatures in the general table.
-        if matches!(kind, "dependency" | "build" | "test") {
+        if kind == "dependency" {
             if let Some(cause) = general
                 .iter()
                 .find(|&i| matches!(model::META.kinds[i].as_str(), "network" | "permission"))
@@ -151,6 +170,9 @@ pub(super) fn classify(
                 .rev()
                 .find(|(_, line)| set.matches(line).matched(index));
             return Some((kind, evidence.map(|(i, _)| *i)));
+        }
+        if !step.terminated {
+            return None;
         }
         let command = &lines[step.command]["Run ".len()..];
         if let Some(kind) = COMMANDS
