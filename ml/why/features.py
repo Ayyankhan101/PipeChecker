@@ -17,6 +17,8 @@ PICKED, CONTEXT, WIDTH = 10, 5, 200  # as in src/why/mod.rs
 WORD = re.compile(r"[a-z0-9]+|[^\x00-\x7f]+")
 LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789", "abcdefghijklmnopqrstuvwxyz000000000")
 ERROR = re.compile(r"error|err!|fail|fatal|exception|denied|timed out|not found", re.I | re.A)
+# A package manager naming a package as it fetches or builds it; PROGRESS_LINE in src/why/mod.rs.
+PROGRESS = re.compile(r"^\s*(?:downloaded|downloading|compiling|checking|fresh|documenting|installing|installed|updating|unpacking|locking|adding|removing|building|built)\s+[a-z0-9_.@/-]+(?:\s+v?[0-9][a-z0-9_.+-]*)?(?:\s+\([ -(*-~]*\))?\s*$", re.I | re.A)
 
 
 @functools.lru_cache(maxsize=1 << 20)
@@ -62,7 +64,7 @@ def kind_features(excerpt):
 def heuristic(lines):
     """The last lines that look like errors, else the last lines (locate_heuristic in Rust)."""
     full = [i for i, x in enumerate(lines) if x.strip()]
-    return ([i for i in full if ERROR.search(lines[i])] or full)[-PICKED:]
+    return ([i for i in full if ERROR.search(lines[i]) and not PROGRESS.search(lines[i])] or full)[-PICKED:]
 
 
 def window(lines, scores, size=PICKED):

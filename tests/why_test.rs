@@ -311,6 +311,42 @@ fn ansi_and_cr_are_removed() {
     );
 }
 
+/// `gh run view --log-failed` writes the escape byte as the two characters `^[`.
+const GH_CLIPPY: &str = "\
+Lint\tRun cargo clippy\t2026-12-19T19:52:47.2766969Z ^[[1m^[[92m  Downloaded^[[0m quick-error v1.2.3
+Lint\tRun cargo clippy\t2026-12-19T19:52:47.2960351Z ^[[1m^[[92m  Downloaded^[[0m thiserror v1.0.69
+Lint\tRun cargo clippy\t2026-12-19T19:52:57.5494888Z ^[[1m^[[92m   Compiling^[[0m thiserror v1.0.69
+Lint\tRun cargo clippy\t2026-12-19T19:52:57.5494888Z ^[[1m^[[92m   Compiling^[[0m thiserror-impl v1.0.69
+Lint\tRun cargo clippy\t2026-12-19T19:53:01.9674901Z ^[[1m^[[92m    Checking^[[0m quick-error v1.2.3
+Lint\tRun cargo clippy\t2026-12-19T19:53:02.3646069Z ^[[1m^[[92m    Checking^[[0m demo v0.7.0 (/home/runner/work/demo/demo)
+Lint\tRun cargo clippy\t2026-12-19T19:53:04.3558489Z ^[[1m^[[91merror^[[0m^[[1m: using `chunks_exact` with a constant chunk size^[[0m
+Lint\tRun cargo clippy\t2026-12-19T19:53:04.3558969Z   ^[[1m^[[94m--> ^[[0msrc/model.rs:80:10
+Lint\tRun cargo clippy\t2026-12-19T19:53:04.5006983Z ^[[1m^[[91merror^[[0m: could not compile `demo` (lib) due to 1 previous error
+Lint\tRun cargo clippy\t2026-12-19T19:53:06.3065809Z ##[error]Process completed with exit code 101.
+";
+
+#[test]
+fn gh_caret_colour_codes_are_removed() {
+    let lines = clean(GH_CLIPPY);
+    assert_eq!(lines[0], "  Downloaded quick-error v1.2.3");
+    assert_eq!(
+        lines[6],
+        "error: using `chunks_exact` with a constant chunk size"
+    );
+    assert!(lines.iter().all(|l| !l.contains("^[[")), "{lines:?}");
+}
+
+#[test]
+fn package_names_with_error_in_them_are_not_failing_lines() {
+    let e = why::explain(GH_CLIPPY);
+    let numbers: Vec<usize> = e.lines.iter().map(|(n, _)| *n).collect();
+    assert_eq!(numbers, vec![7, 9, 10], "{:?}", e.lines);
+    assert_eq!(
+        e.lines[0].1,
+        "error: using `chunks_exact` with a constant chunk size"
+    );
+}
+
 #[test]
 fn empty_log_is_other_with_no_lines() {
     for raw in ["", "\n\n  \n"] {
