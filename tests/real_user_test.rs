@@ -930,6 +930,25 @@ fn a_baseline_lets_an_existing_project_fail_only_on_new_findings() {
 }
 
 #[test]
+fn a_failed_scan_leaves_the_existing_baseline_unchanged() {
+    let p = Proj::new();
+    p.wf("bad.yml", BAD);
+    p.wf("warn.yml", WARN_ONLY);
+    let args = ["--all", "--write-baseline", "base.json"];
+    let o = p.run(&args);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let baseline = p.dir.join("base.json");
+    let original = fs::read_to_string(&baseline).unwrap();
+    assert!(original.contains("ghost"), "{original}");
+
+    p.wf("bad.yml", "name: bad\non: [push\n");
+    let o = p.run(&args);
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    assert!(err(&o).contains("Error auditing"), "{}", err(&o));
+    assert_eq!(fs::read_to_string(baseline).unwrap(), original);
+}
+
+#[test]
 fn a_baseline_survives_edits_that_move_lines() {
     let p = Proj::new();
     p.wf("bad.yml", BAD);

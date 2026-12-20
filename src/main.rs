@@ -788,6 +788,10 @@ fn main() {
         audit_targets(&plan, &config, options, baseline.as_mut(), cli.verbose);
 
     if let Some(path) = &cli.write_baseline {
+        if unreadable {
+            eprintln!("Baseline not written to {path} because the scan failed.");
+            process::exit(1);
+        }
         let recorded = record_baseline(&reports);
         recorded.write(path).unwrap_or_else(|e| usage_error(e));
         eprintln!(
@@ -795,7 +799,7 @@ fn main() {
             recorded.total(),
             reports.len()
         );
-        process::exit(if unreadable { 1 } else { 0 });
+        process::exit(0);
     }
 
     if reports.is_empty() && !plan.multi {
