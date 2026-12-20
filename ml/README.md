@@ -726,8 +726,8 @@ The CLI also marks weak evidence as unsure and leaves clearly successful excerpt
 
 ### Hybrid follow-up
 
-The candidate checks specific error messages and the command in the last failed GitHub Actions step, then
-falls back to the original linear weights. Rule answers carry no model probability. The fallback cutoff is
+The original hybrid checked specific error messages and the command in the last failed GitHub Actions step,
+then fell back to the linear model. Rule answers carry no model probability. The fallback cutoff is
 0.25, chosen on the previous GitHub benchmark after it became development data. The fresh evaluation also
 includes a linear control at the same cutoff to separate the effect of rules from the effect of answering more.
 
@@ -748,4 +748,24 @@ With the local manifest and raw logs, build `cargo build --release --example why
 `python3 -I ml/why/evaluate_hybrid.py --reference ml/why/hybrid_reference_v2.csv` with the
 [revised reference CSV](why/hybrid_reference_v2.csv). Omit the reference option to reproduce the original
 evaluation with the original local labels.
+
+### Failed-step classifier
+
+The updated hybrid looks for the first unhandled failed step in GitHub Actions logs. It reads the beginning
+and end of that step's output, skips echoed commands and environment variables, and gives specific causes
+precedence over wrapper messages. It includes a matching source line in the explanation when available.
+For logs without step markers it reads the usual error excerpt. The linear coefficients and the 0.25
+fallback cutoff carry forward from the original hybrid.
+
+The follow-up benchmark uses one failed job from each of 120 public repositories. The collector excludes
+repositories from training, development, the earlier holdout and LogChunks. Each model sees the same raw
+logs. The benchmark counts every unsure as wrong and requires at least 73 of 120 correct. Reviewers assign
+one cause from the existing eight categories using the source log with model predictions hidden.
+
+The revised hybrid scored **60/120 (50.0%)**, with 12 unsure. The previous hybrid scored 58/120
+(48.3%), updated rules alone scored 48/120 (40.0%), and the original linear classifier scored 24/120
+(20.0%). The same-cutoff linear control scored 47/120 (39.2%). The release gate failed.
+The follow-up used AI-assigned, source-checked labels. The first audits included cross-job evidence,
+which was corrected before scoring. See the [follow-up report](results/why_hybrid_followup.txt)
+and [frozen reference](why/hybrid_followup_reference.csv).
 
