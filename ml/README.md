@@ -724,3 +724,74 @@ reference cases. `cargo test --locked rust_matches_python` checks the Rust excer
 values, and all eight probabilities against Python within `1e-5`. The held-out scores measure the classifier.
 The CLI also marks weak evidence as unsure and leaves clearly successful excerpts unclassified.
 
+### Hybrid follow-up
+
+The original hybrid checked specific error messages and the command in the last failed GitHub Actions step,
+then fell back to the linear model. Rule answers carry no model probability. The fallback cutoff is
+0.25, chosen on the previous GitHub benchmark after it became development data. The fresh evaluation also
+includes a linear control at the same cutoff to separate the effect of rules from the effect of answering more.
+
+On 120 previously unused repositories with blind AI labels, the hybrid got **54 of 120 correct (45.0%)** and was
+unsure 11 times. Rules alone got 36.7%, the original linear CLI got 19.2%, and the same-cutoff linear control
+got 40.0%. Every unsure counted as wrong. The strict **over 60%** threshold failed. A second blind AI reviewer
+agreed on only 7 of 24 sampled labels (κ 0.134), so these references need adjudication before making a release
+accuracy claim. This is a development candidate with an unmet release gate.
+See the [protocol and results](results/why_hybrid.txt).
+
+A second pass reviewed all 120 jobs against their source logs and adjudicated conflicts without changing the
+classifier or the sample. It revised 43 labels. With every unsure still counted as wrong, the hybrid reached
+**64 of 120 correct (53.3%)**, below the release threshold. Rules alone reached 45.0%, the original linear CLI
+22.5%, and the same-cutoff linear control 40.8%. This score is a replay using revised AI-adjudicated labels.
+Five jobs still lack decisive causal evidence and retain the `other` category.
+
+With the local manifest and raw logs, build `cargo build --release --example why_compare`, then run
+`python3 -I ml/why/evaluate_hybrid.py --reference ml/why/hybrid_reference_v2.csv` with the
+[revised reference CSV](why/hybrid_reference_v2.csv). Omit the reference option to reproduce the original
+evaluation with the original local labels.
+
+### Failed-step classifier
+
+The updated hybrid looks for the first unhandled failed step in GitHub Actions logs. It reads the beginning
+and end of that step's output, skips echoed commands and environment variables, and gives specific causes
+precedence over wrapper messages. It includes a matching source line in the explanation when available.
+For logs without step markers it reads the usual error excerpt. The linear coefficients and the 0.25
+fallback cutoff carry forward from the original hybrid.
+
+The follow-up benchmark uses one failed job from each of 120 public repositories. The collector excludes
+repositories from training, development, the earlier holdout and LogChunks. Each model sees the same raw
+logs. The benchmark counts every unsure as wrong and requires at least 73 of 120 correct. Reviewers assign
+one cause from the existing eight categories using the source log with model predictions hidden.
+
+The revised hybrid scored **60/120 (50.0%)**, with 12 unsure. The previous hybrid scored 58/120
+(48.3%), updated rules alone scored 48/120 (40.0%), and the original linear classifier scored 24/120
+(20.0%). The same-cutoff linear control scored 47/120 (39.2%). The release gate failed.
+The follow-up used AI-assigned, source-checked labels. The first audits included cross-job evidence,
+which was corrected before scoring. See the [follow-up report](results/why_hybrid_followup.txt)
+and [frozen reference](why/hybrid_followup_reference.csv).
+
+### Policy, infrastructure, and dependency failures
+
+The third candidate recognizes more explicit policy rejections, transport and authorization
+errors, and missing packages, images, SDKs, and toolchains. It can read failed action output
+when GitHub supplies an error annotation without an exit footer. The linear model and both
+confidence cutoffs carry forward.
+
+The updated hybrid scored **67/120 (55.8%)** on a third set of public repositories, compared
+with 65/120 (54.2%) for the previous hybrid. The gate requires 73 correct answers. Each
+unsure was counted as wrong. A separate AI reviewer agreed with 21 of 30 randomly audited
+labels before adjudication. See the [third benchmark report](results/why_hybrid_third.txt)
+and [frozen reference](why/hybrid_third_reference.csv).
+
+### Learned failed-step classifier
+
+An L2-regularized classifier now combines the failed-step excerpt, diagnostic
+strength, command and job phase, and the original linear scores. Explicit causes
+retain precedence. The fourth holdout used 120 public repositories and excluded
+surplus downloads from earlier collections.
+
+The learned hybrid scored **88/120 (73.3%)**, up from 79/120 (65.8%) for the previous
+hybrid on the same jobs. Every unsure counted as wrong. The evaluator now requires
+at least 70% accuracy (84 correct out of 120). The learned hybrid meets that gate
+against the frozen, source-checked AI labels. [Fourth benchmark report](results/why_hybrid_fourth.txt)
+and [frozen reference](why/hybrid_fourth_reference.csv).
+

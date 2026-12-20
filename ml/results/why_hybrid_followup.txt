@@ -1,0 +1,74 @@
+PipeChecker why failed-step follow-up
+
+Candidate 75324fc. Previous hybrid control 786b6d0.
+
+Development
+
+The earlier adjudicated holdout contained 56 misses. The largest groups were other (28),
+lint (12), and dependency (5). Of the 28 missed other jobs, 18 were predicted as lint or
+test. Evidence included repository policy failures, linter crashes, Git ref errors, and
+workflow script failures. Similar failure words appeared in echoed commands, successful
+steps, cleanup output and unrelated wrapper errors.
+
+The candidate selects the first unhandled failed step when Actions records its boundary,
+examines the first and last 1,200 output lines, and prioritizes specific diagnostics.
+Command and job names can still infer a category when direct evidence is missing. The
+candidate preserves the linear model, cutoff and eight classes.
+
+The candidate improved from 64/120 to 99/120 on the earlier adjudicated logs used during
+development. On the separate 256-job development set, the original structural change
+(1491bb5) and previous hybrid both scored 158/256. Neither is a fresh result.
+
+Follow-up protocol
+
+One failed GitHub Actions job per repository. All 120 repositories were verified public.
+Case-insensitive repository names confirmed zero overlap with the earlier GitHub
+datasets, the earlier holdout and LogChunks. The original selection order and CI
+filters were retained.
+The frozen manifest SHA-256 is
+b76d38ebd6a1a0640e337e10dbb575daefefa1a7c275dbd101ccd0cf38875dcd.
+
+Two AI reviews were attempted. The first covered all rows, and a second agent reviewed
+the first 80. Both returned some evidence from the wrong job. Eight first-review and
+18 second-review citations were outside the referenced job's log. The implementing AI
+checked evidence against all 120 source logs, adjudicated the first 80 and independently
+read the last 40 before comparing labels. The source check changed 62 first-review
+labels. The initial audits cannot establish agreement on the corrected reference.
+This is an AI-to-AI benchmark with no human reference. Raw logs and evidence notes are local.
+
+The collector froze the job manifest before evaluation. Implementation 1491bb5 preceded
+the implementing AI's source review. After that review had begun, a code reviewer who
+did not inspect the follow-up logs identified a diagnostic precedence bug using a
+synthetic example. Commit 75324fc fixes that issue and adds the example as a regression
+test. The candidate and corrected reference were fixed before any fresh predictions.
+Reference CSV SHA-256:
+f5fc129e13cd4a119be790e6dfaa9033cd50e30368e002938695de3d3137a01f.
+
+Follow-up holdout
+
+All classifiers saw the same 120 jobs. Every unsure counted as wrong. The original linear
+control cutoff was 0.429343 and the hybrid and same-cutoff control used 0.25.
+
+  Previous hybrid:            58/120 correct (48.3%), 13 unsure
+  Updated rules only:         48/120 correct (40.0%), 51 unsure
+  Linear:                     24/120 correct (20.0%), 82 unsure
+  Linear at hybrid cutoff:    47/120 correct (39.2%), 22 unsure
+  Updated hybrid:             60/120 correct (50.0%), 12 unsure
+
+The updated hybrid fixed four previous misses and lost two previous hits. It needs
+13 more correct answers to pass the strict over-60% gate (73/120). Gate failed.
+
+The largest errors were on other (2/23 correct, nine misclassified as lint), lint
+(12/23 correct), and dependency (6/14 correct, four misclassified as test).
+All three permission failures were missed. Test failures were the strongest category
+(24/29 correct). The test suite and job names sometimes overshadowed setup failures,
+and generic policy and publishing failures often resembled lint or test failures.
+
+Reproduce with the frozen local manifest and raw logs. Build the why_compare release
+example at 786b6d0 and copy the executable, then rebuild it at 75324fc and run:
+
+python3 -I ml/why/evaluate_hybrid.py --followup \
+    --reference ml/why/hybrid_followup_reference.csv --baseline-binary /path/to/previous/why_compare
+
+The reference records public repository names and exact GitHub Actions job IDs. GitHub
+log retention can limit a replay on another machine.

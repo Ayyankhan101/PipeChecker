@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use pipechecker::why::{self, clean::clean};
+use pipechecker::why::{self, clean::clean, Classifier};
 
 const NPM: &str = "\
 > demo@1.0.0 install
@@ -39,10 +39,11 @@ fn clean_matches_golden() {
 }
 
 #[test]
-fn npm_resolve_shows_the_failing_line_with_a_model_score() {
+fn npm_resolve_uses_the_dependency_diagnostic() {
     let e = why::explain(NPM);
-    assert_eq!(e.kind, "lint"); // The frozen classifier misclassifies this synthetic log.
-    assert!((e.confidence.unwrap() - 0.51446).abs() < 1e-5);
+    assert_eq!(e.kind, "dependency");
+    assert_eq!(e.confidence, None);
+    assert!(!e.unsure);
     assert!(e
         .lines
         .iter()
@@ -52,11 +53,226 @@ fn npm_resolve_shows_the_failing_line_with_a_model_score() {
 
 #[test]
 fn low_confidence_reports_two_kinds() {
-    let e = why::explain("Build request returned HTTP 429\n");
+    let e = why::explain_with("Build request returned HTTP 429\n", Classifier::Linear);
     assert_eq!(e.kind, "dependency");
     assert!(e.unsure);
     assert_eq!(e.second.as_deref(), Some("lint"));
     assert!(e.to_string().starts_with("why: unsure (dependency"));
+}
+
+#[test]
+fn transport_error_takes_precedence_over_install_step() {
+    let raw = "##[group]Run npm ci\n##[endgroup]\nnpm error code EAI_AGAIN\n\
+               ##[error]Process completed with exit code 1.\n";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "network");
+    assert!(!e.unsure);
+}
+
+#[test]
+fn transport_error_takes_precedence_over_resolver_wrapper() {
+    let raw = "##[group]Run gradle build\n##[endgroup]\n\
+               Could not resolve org.example:widget:1.0\n\
+               Could not GET resource. Received status code 429 from server: Too Many Requests\n\
+               ##[error]Process completed with exit code 1.\n";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "network");
+    assert!(e.lines.iter().any(|(line, _)| *line == 4));
+}
+
+#[test]
+fn failed_step_can_identify_test_without_an_assertion_in_the_excerpt() {
+    let raw = "##[group]Run go test ./...\n##[endgroup]\nChecking output\n\
+               ##[error]Process completed with exit code 1.\n";
+    assert_eq!(why::explain(raw).kind, "test");
+    let unsupported = why::explain_with("Run go test ./...\nChecking output\n", Classifier::Rules);
+    assert!(unsupported.unsure);
+}
+
+#[test]
+fn classification_uses_step_output_instead_of_echoed_commands() {
+    let raw = "\
+Complete job name: Integration Tests
+##[group]Run bash ci.sh
+  echo 'fatal: could not read username'
+##[endgroup]
+Backend internal error: exception during IR lowering
+##[error]Process completed with exit code 1.
+##[group]Run report-results
+##[endgroup]
+AssertionError: status marker missing
+##[error]Process completed with exit code 1.
+";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "build");
+    assert!(e.lines.iter().any(|(line, _)| *line == 5));
+}
+
+#[test]
+fn continued_step_does_not_mask_the_uncaught_failure() {
+    let raw = "\
+##[group]Run optional-check
+##[endgroup]
+fatal: could not read username
+##[error]Process completed with exit code 1.
+##[end-action id=optional;outcome=failure;conclusion=success;duration_ms=12]
+##[group]Run validate
+##[endgroup]
+AssertionError: expected 4 records
+##[end-action id=validate;outcome=failure;conclusion=failure;duration_ms=12]
+test result: ok. 1 passed; 0 failed
+";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "test");
+    assert!(e.lines.iter().any(|(line, _)| *line == 8));
+}
+
+#[test]
+fn early_step_cause_is_shown_after_long_output() {
+    let raw = format!(
+        "##[group]Run cargo test\n##[endgroup]\nerror[E0308]: mismatched types\n{}\
+         ##[error]Process completed with exit code 101.\n",
+        "error: wrapper output\n".repeat(3000)
+    );
+    let e = why::explain(&raw);
+    assert_eq!(e.kind, "build");
+    assert_eq!(e.lines[0].0, 3);
+    assert_eq!(e.lines.len(), why::PICKED);
+}
+
+#[test]
+fn workflow_outcome_explains_policy_failure_without_exit_footer() {
+    let raw = "\
+Complete job name: Unit Tests
+##[group]Run validate-required-checks
+  echo 'Could not resolve org.example:widget:1.0'
+##[endgroup]
+##[error]A required CI job did not pass: abandoned
+Post job cleanup.
+typo checker found an unrelated spelling error
+";
+    let result = why::explain(raw);
+    assert_eq!(result.kind, "other");
+    assert!(!result.unsure);
+    assert!(result.lines.iter().any(|(number, _)| *number == 5));
+}
+
+#[test]
+fn missing_test_container_is_a_dependency_failure() {
+    let raw = "\
+##[group]Run cargo test
+##[endgroup]
+Caused by: manifest for registry.example/test-database:99 not found
+AssertionError: container setup failed
+##[error]Process completed with exit code 1.
+";
+    let result = why::explain(raw);
+    assert_eq!(result.kind, "dependency");
+    assert!(!result.unsure);
+}
+
+#[test]
+fn test_setup_transport_error_is_distinct_from_asserted_text() {
+    let step = "##[group]Run pytest\n##[endgroup]\n";
+    let exit = "##[error]Process completed with exit code 1.\n";
+    let setup = format!("{step}Connection refused\nAssertionError: service setup failed\n{exit}");
+    let assertion = format!("{step}AssertionError: expected 'Connection refused'\n{exit}");
+    assert_eq!(why::explain(&setup).kind, "network");
+    assert_eq!(why::explain(&assertion).kind, "test");
+}
+
+#[test]
+fn learned_hybrid_can_override_a_job_name_but_keeps_transport_evidence() {
+    let label = "Complete job name: Unit Tests\n##[group]Run ./ci/check\n##[endgroup]\n";
+    let exit = "##[error]Process completed with exit code 1.\n";
+    let approval = format!(
+        "{label}Error: deployment gate refused promotion because approval is pending\n{exit}"
+    );
+    let result = why::explain(&approval);
+    assert_eq!(why::explain_with(&approval, Classifier::Rules).kind, "test");
+    assert_eq!(result.kind, "other");
+    assert!(result.confidence.is_some());
+    assert!(!result.unsure);
+    let with_cleanup = format!(
+        "{approval}Post job cleanup.\n{}",
+        "error: cleanup report\n".repeat(16)
+    );
+    let result = why::explain(&with_cleanup);
+    assert_eq!(result.kind, "other");
+    assert!(result.lines.iter().any(|(line, _)| *line == 4));
+    assert!(result.lines.iter().all(|(line, _)| *line <= 4));
+
+    let download = format!("{label}error: download interrupted by HTTP 503\n{exit}");
+    assert_eq!(why::explain(&download).kind, "network");
+}
+
+#[test]
+fn learned_explanation_keeps_early_evidence_and_uses_the_footer_for_silent_steps() {
+    let step = "##[group]Run ./ci/check\n##[endgroup]\n";
+    let exit = "##[error]Process completed with exit code 1.\n";
+    let wrapped = format!(
+        "{step}Error: deployment gate refused promotion because approval is pending\n{}{exit}",
+        "error: wrapper reported failure\n".repeat(15)
+    );
+    assert!(why::explain(&wrapped).lines.iter().any(|(i, _)| *i == 3));
+
+    let silent = format!(
+        "{step}{exit}Post job cleanup.\n{}",
+        "error: cleanup report\n".repeat(16)
+    );
+    let result = why::explain(&silent);
+    assert_eq!(result.lines.len(), 1);
+    assert_eq!(result.lines[0].0, 3);
+}
+
+#[test]
+fn typescript_eslint_warning_does_not_override_a_failed_test() {
+    let step = "##[group]Run npm test\n##[endgroup]\n";
+    let exit = "##[error]Process completed with exit code 1.\n";
+    let warning = format!(
+        "{step}  8:2  warning  Unused variable  @typescript-eslint/no-unused-vars\n\
+         AssertionError: expected a result\n{exit}"
+    );
+    assert_eq!(why::explain(&warning).kind, "test");
+    for severity in ["error", "Error:"] {
+        let lint_error = format!(
+            "{step}  8:2  {severity}  Unused variable  @typescript-eslint/no-unused-vars\n{exit}"
+        );
+        assert_eq!(why::explain(&lint_error).kind, "lint");
+    }
+}
+
+#[test]
+fn annotated_download_error_identifies_runner_transport() {
+    let raw = "\
+##[group]Run fetch-fixtures
+##[endgroup]
+##[error]fatal: unable to access upstream: The requested URL returned error: 503
+Post job cleanup.
+";
+    assert_eq!(why::explain(raw).kind, "network");
+}
+
+#[test]
+fn provisional_annotation_leaves_test_result_to_confirmed_failed_step() {
+    let raw = "\
+##[group]Run preflight
+##[endgroup]
+##[error]A required CI job did not pass: abandoned
+##[end-action id=preflight;outcome=success;conclusion=success;duration_ms=4]
+##[group]Run cargo test
+##[endgroup]
+AssertionError: expected one item
+##[error]Process completed with exit code 1.
+";
+    assert_eq!(why::explain(raw).kind, "test");
+}
+
+#[test]
+fn connection_timeout_is_network() {
+    let e = why::explain("pip install x\nERROR: connect timed out while fetching index\n");
+    assert_eq!(e.kind, "network");
+    assert!(!e.unsure);
 }
 
 #[test]
@@ -99,7 +315,8 @@ fn passing_log_is_other() {
 #[test]
 fn passing_tests_do_not_hide_a_later_build_failure() {
     let e = why::explain("test result: ok. 5 passed; 0 failed\nerror: could not compile `café`\n");
-    assert!(e.confidence.is_some());
+    assert_eq!(e.kind, "build");
+    assert!(!e.unsure);
     assert!(e.lines.iter().any(|(n, _)| *n == 2));
 }
 
@@ -130,7 +347,7 @@ fn non_utf8_and_huge_line_finish() {
     log.extend(b" error: could not compile\nerror: could not compile `x`\n");
     let (code, out) = run(&["why", "-"], &log);
     assert_eq!(code, 0);
-    assert!(out.starts_with("why: unsure (build"), "{out}");
+    assert!(out.starts_with("why: build"), "{out}");
     assert!(out.len() < 4000, "printed lines must be cut: {}", out.len());
 }
 
@@ -139,8 +356,8 @@ fn cli_reads_stdin_and_prints_json() {
     let (code, out) = run(&["why", "-", "--format", "json"], NPM.as_bytes());
     assert_eq!(code, 0);
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(v["kind"], "lint");
-    assert!((v["confidence"].as_f64().unwrap() - 0.51446).abs() < 1e-5);
+    assert_eq!(v["kind"], "dependency");
+    assert!(v["confidence"].is_null());
     assert_eq!(v["unsure"], false);
     assert_eq!(v["lines"][0][0], 2);
 }

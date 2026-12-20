@@ -1,0 +1,42 @@
+{
+  "timeout": [
+    "(?:job|step|test(?: case)?|runner).{0,70}(?:timed out|exceeded (?:its |the )?(?:max(?:imum)? )?(?:execution )?(?:time|timeout) limit)",
+    "(?:deadline|time limit) exceeded|exceeded timeout of|timeout of [0-9]+ ?ms exceeded|no output has been received in the last|^\\s*[0-9]+ - .+ \\(timeout\\)\\s*$",
+    "out of memory|outofmemoryerror|no space left on device|\\boom[- ]?killed|exit (?:code|status)[: ]+137\\b"
+  ],
+  "network": [
+    "\\b(?:econnreset|econnrefused|etimedout|eai_again|enotfound)\\b|could not resolve (?:host|proxy)|temporary failure in name resolution",
+    "(?:connection|read|connect|socket|request) (?:timed out|reset by peer|refused)|network is unreachable|tls handshake (?:failed|error|timeout)|nodename nor servname provided|download library error",
+    "\\b(?:https? (?:response(?: status)?[: ]+|status(?: code)?[: ]+)?|status code[: ]+)(?:429|50[0234])\\b|\\b429 too many requests|\\b50[0234] (?:bad gateway|service unavailable|internal server error|gateway timeout)|rate limit exceeded"
+  ],
+  "permission": [
+    "permission denied|\\beacces\\b|resource not accessible by integration|authentication (?:failed|required)|bad credentials",
+    "\\b(?:401|403)\\b.{0,35}(?:unauthori[sz]ed|forbidden)|(?:unauthori[sz]ed|forbidden).{0,35}\\b(?:401|403)\\b|\\bhttp (?:response (?:code|status)|status(?: code)?)[: ]+(?:401|403)\\b",
+    "(?:token|secret|password|api key) (?:is )?(?:not supplied|not set|not provided|missing|required)|input required and not supplied:.{0,35}(?:token|secret|password)|failed to retrieve .{0,30} token"
+  ],
+  "dependency": [
+    "\\beresolve\\b|could not resolve dependenc|unable to resolve dependency tree|version solving failed|resolutionimpossible|failed to select a version",
+    "no matching (?:distribution|version|package)|could not find a version that satisfies|unable to locate package|failed to find package|could not (?:find artifact|resolve all (?:files|dependencies|artifacts))",
+    "\\berr_module_not_found\\b|cannot find (?:module|package) ['\"]|modulenotfounderror: no module named|npm (?:error|err!) (?:404|code e404)",
+    "\\b(?:unavailable version|version not found|no interpreter found for|unsupported (?:node|ruby|python) version)|version .{1,32} is not available for|unable to resolve action .+unable to find version|error nu(?:110[12]|1605):|unable to find a device matching the provided destination"
+  ],
+  "build": [
+    "error\\[e[0-9]{4}\\]|error (?:ts[0-9]{4}|cs[0-9]{4}|c[0-9]{4})\\b|undefined reference to|cannot find symbol|could not compile|failed to compile|compilation (?:failed|error)",
+    "\\.(?:c|cc|cpp|go|h|java|kt|swift|cs|rs)(?::[0-9]+|\\([0-9]+).{0,90}(?:(?:fatal )?error[: ]|undefined:|cannot use|undeclared|has no member|not enough arguments)",
+    "syntaxerror:|type ?check(?:ing)? failed|\\bcompile(?:kotlin|java|releaseunittestkotlin|debugunittestkotlin) failed\\b|\\bkotlin compiler error\\b|execution failed for task .{0,75}:compile(?:[a-z]+)"
+  ],
+  "test": [
+    "^\\s*--- fail:|test result: failed|assertionerror|assertion .{0,90} failed|(?:^|\\s)fail(?:ed)?\\s+\\S+\\.(?:test|spec)\\.[a-z0-9]+|failed tests?:|\\b[1-9][0-9]* tests? (?:failed|failing)\\b",
+    "tests run: [0-9]+, failures: [1-9]|\\b[1-9][0-9]* (?:failed|failures?)[,;].{0,65}\\b(?:passed|skipped|warnings)\\b|\\b(?:passed|examples|tests)[,;] [1-9][0-9]* (?:failed|failures?)\\b",
+    "errors while running ctest|\\b(?:pnpm|npm|yarn) (?:run )?test.{0,50}(?:failed|exited with [1-9])|\\bfailed \\(exit [1-9][0-9]*\\): (?:pnpm|npm|yarn) (?:run )?test\\b|^not ok [0-9]+|\\[fail\\]\\s*$"
+  ],
+  "lint": [
+    "would (?:be )?reformat(?:ted)?|code style issues|formatting issues detected|files? .{0,20}not (?:properly )?formatted|lint(?:ing)? (?:failed|errors?)|diff in .+\\.rs",
+    "\\b(?:eslint|flake8|pylint|rubocop|clippy|golangci-lint|checkstyle|ktlint|stylelint|shellcheck|yamllint|ruff|prettier)\\b.{0,65}(?:error|fail|problem|issues? found)|[0-9]+ problems? \\([1-9][0-9]* errors?",
+    "\\[[a-z-]*(?:indentation|line-length|trailing-spaces)\\]|\\b(?:lint|style|layout)/[a-z][a-z0-9]+:|(?:conventional commits|changelog sections? (?:are|is) required)|changelog\\.md was not updated|commit message .{0,30} (?:invalid|must follow)",
+    "files were modified by this hook|generated (?:files|sources).{0,140}(?:out of sync|are stale)|would change formatting|formatting differs"
+  ],
+  "other": [
+    "waiting for a maintainer.{0,40}label|(?:pull request|merge) requires? (?:an? )?approval|source ci concluded failure|one or more watched check runs were not successful|unable to download artifact\\(s\\)|no artifacts found for (?:the )?workflow run|codeql job status was configuration error|^(?:##\\[error\\])?the operation was canceled\\.?$"
+  ]
+}

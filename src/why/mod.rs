@@ -1,6 +1,8 @@
 //! `pipechecker why`: which lines of a CI log show the failure, and what kind of failure it is.
 
 pub mod clean;
+mod diagnostics;
+mod hybrid;
 mod model;
 
 use std::collections::BTreeSet;
@@ -15,11 +17,13 @@ pub const PICKED: usize = 10;
 pub const CONTEXT: usize = 5;
 /// Characters kept of any one line.
 pub const WIDTH: usize = 200;
+// Chosen on the previous GitHub set under the new scoring rule for unanswered logs.
+const HYBRID_THRESHOLD: f32 = 0.25;
 
 #[derive(Debug, Serialize)]
 pub struct Explanation {
     pub kind: String,
-    /// The model's probability for `kind`; absent for empty or clearly successful logs.
+    /// The model's probability for `kind`; absent when no model probability is used.
     pub confidence: Option<f32>,
     pub unsure: bool,
     /// The next likeliest kind, given when unsure.
@@ -83,7 +87,31 @@ pub fn excerpt(lines: &[String], picked: &[usize]) -> Vec<String> {
     wanted.into_iter().map(|i| cut(&lines[i])).collect()
 }
 
+/// Select a classifier or a confidence-threshold control for evaluation.
+#[doc(hidden)]
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum Classifier {
+    Rules,
+    Linear,
+    Hybrid,
+    LinearAtHybridThreshold,
+}
+
 pub fn explain(raw: &str) -> Explanation {
+    explain_with(raw, Classifier::Hybrid)
+}
+
+#[doc(hidden)]
+pub fn training_signals(raw: &str) -> hybrid::Signals {
+    let lines = clean::clean(raw);
+    let picked = locate_heuristic(&lines);
+    let excerpt = excerpt(&lines, &picked).join("\n");
+    let step = diagnostics::first_failed_step(raw, &lines);
+    let rule = diagnostics::classify(&lines, &excerpt, step.as_ref());
+    hybrid::Signals::new(&lines, &excerpt, step.as_ref(), rule)
+}
+
+fn failure_in(text: &str) -> bool {
     static ZERO_FAILURES: LazyLock<Regex> = LazyLock::new(|| {
         ascii_nocase(
             r"\b(?:(?:0|no)[ \t]+(?:errors?|fails?|failed|failures?)|(?:errors?|fails?|failed|failures?)[ \t]*[:=][ \t]*0)\b",
@@ -94,24 +122,31 @@ pub fn explain(raw: &str) -> Explanation {
             r"\b(?:errors?|fail(?:ed|ing|ures?)?|fatal|exception|denied|timed out|not found|panic(?:ked)?|segmentation fault|core dumped|killed|ERESOLVE|exit (?:code|status)[: ]+[1-9][0-9]*|HTTP [45][0-9]{2})\b|\berr!",
         )
     });
+    FAILURE.is_match(&ZERO_FAILURES.replace_all(text, ""))
+}
+
+fn ended_in_success(lines: &[String]) -> bool {
     static SUCCESS: LazyLock<Regex> = LazyLock::new(|| {
         ascii_nocase(
             r"\b(?:test result: ok|all tests passed|build (?:succeeded|successful)|exit (?:code|status)[: ]+0)\b",
         )
     });
-
-    let lines = clean::clean(raw);
-    let picked = locate_heuristic(&lines);
-    let text = excerpt(&lines, &picked).join("\n");
-    let shown = picked.iter().map(|&i| (i + 1, cut(&lines[i]))).collect();
-    let has_failure = FAILURE.is_match(&ZERO_FAILURES.replace_all(&text, ""));
-    let ended_in_success = lines
+    lines
         .iter()
         .rev()
         .map(|line| line.trim())
         .find(|line| !line.is_empty() && !line.eq_ignore_ascii_case("done."))
-        .is_some_and(|line| SUCCESS.is_match(line));
-    if picked.is_empty() || (!has_failure && ended_in_success) {
+        .is_some_and(|line| SUCCESS.is_match(line))
+}
+
+#[doc(hidden)]
+pub fn explain_with(raw: &str, classifier: Classifier) -> Explanation {
+    let lines = clean::clean(raw);
+    let picked = locate_heuristic(&lines);
+    let text = excerpt(&lines, &picked).join("\n");
+    let mut shown: Vec<_> = picked.iter().map(|&i| (i + 1, cut(&lines[i]))).collect();
+    let has_failure = failure_in(&text);
+    if picked.is_empty() || (!has_failure && ended_in_success(&lines)) {
         let hint = if picked.is_empty() {
             "no failing line was found: the log is empty."
         } else {
@@ -120,21 +155,91 @@ pub fn explain(raw: &str) -> Explanation {
         return Explanation {
             kind: "other".to_string(),
             confidence: None,
-            unsure: false,
+            unsure: classifier == Classifier::Rules,
             second: None,
             lines: shown,
             hint: hint.to_string(),
         };
     }
 
-    let scores = model::classify(&text);
-    let mut ranked: [usize; model::CLASSES] = std::array::from_fn(|i| i);
-    ranked.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
+    let mut structured = None;
+    let mut model_failure = has_failure;
+    if matches!(classifier, Classifier::Rules | Classifier::Hybrid) {
+        let step = diagnostics::first_failed_step(raw, &lines);
+        let diagnosis = diagnostics::classify(&lines, &text, step.as_ref());
+        let rule = if classifier == Classifier::Hybrid {
+            let signals = hybrid::Signals::new(&lines, &text, step.as_ref(), diagnosis);
+            if signals.override_kind.is_some() || !signals.structured {
+                structured = Some(signals.legacy);
+                diagnosis
+            } else {
+                let scores = signals.probabilities();
+                let best = rank(&scores)[0];
+                let corroborated = diagnosis.filter(|rule| {
+                    scores[best] >= HYBRID_THRESHOLD && rule.kind == model::META.kinds[best]
+                });
+                if corroborated.is_none() {
+                    if let Some(step) = &step {
+                        shown = step
+                            .display_evidence(&lines)
+                            .into_iter()
+                            .map(|i| (i + 1, cut(&lines[i])))
+                            .collect();
+                    }
+                }
+                structured = Some(scores);
+                model_failure = signals.has_failure;
+                corroborated
+            }
+        } else {
+            diagnosis
+        };
+        if let Some(diagnosis) = rule {
+            let kind = diagnosis.kind;
+            if let Some(i) = diagnosis.line {
+                if let Err(position) = picked.binary_search(&i) {
+                    if shown.len() == PICKED {
+                        shown.pop();
+                    }
+                    shown.insert(position.min(shown.len()), (i + 1, cut(&lines[i])));
+                }
+            }
+            return Explanation {
+                kind: kind.to_string(),
+                confidence: None,
+                unsure: false,
+                second: None,
+                lines: shown,
+                hint: HINTS.hints[kind].clone(),
+            };
+        }
+        if classifier == Classifier::Rules {
+            return Explanation {
+                kind: "other".to_string(),
+                confidence: None,
+                unsure: true,
+                second: None,
+                lines: shown,
+                hint: HINTS.hints["other"].clone(),
+            };
+        }
+    }
+
+    let scores = structured.unwrap_or_else(|| model::classify(&text));
+    let ranked = rank(&scores);
     let meta = &*model::META;
     let best = ranked[0];
     let kind = &meta.kinds[best];
     let confidence = scores[best];
-    let unsure = !has_failure || confidence < meta.threshold;
+    let threshold = if matches!(
+        classifier,
+        Classifier::Hybrid | Classifier::LinearAtHybridThreshold
+    ) {
+        HYBRID_THRESHOLD
+    } else {
+        meta.threshold
+    };
+    let unsure = !model_failure || confidence < threshold;
     Explanation {
         kind: kind.clone(),
         confidence: Some(confidence),
@@ -143,6 +248,12 @@ pub fn explain(raw: &str) -> Explanation {
         lines: shown,
         hint: HINTS.hints[kind].clone(),
     }
+}
+
+fn rank(scores: &[f32; model::CLASSES]) -> [usize; model::CLASSES] {
+    let mut ranked = std::array::from_fn(|i| i);
+    ranked.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
+    ranked
 }
 
 impl std::fmt::Display for Explanation {

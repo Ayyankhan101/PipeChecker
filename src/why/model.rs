@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::graph_dump::fnv1a;
 
-const BUCKETS: usize = 8192;
+pub(super) const BUCKETS: usize = 8192;
 pub(super) const CLASSES: usize = 8;
 const ROW_BYTES: usize = CLASSES * size_of::<f32>();
 // Feature-major little-endian float32 rows, followed by the bias row.
@@ -25,7 +25,7 @@ pub(super) static META: LazyLock<Metadata> = LazyLock::new(|| {
         .expect("embedded model metadata is valid")
 });
 
-fn features(excerpt: &str) -> Vec<(usize, f32)> {
+pub(super) fn features(excerpt: &str) -> Vec<(usize, f32)> {
     static WORD: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"[a-z0-9]+|[^\x00-\x7f]+").expect("built-in word pattern"));
     let text: String = excerpt
@@ -94,6 +94,10 @@ pub(super) fn classify(excerpt: &str) -> [f32; CLASSES] {
     for (score, bias) in scores.iter_mut().zip(weights(2 * BUCKETS)) {
         *score += bias;
     }
+    softmax(scores)
+}
+
+pub(super) fn softmax(scores: [f32; CLASSES]) -> [f32; CLASSES] {
     let max = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let probabilities = scores.map(|score| (score - max).exp());
     let total = probabilities.iter().sum::<f32>();
