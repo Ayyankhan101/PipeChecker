@@ -37,6 +37,6 @@
     "files were modified by this hook|generated (?:files|sources).{0,140}(?:out of sync|are stale)|would change formatting|formatting differs"
   ],
   "other": [
-    "waiting for a maintainer.{0,40}label|(?:pull request|merge) requires? (?:an? )?approval|source ci concluded failure|one or more watched check runs were not successful|unable to download artifact\\(s\\)|no artifacts found for (?:the )?workflow run|codeql job status was configuration error"
+    "waiting for a maintainer.{0,40}label|(?:pull request|merge) requires? (?:an? )?approval|source ci concluded failure|one or more watched check runs were not successful|unable to download artifact\\(s\\)|no artifacts found for (?:the )?workflow run|codeql job status was configuration error|^(?:##\\[error\\])?the operation was canceled\\.?$"
   ]
 }

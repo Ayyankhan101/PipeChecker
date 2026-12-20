@@ -3,6 +3,8 @@
 Run with `python3 -I ml/why/collect_hybrid_test.py`. Keep the output under gitignored ml/data.
 """
 
+import argparse
+import csv
 import io
 import json
 import sys
@@ -15,9 +17,10 @@ from data import GHA, LOGCHUNKS, ROOT  # noqa: E402
 
 SIZE = 120
 HOLDOUT = Path(ROOT) / "hybrid_test"
+FOLLOWUP = Path(ROOT) / "hybrid_test_followup"
 
 
-def previous_repositories():
+def previous_repositories(*, followup=False):
     previous = {"ayyankhan101/pipechecker"}
     for path in Path(GHA).glob("index*.jsonl"):
         with path.open(encoding="utf-8") as rows:
@@ -27,19 +30,35 @@ def previous_repositories():
             previous.update(row.strip().casefold() for row in rows)
     xml = Path(LOGCHUNKS) / "build-failure-reason"
     previous.update(path.stem.replace("@", "/").casefold() for path in xml.glob("*/*.xml"))
+    if followup:
+        indexed = HOLDOUT / "index.jsonl"
+        if indexed.exists():
+            with indexed.open(encoding="utf-8") as rows:
+                previous.update(json.loads(row)["repo"].casefold() for row in rows)
+        with Path(__file__).with_name("hybrid_reference_v2.csv").open(newline="", encoding="utf-8") as rows:
+            previous.update(row["id"].split(":")[1].casefold() for row in csv.DictReader(rows))
     return previous
 
 
 def main():
-    manifest = HOLDOUT / "index.jsonl"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--followup", action="store_true", help="exclude and preserve the original hybrid holdout")
+    args = parser.parse_args()
+    destination = FOLLOWUP if args.followup else HOLDOUT
+    manifest = destination / "index.jsonl"
     if manifest.exists():
         sys.exit(f"Holdout is already frozen at {manifest}")
     with (Path(GHA) / "repositories.json").open(encoding="utf-8") as source:
-        previous = previous_repositories()
-        candidates = [repo for repo in json.load(source) if repo.casefold() not in previous]
+        seen = previous_repositories(followup=args.followup)
+        candidates = []
+        for repo in json.load(source):
+            key = repo.casefold()
+            if key not in seen:
+                candidates.append(repo)
+                seen.add(key)
 
-    (HOLDOUT / "test").mkdir(parents=True, exist_ok=True)
-    collect_gha.GHA = str(HOLDOUT)
+    (destination / "test").mkdir(parents=True, exist_ok=True)
+    collect_gha.GHA = str(destination)
 
     def visit(repo):
         row = io.StringIO()

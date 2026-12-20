@@ -1,0 +1,36 @@
+{
+  "other": [
+    "would clobber existing tag|pathspec .{1,180}did not match any file|remote branch .{1,180} not found in upstream",
+    "auto merge is not allowed|^##\\[error\\]draft:.{0,120}marked ready for review|VIOLATION hold-label:|(?:is frozen but was changed|required attestations missing)|merge-policy: .{0,50}check failed",
+    "vulnerabilities found!|[1-9][0-9]* vulnerabilities? \\([1-9][0-9]* (?:low|moderate|high|critical)|security audit (?:failed|found)",
+    "^(?:##\\[error\\])?(?:invalid configuration:|parsererror:)|(?:ktlint|spotless).{0,90}could not initialize class|operation not permitted across (?:file ?systems|devices)|invalid cross-device link",
+    "does not provide attribute .{0,50}(?:packages|defaultPackage)|package repository URL does not match|found no (?:license|licence) file|required (?:license|licence) file .{0,60}(?:missing|not found)",
+    "^(?:##\\[error\\])?tests for [0-9a-f]{7,40} concluded ['\"]failure|upstream (?:job|workflow|run).{0,45}(?:concluded failure|did not succeed)"
+  ],
+  "network": [
+    "remote (?:computer|host) refused (?:the )?(?:network )?connection|connection timed out after [0-9]+ (?:milliseconds|ms)|error sending request for url|server returned HTTP response code: (?:429|50[0234])"
+  ],
+  "timeout": [
+    "timeouterror: .{0,60}(?:waiting failed|[0-9]+ ?ms exceeded)|not ready after (?:its )?startup timeout|(?:operation|job) .{0,20}timed out waiting|context deadline exceeded"
+  ],
+  "permission": [
+    "fatal: detected dubious ownership|fatal: could not read (?:username|password)|(?:invalid|expired) (?:access token|credentials)|access denied for user"
+  ],
+  "dependency": [
+    "could not (?:resolve|find) .{0,120}:[a-z0-9_.-]+:[a-z0-9_.-]+|unknownpluginexception:|failed to install the following SDK components",
+    "requires (?:Xcode|Android SDK|an SDK) [0-9]|installed (?:Xcode|SDK|toolchain).{0,50}(?:incompatible|not supported|too old)|version [0-9][^ ]* is older than [0-9]|error: .{0,15}update the lock file .{0,260}--locked",
+    "no (?:compatible|matching) (?:SDK|toolchain)"
+  ],
+  "lint": [
+    "PMD [0-9.]+ has found [1-9][0-9]* violations?|\\bscalafmt:.{0,140}(?:isn.t formatted|must be formatted)|looseequalitycomparison:|redundantcondition:|items after a test module",
+    "unused dependencies in .{0,80}lock file|contains no .{0,80}(?:license|licence) header|explicit-any findings|PR description is missing the .{1,100} section",
+    "(?:^| )script rector .{0,140}--dry-run.{0,140}(?:returned with error|failed)|^error: \\[[^]]+\\]: [1-9][0-9]* issues found|^.*would be (?:fixed|reformatted) by .{0,30}(?:ruff|prettier|eslint)"
+  ],
+  "build": [
+    "org\\.jetbrains\\.kotlin\\.backend\\.common\\.backendexception|backend internal error: exception during (?:IR lowering|code generation)",
+    "\\berror\\[e[0-9]{4}\\]|\\berror (?:ts[0-9]{4}|cs[0-9]{4}|c[0-9]{4})\\b|undefined reference to|fatal error: .+\\.(?:h|hpp): no such file or directory"
+  ],
+  "test": [
+    "assertionerror|^\\s*(?:\\[info\\] )?.{0,260}\\*\\*\\* FAILED \\*\\*\\*|\\btests?\\s+[1-9][0-9]* failed\\s*\\|\\s*[0-9]+ passed|^\\s*--- fail:|test result: failed"
+  ]
+}

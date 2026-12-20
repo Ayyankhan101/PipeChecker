@@ -79,6 +79,57 @@ fn failed_step_can_identify_test_without_an_assertion_in_the_excerpt() {
 }
 
 #[test]
+fn classification_uses_step_output_instead_of_echoed_commands() {
+    let raw = "\
+Complete job name: Integration Tests
+##[group]Run bash ci.sh
+  echo 'fatal: could not read username'
+##[endgroup]
+Backend internal error: exception during IR lowering
+##[error]Process completed with exit code 1.
+##[group]Run report-results
+##[endgroup]
+AssertionError: status marker missing
+##[error]Process completed with exit code 1.
+";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "build");
+    assert!(e.lines.iter().any(|(line, _)| *line == 5));
+}
+
+#[test]
+fn continued_step_does_not_mask_the_uncaught_failure() {
+    let raw = "\
+##[group]Run optional-check
+##[endgroup]
+fatal: could not read username
+##[error]Process completed with exit code 1.
+##[end-action id=optional;outcome=failure;conclusion=success;duration_ms=12]
+##[group]Run validate
+##[endgroup]
+AssertionError: expected 4 records
+##[end-action id=validate;outcome=failure;conclusion=failure;duration_ms=12]
+test result: ok. 1 passed; 0 failed
+";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "test");
+    assert!(e.lines.iter().any(|(line, _)| *line == 8));
+}
+
+#[test]
+fn early_step_cause_is_shown_after_long_output() {
+    let raw = format!(
+        "##[group]Run cargo test\n##[endgroup]\nerror[E0308]: mismatched types\n{}\
+         ##[error]Process completed with exit code 101.\n",
+        "error: wrapper output\n".repeat(3000)
+    );
+    let e = why::explain(&raw);
+    assert_eq!(e.kind, "build");
+    assert_eq!(e.lines[0].0, 3);
+    assert_eq!(e.lines.len(), why::PICKED);
+}
+
+#[test]
 fn connection_timeout_is_network() {
     let e = why::explain("pip install x\nERROR: connect timed out while fetching index\n");
     assert_eq!(e.kind, "network");

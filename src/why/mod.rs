@@ -121,7 +121,7 @@ pub fn explain_with(raw: &str, classifier: Classifier) -> Explanation {
     let lines = clean::clean(raw);
     let picked = locate_heuristic(&lines);
     let text = excerpt(&lines, &picked).join("\n");
-    let shown = picked.iter().map(|&i| (i + 1, cut(&lines[i]))).collect();
+    let mut shown: Vec<_> = picked.iter().map(|&i| (i + 1, cut(&lines[i]))).collect();
     let has_failure = FAILURE.is_match(&ZERO_FAILURES.replace_all(&text, ""));
     let ended_in_success = lines
         .iter()
@@ -146,7 +146,15 @@ pub fn explain_with(raw: &str, classifier: Classifier) -> Explanation {
     }
 
     if matches!(classifier, Classifier::Rules | Classifier::Hybrid) {
-        if let Some(kind) = diagnostics::classify(&lines, &text) {
+        if let Some((kind, evidence)) = diagnostics::classify(raw, &lines, &text) {
+            if let Some(i) = evidence {
+                if let Err(position) = picked.binary_search(&i) {
+                    if shown.len() == PICKED {
+                        shown.pop();
+                    }
+                    shown.insert(position.min(shown.len()), (i + 1, cut(&lines[i])));
+                }
+            }
             return Explanation {
                 kind: kind.to_string(),
                 confidence: None,
