@@ -58,6 +58,17 @@ pub fn detect_provider(content: &str) -> Result<Provider> {
         {
             return Ok(Provider::CircleCI);
         }
+
+        // Minimal GitLab CI files can declare jobs without any global settings.
+        if map.iter().any(|(name, job)| {
+            matches!(name.as_str(), Some(name) if name != "variables")
+                && matches!(
+                    job.get("script"),
+                    Some(Value::String(_) | Value::Sequence(_))
+                )
+        }) {
+            return Ok(Provider::GitLabCI);
+        }
     }
 
     // Fallback to naive string matching

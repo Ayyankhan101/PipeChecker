@@ -1097,6 +1097,27 @@ fn when_the_names_written_cannot_be_read_the_job_is_not_blamed() {
 }
 
 #[test]
+fn a_minimal_gitlab_pipeline_is_audited_directly_and_with_all() {
+    let p = Proj::new();
+    p.write(".gitlab-ci.yml", "build:\n  script:\n    - echo hello\n");
+
+    let direct = p.run(&["--format", "json", ".gitlab-ci.yml"]);
+    let all = p.run(&["--format", "json", "--all"]);
+    assert_eq!(direct.status.code(), Some(0), "{}", err(&direct));
+    assert_eq!(all.status.code(), Some(0), "{}", err(&all));
+
+    let direct = json(&direct);
+    assert_eq!(direct["provider"], "GitLabCI");
+    assert_eq!(direct["file"], ".gitlab-ci.yml");
+    assert!(direct["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|issue| issue["rule_code"] == "PC011"));
+    assert_eq!(json(&all), serde_json::json!([direct]));
+}
+
+#[test]
 fn gitlab_human_readable_job_timeouts_count_as_a_timeout() {
     for timeout in [
         "15 minutes",
