@@ -70,6 +70,17 @@ fn transport_error_takes_precedence_over_install_step() {
 }
 
 #[test]
+fn transport_error_takes_precedence_over_resolver_wrapper() {
+    let raw = "##[group]Run gradle build\n##[endgroup]\n\
+               Could not resolve org.example:widget:1.0\n\
+               Could not GET resource. Received status code 429 from server: Too Many Requests\n\
+               ##[error]Process completed with exit code 1.\n";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "network");
+    assert!(e.lines.iter().any(|(line, _)| *line == 4));
+}
+
+#[test]
 fn failed_step_can_identify_test_without_an_assertion_in_the_excerpt() {
     let raw = "##[group]Run go test ./...\n##[endgroup]\nChecking output\n\
                ##[error]Process completed with exit code 1.\n";

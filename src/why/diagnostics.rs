@@ -106,10 +106,22 @@ fn first_failed_step(raw: &str, lines: &[String]) -> Option<Step> {
 }
 
 fn cause(text: &str) -> Option<(&'static str, &RegexSet, usize)> {
+    let general = DIAGNOSTICS.matches(text);
     if let Some(index) = SPECIFIC.matches(text).iter().next() {
-        return Some((SPECIFIC_KINDS[index], &SPECIFIC, index));
+        let kind = SPECIFIC_KINDS[index];
+        // An install, build or test wrapper can report failure after a transport
+        // or access error, including the transport signatures in the general table.
+        if matches!(kind, "dependency" | "build" | "test") {
+            if let Some(cause) = general
+                .iter()
+                .find(|&i| matches!(model::META.kinds[i].as_str(), "network" | "permission"))
+            {
+                return Some((model::META.kinds[cause].as_str(), &DIAGNOSTICS, cause));
+            }
+        }
+        return Some((kind, &SPECIFIC, index));
     }
-    let index = DIAGNOSTICS.matches(text).iter().next()?;
+    let index = general.iter().next()?;
     Some((model::META.kinds[index].as_str(), &DIAGNOSTICS, index))
 }
 
