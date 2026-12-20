@@ -182,6 +182,31 @@ fn test_setup_transport_error_is_distinct_from_asserted_text() {
 }
 
 #[test]
+fn learned_hybrid_can_override_a_job_name_but_keeps_transport_evidence() {
+    let label = "Complete job name: Unit Tests\n##[group]Run ./ci/check\n##[endgroup]\n";
+    let exit = "##[error]Process completed with exit code 1.\n";
+    let approval = format!(
+        "{label}Error: deployment gate refused promotion because approval is pending\n{exit}"
+    );
+    let result = why::explain(&approval);
+    assert_eq!(why::explain_with(&approval, Classifier::Rules).kind, "test");
+    assert_eq!(result.kind, "other");
+    assert!(result.confidence.is_some());
+    assert!(!result.unsure);
+    let with_cleanup = format!(
+        "{approval}Post job cleanup.\n{}",
+        "error: cleanup report\n".repeat(16)
+    );
+    let result = why::explain(&with_cleanup);
+    assert_eq!(result.kind, "other");
+    assert!(result.lines.iter().any(|(line, _)| *line == 4));
+    assert!(result.lines.iter().all(|(line, _)| *line <= 4));
+
+    let download = format!("{label}error: download interrupted by HTTP 503\n{exit}");
+    assert_eq!(why::explain(&download).kind, "network");
+}
+
+#[test]
 fn typescript_eslint_warning_does_not_override_a_failed_test() {
     let step = "##[group]Run npm test\n##[endgroup]\n";
     let exit = "##[error]Process completed with exit code 1.\n";

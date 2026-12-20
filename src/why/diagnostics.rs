@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::{Regex, RegexSet, RegexSetBuilder};
 
-use super::{ascii_nocase, model};
+use super::{ascii_nocase, cut, model};
 
 static DIAGNOSTICS: LazyLock<RegexSet> = LazyLock::new(|| {
     let rules: BTreeMap<String, Vec<String>> =
@@ -65,7 +65,7 @@ static COMMANDS: LazyLock<[(Regex, &str); 4]> = LazyLock::new(|| {
 
 /// Resolve a single failed GitHub step when the workflow includes section markers.
 /// Indices refer to the original log, including its command and environment echo.
-struct Step {
+pub(super) struct Step {
     command: usize,
     output: usize,
     end: usize,
@@ -73,7 +73,7 @@ struct Step {
     terminated: bool,
 }
 
-fn first_failed_step(raw: &str, lines: &[String]) -> Option<Step> {
+pub(super) fn first_failed_step(raw: &str, lines: &[String]) -> Option<Step> {
     let mut step: Option<Step> = None;
     let mut annotated = None;
     for ((i, line), original) in lines.iter().enumerate().zip(raw.split('\n')) {
@@ -144,12 +144,15 @@ fn cause(text: &str) -> Option<(&'static str, &RegexSet, usize)> {
     Some((model::META.kinds[index].as_str(), &DIAGNOSTICS, index))
 }
 
-pub(super) fn classify(
-    raw: &str,
-    lines: &[String],
-    excerpt: &str,
-) -> Option<(&'static str, Option<usize>)> {
-    if let Some(step) = first_failed_step(raw, lines) {
+#[derive(Clone, Copy)]
+pub(super) struct Diagnosis {
+    pub kind: &'static str,
+    pub line: Option<usize>,
+    pub source: &'static str,
+}
+
+pub(super) fn classify(lines: &[String], excerpt: &str, step: Option<&Step>) -> Option<Diagnosis> {
+    if let Some(step) = step {
         const WINDOW: usize = 1200;
         // Include the start and end of long steps: setup errors and summaries tend
         // to appear there. Omit the generic exit footer and the echoed script.
@@ -169,34 +172,106 @@ pub(super) fn classify(
                 .iter()
                 .rev()
                 .find(|(_, line)| set.matches(line).matched(index));
-            return Some((kind, evidence.map(|(i, _)| *i)));
+            return Some(Diagnosis {
+                kind,
+                line: evidence.map(|(i, _)| *i),
+                source: source(set),
+            });
         }
         if !step.terminated {
             return None;
         }
-        let command = &lines[step.command]["Run ".len()..];
-        if let Some(kind) = COMMANDS
-            .iter()
-            .find_map(|(pattern, kind)| pattern.is_match(command).then_some(*kind))
-        {
-            return Some((kind, Some(step.command)));
+        if let Some(kind) = command_kind(step.command(lines)) {
+            return Some(Diagnosis {
+                kind,
+                line: Some(step.command),
+                source: "command",
+            });
         }
-        return job_kind(lines).map(|kind| (kind, Some(step.end)));
+        return job_kind(job_name(lines)).map(|kind| Diagnosis {
+            kind,
+            line: Some(step.end),
+            source: "job",
+        });
     }
-    cause(excerpt).map(|(kind, _, _)| (kind, None)).or_else(|| {
-        // Use the job name only when Actions recorded a failure without a step boundary.
-        if lines.iter().any(|line| RUN_FAILED.is_match(line)) {
-            return job_kind(lines).map(|kind| (kind, None));
-        }
-        None
-    })
+    cause(excerpt)
+        .map(|(kind, set, _)| Diagnosis {
+            kind,
+            line: None,
+            source: source(set),
+        })
+        .or_else(|| {
+            // Use the job name only when Actions recorded a failure without a step boundary.
+            if lines.iter().any(|line| RUN_FAILED.is_match(line)) {
+                return job_kind(job_name(lines)).map(|kind| Diagnosis {
+                    kind,
+                    line: None,
+                    source: "job",
+                });
+            }
+            None
+        })
 }
 
-fn job_kind(lines: &[String]) -> Option<&'static str> {
-    let name = lines
+fn source(set: &RegexSet) -> &'static str {
+    if std::ptr::eq(set, &*SPECIFIC) {
+        "specific"
+    } else {
+        "general"
+    }
+}
+
+pub(super) fn command_kind(command: &str) -> Option<&'static str> {
+    COMMANDS
         .iter()
-        .find_map(|line| line.strip_prefix("Complete job name: "))?;
+        .find_map(|(pattern, kind)| pattern.is_match(command).then_some(*kind))
+}
+
+pub(super) fn job_name(lines: &[String]) -> &str {
+    lines
+        .iter()
+        .find_map(|line| line.strip_prefix("Complete job name: "))
+        .unwrap_or("")
+}
+
+pub(super) fn job_kind(name: &str) -> Option<&'static str> {
     JOB_KIND
         .iter()
         .find_map(|(pattern, kind)| pattern.is_match(name).then_some(*kind))
+}
+
+impl Step {
+    pub(super) fn command<'a>(&self, lines: &'a [String]) -> &'a str {
+        &lines[self.command]["Run ".len()..]
+    }
+
+    pub(super) fn terminated(&self) -> bool {
+        self.terminated
+    }
+
+    pub(super) fn picked(&self, lines: &[String]) -> Vec<usize> {
+        let start = self.output.min(self.end);
+        super::locate_heuristic(&lines[start..self.end])
+            .into_iter()
+            .map(|i| start + i)
+            .collect()
+    }
+
+    /// Preserve early diagnostics and late summaries without the echoed script or cleanup.
+    pub(super) fn focused(&self, lines: &[String]) -> String {
+        let body = &lines[self.output.min(self.end)..self.end];
+        let indices = super::locate_heuristic(body);
+        let first = body.len().min(5);
+        let early = super::locate_heuristic(&body[..body.len().saturating_sub(15)]);
+        let mut selected: std::collections::BTreeSet<_> = (0..first).collect();
+        selected.extend(early.into_iter().take(5));
+        for index in indices {
+            selected.extend(index.saturating_sub(1)..(index + 2).min(body.len()));
+        }
+        selected
+            .into_iter()
+            .map(|index| cut(&body[index]))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
 }

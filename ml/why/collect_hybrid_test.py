@@ -16,8 +16,10 @@ import collect_gha  # noqa: E402
 from data import GHA, LOGCHUNKS, ROOT  # noqa: E402
 
 SIZE = 120
-HOLDOUTS = tuple(Path(ROOT) / name for name in ("hybrid_test", "hybrid_test_followup", "hybrid_test_third"))
-REFERENCES = ("hybrid_reference_v2.csv", "hybrid_followup_reference.csv")
+HOLDOUTS = tuple(Path(ROOT) / name for name in (
+    "hybrid_test", "hybrid_test_followup", "hybrid_test_third", "hybrid_test_fourth",
+))
+REFERENCES = ("hybrid_reference_v2.csv", "hybrid_followup_reference.csv", "hybrid_third_reference.csv")
 
 
 def add_round_argument(parser):
@@ -26,6 +28,8 @@ def add_round_argument(parser):
                         help="use the second holdout")
     rounds.add_argument("--third", dest="round_number", action="store_const", const=3,
                         help="use the third holdout")
+    rounds.add_argument("--fourth", dest="round_number", action="store_const", const=4,
+                        help="use the fourth holdout")
     parser.set_defaults(round_number=1)
 
 
@@ -46,6 +50,12 @@ def previous_repositories(round_number=1):
                 previous.update(json.loads(row)["repo"].casefold() for row in rows)
         with Path(__file__).with_name(reference).open(newline="", encoding="utf-8") as rows:
             previous.update(row["id"].split(":")[1].casefold() for row in csv.DictReader(rows))
+        if round_number >= 4:
+            # Earlier collectors downloaded more jobs than the manifest kept.
+            for path in (holdout / "test").glob("*.log"):
+                repo, separator, job = path.stem.rpartition("__")
+                if separator and job.isdigit():
+                    previous.add(repo.replace("__", "/", 1).casefold())
     return previous
 
 

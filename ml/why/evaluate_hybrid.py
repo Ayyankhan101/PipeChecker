@@ -61,7 +61,7 @@ def main():
     parser.add_argument("--baseline-binary", type=Path, help="previous why_compare executable")
     args = parser.parse_args()
     if args.round_number > 1 and args.reference is None:
-        parser.error("--followup and --third require --reference")
+        parser.error("later holdouts require --reference")
     if args.development:
         known = labels()
         records = [row for row in gha("test") if row["id"] in known]
@@ -75,6 +75,8 @@ def main():
     predictions = predict(binary, paths)
     if args.development:
         print("Previous GitHub set, now development")
+    elif args.round_number == 4:
+        print("Fourth GitHub holdout, blind reference labels")
     elif args.round_number == 3:
         print("Third GitHub holdout, blind reference labels")
     elif args.round_number == 2:
