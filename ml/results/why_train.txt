@@ -1,0 +1,34 @@
+Training record for `pipechecker why`, 2026-12-18. Validation figures only; no test result has been read.
+
+Data: 689 labelled training logs, 106 validation logs (split by project), 3,021 unlabelled GitHub logs.
+Overlap check: no GitHub training or unlabelled repository matches a LogChunks test project.
+
+Linear model (C=10, class weight balanced): validation macro-F1 0.383.
+
+Teacher (CodeBERT base, 6 epochs, 3 seeds, Apple MPS, about 2.6 min an epoch, roughly 47 min in all):
+  best validation macro-F1 per seed: 0.384 (epoch 4), 0.279 (epoch 3), 0.299 (epoch 5).
+
+Student (16,384 -> 128 -> 8, int8), validation macro-F1 for seeds 0, 1, 2.
+`a` is the weight on the hard labels; 1 - a is the weight on the teacher's soft labels.
+  a=0.2 dropout=0.0: 0.437 0.440 0.414
+  a=0.2 dropout=0.3: 0.408 0.417 0.438
+  a=0.5 dropout=0.0: 0.470 0.461 0.442
+  a=0.5 dropout=0.3: 0.451 0.462 0.457
+  a=0.8 dropout=0.0: 0.494 0.480 0.471   <- chosen, seed 0 ships
+  a=0.8 dropout=0.3: 0.471 0.465 0.482
+
+How to read these:
+- The teacher is at or below the linear model on validation.
+- The student and linear figures are not comparable: the student was picked over 6 settings, 3 seeds and
+  30 epochs each, the linear model over one search of C.
+- The best `a` is at the edge of the grid, so the student's score is not evidence that distillation helps.
+
+Fixed before any test result: the student with a=1.0 (no teacher) is run as an ablation. It is reported
+and cannot ship. The write-up credits distillation only if the student beats it on test.
+
+No-teacher ablation: 689 labelled training logs, 106 validation logs, no unlabelled logs. The architecture,
+class weights, dropout (0.0), epoch selection and int8 quantisation match the chosen student configuration.
+Validation macro-F1 for seeds 0, 1, 2: 0.458 0.458 0.458. This comparison also removes the unlabelled logs
+that were trained on the teacher's outputs. The held-out scores are pending the blind audit.
+
+Confidence thresholds fixed on validation at the 85% accuracy target: linear 0.429343, student seed 0 0.388298.

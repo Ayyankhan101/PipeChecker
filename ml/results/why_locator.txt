@@ -1,0 +1,9 @@
+pipechecker why, line scorer (797 LogChunks logs, 11 left out: marked chunk not found in the log)
+split by project: 52 training, 12 validation, 16 test; C=0.1 chosen on validation
+a first run searched C from 1 to 100, took the lowest and scored +0.019 on test; the search was then widened downwards, chosen on validation alone
+test logs: 157
+hit rate, last lines that look like errors: 0.561
+hit rate, line scorer:                     0.573
+difference: +0.013 (95% over projects -0.115 to +0.152)
+gate (at least +0.100): FAIL, the heuristic ships
+sanity, no gate: 252 of 256 GitHub test logs have an ##[error] line; the picked lines hold one in 0.413 (scorer), 0.960 (last error lines), 0.960 (shipped)

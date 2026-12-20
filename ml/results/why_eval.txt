@@ -1,0 +1,38 @@
+pipechecker why, cause of failure. AI-to-AI label audit: agreement 82%, kappa 0.777 (required 0.70).
+Scored categories: network, dependency, build, test, lint, other.
+
+GitHub test logs: 256 logs, 165 projects (timeout 8, network 29, permission 7, dependency 33, build 39, test 68, lint 44, other 28)
+  keyword table          macro-F1 0.345  accuracy 0.363
+  word counts + linear   macro-F1 0.438  accuracy 0.488
+  teacher (CodeBERT)     macro-F1 0.378  accuracy 0.418 (seeds 0.339 0.352 0.443)
+  student                macro-F1 0.420  accuracy 0.482 (seeds 0.404 0.432 0.424; seed 0 chosen on validation scored 0.404)
+  no-teacher ablation    macro-F1 0.408  accuracy 0.456 (seeds 0.409 0.408 0.407)
+teacher (CodeBERT) minus word counts + linear: -0.061 (95% -0.125 to +0.002)
+teacher gate (at least +0.050, interval above zero): FAIL
+student minus keyword table: +0.075 (95% -0.004 to +0.156)
+student minus word counts + linear: -0.018 (95% -0.081 to +0.045)
+student gate (beats both, +0.030 over linear): FAIL
+ships: word counts + linear
+student minus no-teacher ablation: +0.012 (95% -0.047 to +0.072)
+distillation credited under the fixed rule: yes
+
+GitHub test logs, labelling excerpt instead of the picked lines:
+  keyword table          macro-F1 0.268  accuracy 0.289
+  word counts + linear   macro-F1 0.299  accuracy 0.277
+  teacher (CodeBERT)     macro-F1 0.200  accuracy 0.225 (seeds 0.243 0.177 0.181)
+  student                macro-F1 0.339  accuracy 0.372 (seeds 0.304 0.357 0.357; seed 0 chosen on validation scored 0.304)
+  no-teacher ablation    macro-F1 0.278  accuracy 0.263 (seeds 0.288 0.274 0.270)
+
+held-out LogChunks projects: 159 logs, 16 projects (timeout 7, network 2, permission 0, dependency 13, build 12, test 46, lint 43, other 36)
+  keyword table          macro-F1 0.323  accuracy 0.528
+  word counts + linear   macro-F1 0.320  accuracy 0.459
+  teacher (CodeBERT)     macro-F1 0.427  accuracy 0.472 (seeds 0.409 0.427 0.446)
+  student                macro-F1 0.325  accuracy 0.453 (seeds 0.294 0.325 0.357; seed 0 chosen on validation scored 0.294)
+  no-teacher ablation    macro-F1 0.287  accuracy 0.426 (seeds 0.290 0.290 0.280)
+
+held-out LogChunks projects, labelling excerpt instead of the picked lines:
+  keyword table          macro-F1 0.218  accuracy 0.321
+  word counts + linear   macro-F1 0.469  accuracy 0.597
+  teacher (CodeBERT)     macro-F1 0.354  accuracy 0.428 (seeds 0.360 0.257 0.445)
+  student                macro-F1 0.524  accuracy 0.560 (seeds 0.494 0.544 0.534; seed 0 chosen on validation scored 0.494)
+  no-teacher ablation    macro-F1 0.544  accuracy 0.566 (seeds 0.508 0.569 0.553)

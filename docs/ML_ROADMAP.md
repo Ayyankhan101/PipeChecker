@@ -1,6 +1,8 @@
 # ML roadmap
 
-PipeChecker ships one learned detector today: the 64-neuron network plus 200-tree forest behind PC006, the hardcoded-secret check ([how it works](ML_SECRET_DETECTOR.md)). This page says where more machine learning could help, in order, and what each stage has to prove before it ships.
+PipeChecker uses a 64-neuron network and 200-tree forest for the PC006 hardcoded-secret check. The separate
+`pipechecker why` command uses a linear classifier to explain failed CI builds. This page records where machine
+learning helps and the evidence each feature needs before release. [PC006 details](ML_SECRET_DETECTOR.md)
 
 ## The rule
 
@@ -72,6 +74,14 @@ What happened:
 3. **No retrain**: the budget is met, so steps 3 and 4 were not taken.
 
 Result: GitLab 7 flags in 3,825 values, 5 credential-shaped and **2 false alarms (0.5 per 1,000, 95% up to 1.9): pass**. CircleCI 2 flags in 1,253, both credential-shaped, **0 false alarms (95% up to 2.9): inconclusive** only because 1,253 values cannot rule out 2 per 1,000. The rate-ratio gate of M1 stays inconclusive for both providers (GitLab 1.0x, interval 0.3 to 3.0). **The larger crawl (done).** 1,100 more GitLab and 1,164 more CircleCI files, found with 80 more search words (`ml/scrape_other.py`); `original_files.txt` keeps the first 900 + 900 apart. On the new files alone the first-round filters gave GitLab 16 flags with 12 false alarms (2.8 per 1,000: over the budget) and CircleCI 4 with 3: build-target regexes anchored with `^`, a project UUID, a placeholder JWT public key, a publishable key, an Ethereum address, a Windows path, a plain download link, one project mirrored in two repositories. Second-round exact filters for those kinds (`pattern`, `public`, and `uuid`, `address`, `public` and `publishable` key names) leave GitLab 7 flags with 3 false alarms and CircleCI 1 with 0; every credential-shaped flag stayed, and the original files' counts did not change. Combined: GitLab 5 reviewed false alarms in 8,067 values (0.6 per 1,000, interval 0.2 to 1.5), CircleCI 0 in 3,552 (up to 1.0): **both pass**, and the M1 rate-ratio gate passes too (GitLab 1.0x, 0.4 to 2.5; CircleCI 0.5x, 0.1 to 1.9). The second-round filters were designed on the new files, so the combined figure is not an independent estimate: a third sample would probably show new kinds of false alarm.
+
+## Classifying failure causes from build logs (0.7.0)
+
+The linear classifier led on 256 held-out GitHub Actions logs with 0.438 macro-F1. The keyword table scored
+0.345, the CodeBERT teacher scored 0.378, and the distilled student scored 0.420. The teacher and student missed
+their shipping thresholds. The learned line scorer also missed its threshold, so the command uses the last lines
+that look like errors. The labels were AI-generated and the AI-to-AI audit reached κ 0.777.
+[Experiment and limitations](../ml/README.md#what-should-classify-build-failures-in-pipechecker-why)
 
 ## What this does not promise
 

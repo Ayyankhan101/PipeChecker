@@ -381,6 +381,14 @@ enum Commands {
         #[arg(long, value_enum, default_value = "text", help = "Output format")]
         format: timing::OutputFormat,
     },
+    /// Say why a CI run failed: the failing lines, the kind of failure and what to try
+    Why {
+        /// Log file, or - to read standard input (as in `gh run view --log-failed | pipechecker why -`)
+        #[arg(value_name = "LOG")]
+        file: String,
+        #[arg(long, value_enum, default_value = "text", help = "Output format")]
+        format: ArtifactTraceFormat,
+    },
     /// Animated hacker-style terminal dashboard: watch the scan, the job graph and the neural core live
     Hack {
         /// Workflow file to scan (default: workflows found in this folder, then built-in demos)
@@ -591,6 +599,24 @@ fn main() {
             ArtifactTraceFormat::Json => println!(
                 "{}",
                 serde_json::to_string_pretty(&report).unwrap_or_else(|e| usage_error(e))
+            ),
+        }
+        return;
+    }
+    if let Some(Commands::Why { file, format }) = &cli.command {
+        let bytes = if file == "-" {
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::stdin(), &mut bytes).map(|_| bytes)
+        } else {
+            std::fs::read(file)
+        }
+        .unwrap_or_else(|e| usage_error(format!("{file}: {e}")));
+        let explanation = pipechecker::why::explain(&String::from_utf8_lossy(&bytes));
+        match format {
+            ArtifactTraceFormat::Text => print!("{explanation}"),
+            ArtifactTraceFormat::Json => println!(
+                "{}",
+                serde_json::to_string_pretty(&explanation).unwrap_or_else(|e| usage_error(e))
             ),
         }
         return;
