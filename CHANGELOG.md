@@ -7,7 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.7.0]
+## [0.7.1] - 2026-12-20
+
+Fixes for five problems found by testing the published 0.7.0.
+
+### Fixed
+
+- `--write-baseline` no longer overwrites an existing baseline when a workflow fails to load or parse. It now exits
+  with status 1 and leaves the saved file unchanged.
+- A minimal `.gitlab-ci.yml` with a single `script` job is recognised as GitLab CI, both when audited by name and
+  with `--all`. It used to fail with `Unknown provider`.
+- `pipechecker why` now reports the first real error when cleanup steps print noisy errors after it, gives no
+  failure diagnosis for a build that succeeded on retry, and recognises Maven's `BUILD SUCCESS` footer.
+- Stopping `pipechecker gui` through the npm launcher with `SIGTERM` now stops the dashboard server and frees its
+  port. The launcher used to exit and leave the server running.
+- The npm package now ships a native Windows ARM64 executable (`pipechecker-arm64.exe`). npm accepted Windows ARM64
+  installs, but 0.7.0 had no binary for them.
+
+## [0.7.0] - 2026-12-20
 
 ### Added
 

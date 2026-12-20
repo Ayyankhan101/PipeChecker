@@ -138,6 +138,8 @@ pipechecker --all --write-baseline .pipechecker-baseline.json
 pipechecker --all --strict --baseline .pipechecker-baseline.json
 ```
 
+If a workflow has broken YAML when you record the baseline, nothing is written: the run stops with exit code 1 and your old baseline stays as it was. Fix the file and record it again.
+
 A misspelled key in the config stops the run with exit code 2 and names the key, so a typo never hides a setting.
 
 ## Good to know
