@@ -182,6 +182,23 @@ fn test_setup_transport_error_is_distinct_from_asserted_text() {
 }
 
 #[test]
+fn typescript_eslint_warning_does_not_override_a_failed_test() {
+    let step = "##[group]Run npm test\n##[endgroup]\n";
+    let exit = "##[error]Process completed with exit code 1.\n";
+    let warning = format!(
+        "{step}  8:2  warning  Unused variable  @typescript-eslint/no-unused-vars\n\
+         AssertionError: expected a result\n{exit}"
+    );
+    assert_eq!(why::explain(&warning).kind, "test");
+    for severity in ["error", "Error:"] {
+        let lint_error = format!(
+            "{step}  8:2  {severity}  Unused variable  @typescript-eslint/no-unused-vars\n{exit}"
+        );
+        assert_eq!(why::explain(&lint_error).kind, "lint");
+    }
+}
+
+#[test]
 fn annotated_download_error_identifies_runner_transport() {
     let raw = "\
 ##[group]Run fetch-fixtures

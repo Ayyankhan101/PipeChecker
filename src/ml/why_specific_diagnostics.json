@@ -35,7 +35,7 @@
     "PMD [0-9.]+ has found [1-9][0-9]* violations?|\\bscalafmt:.{0,140}(?:isn.t formatted|must be formatted)|looseequalitycomparison:|redundantcondition:|items after a test module",
     "unused dependencies in .{0,80}lock file|contains no .{0,80}(?:license|licence) header|explicit-any findings|PR description is missing the .{1,100} section",
     "(?:^| )script rector .{0,140}--dry-run.{0,140}(?:returned with error|failed)|^error: \\[[^]]+\\]: [1-9][0-9]* issues found|^.*would be (?:fixed|reformatted) by .{0,30}(?:ruff|prettier|eslint)",
-    "code should be clang-formatted|\\b-Wclang-format-violations\\b|\\[actionlint\\].{0,120}found [1-9][0-9]* errors?|(?:jshint|eslint|ruff|prettier)(?::[a-z-]+)?[\"`']? (?:task )?failed|@typescript-eslint/[a-z-]+|clippy::[a-z_]+.{0,12}(?:implied|warn|deny)",
+    "code should be clang-formatted|\\b-Wclang-format-violations\\b|\\[actionlint\\].{0,120}found [1-9][0-9]* errors?|(?:jshint|eslint|ruff|prettier)(?::[a-z-]+)?[\"`']? (?:task )?failed|^\\s*[0-9]+:[0-9]+[ \\t]+error:?[ \\t]+.{1,240}@typescript-eslint/[a-z-]+|clippy::[a-z_]+.{0,12}(?:implied|warn|deny)",
     "shadowed package(?:\\(s\\)|s)? are behind the official repositories|the working directory should be clean before running build|lockfile .{0,75}needs to be updated, but .{0,16}--check"
   ],
   "build": [
