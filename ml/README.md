@@ -738,6 +738,14 @@ agreed on only 7 of 24 sampled labels (κ 0.134), so these references need adjud
 accuracy claim. This is a development candidate with an unmet release gate.
 See the [protocol and results](results/why_hybrid.txt).
 
-To repeat the evaluation with the local manifest, raw logs, and reference labels, build
-`cargo build --release --example why_compare` and run `python3 -I ml/why/evaluate_hybrid.py`.
+A second pass reviewed all 120 jobs against their source logs and adjudicated conflicts without changing the
+classifier or the sample. It revised 43 labels. With every unsure still counted as wrong, the hybrid reached
+**64 of 120 correct (53.3%)**, below the release threshold. Rules alone reached 45.0%, the original linear CLI
+22.5%, and the same-cutoff linear control 40.8%. This score is a replay using revised AI-adjudicated labels.
+Five jobs still lack decisive causal evidence and retain the `other` category.
+
+With the local manifest and raw logs, build `cargo build --release --example why_compare`, then run
+`python3 -I ml/why/evaluate_hybrid.py --reference ml/why/hybrid_reference_v2.csv` with the
+[revised reference CSV](why/hybrid_reference_v2.csv). Omit the reference option to reproduce the original
+evaluation with the original local labels.
 
