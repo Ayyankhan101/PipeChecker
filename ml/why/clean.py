@@ -2,6 +2,7 @@
 import re
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+CARET = re.compile(r"\^\[\[[0-9;?]*[A-Za-z]")  # gh run view --log-failed prints ESC as "^["
 CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 TRAVIS = re.compile(r"travis_(?:fold|time):[^ \t]+")
 GH = re.compile(r"^[^\t]*\t[^\t]*\t(﻿?[0-9]{4}-[0-9]{2}-[0-9]{2}T)")
@@ -17,7 +18,7 @@ def clean(raw):
     out = []
     for line in lines:
         line = line.rstrip("\r").split("\r")[-1]
-        line = CONTROL.sub("", ANSI.sub("", line))
+        line = CONTROL.sub("", CARET.sub("", ANSI.sub("", line)))
         line = TRAVIS.sub("", line)
         line = GH.sub(r"\1", line, count=1)
         line = STAMP.sub("", line, count=1)

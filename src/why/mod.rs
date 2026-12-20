@@ -55,16 +55,21 @@ fn cut(line: &str) -> String {
     line.chars().take(WIDTH).collect()
 }
 
+/// Same pattern as `PROGRESS` in `ml/why/features.py`.
+const PROGRESS_LINE: &str = r"^\s*(?:downloaded|downloading|compiling|checking|fresh|documenting|installing|installed|updating|unpacking|locking|adding|removing|building|built)\s+[a-z0-9_.@/-]+(?:\s+v?[0-9][a-z0-9_.+-]*)?(?:\s+\([ -(*-~]*\))?\s*$";
+
 /// The last lines that look like errors, else simply the last lines. Indices into `lines`, ascending.
 pub fn locate_heuristic(lines: &[String]) -> Vec<usize> {
     static ERROR: LazyLock<Regex> = LazyLock::new(|| {
         ascii_nocase("error|err!|fail|fatal|exception|denied|timed out|not found")
     });
+    // A package manager naming a package as it fetches or builds it (`Compiling thiserror v1.0.69`).
+    static PROGRESS: LazyLock<Regex> = LazyLock::new(|| ascii_nocase(PROGRESS_LINE));
     let last = |matching: bool| -> Vec<usize> {
         let mut found: Vec<usize> = (0..lines.len())
             .rev()
             .filter(|&i| !lines[i].trim().is_empty())
-            .filter(|&i| !matching || ERROR.is_match(&lines[i]))
+            .filter(|&i| !matching || (ERROR.is_match(&lines[i]) && !PROGRESS.is_match(&lines[i])))
             .take(PICKED)
             .collect();
         found.reverse();

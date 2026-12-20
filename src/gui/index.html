@@ -228,6 +228,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
   <div class="brand">PipeChecker<small id="ver"></small></div>
   <button class="folder" id="folderBtn" aria-haspopup="true" aria-expanded="false" title="Choose a folder"><span data-ic="folder"></span><span id="base">…</span><span class="chg">Change…</span></button>
   <div class="grow"></div>
+  <button class="btn ghost" id="logBtn" title="Paste a failed CI log and see why it failed (pipechecker why)">Explain a log</button>
   <button class="btn ghost" id="labBtn">Test a value</button>
   <button class="btn ghost" id="evBtn">Evidence</button>
   <button class="icon" id="themeBtn" aria-label="Switch between light and dark" data-ic="half"></button>
@@ -291,6 +292,16 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
     <div><button class="btn ghost" id="whyBtn">Why this score?</button></div>
     <div class="panel" id="whyBox" hidden style="padding:12px;display:flex;flex-direction:column;gap:10px"></div>
     <p class="muted" style="font-size:.85em">Red neurons push the score towards "secret", green ones towards "harmless". Dark neurons did not fire.</p>
+  </div>
+</div></dialog>
+
+<dialog id="logDlg" aria-labelledby="logT"><div class="dlg">
+  <header><b id="logT">Why did the build fail?</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
+  <div class="in">
+    <p class="muted">Paste the log of a failed CI run, or open a log file. You get the lines that show the failure, the kind of failure and what to try next. The log stays on this computer. Same as <code>pipechecker why</code>; for GitHub, <code>gh run view &lt;id&gt; --log-failed</code> prints the log.</p>
+    <textarea id="logIn" rows="10" spellcheck="false" aria-label="Build log" placeholder="Paste a build log here" style="width:100%;font:inherit;font-family:var(--mono,ui-monospace,monospace);font-size:.85em;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:8px;resize:vertical"></textarea>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="logGo">Explain</button><label class="btn ghost" style="cursor:pointer">Open a log file…<input type="file" id="logFile" accept=".log,.txt,text/plain" hidden></label><span class="muted" id="logMsg" role="status"></span></div>
+    <div class="panel" id="logOut" hidden aria-live="polite" style="padding:12px;display:flex;flex-direction:column;gap:10px"></div>
   </div>
 </div></dialog>
 
@@ -427,6 +438,24 @@ $('#lk').oninput=$('#lv').oninput=()=>{$$('#presets button').forEach(b=>b.setAtt
 $('#labBtn').onclick=async()=>{try{const p=await proof(),pr=$('#presets');if(!pr.children.length)p.presets.forEach(x=>{const b=h('button','',x.label);b.onclick=()=>{$('#lk').value=x.key;$('#lv').value=x.value;$$('#presets button').forEach(y=>y.setAttribute('aria-pressed',String(y===b)));lab()};pr.append(b)});
   $('#lab').showModal();if(!$('#lk').value&&pr.children[0])pr.children[0].click()}catch(e){alert(e.message)}};
 $('#evBtn').onclick=async()=>{try{const p=await proof();ev(p);$('#ev').showModal()}catch(e){alert(e.message)}};
+/* Explain a log: pipechecker why on pasted text */
+const LOG_MAX=900*1024;
+async function explainLog(){const t=$('#logIn').value,o=$('#logOut'),msg=$('#logMsg');msg.textContent='';
+  if(!t.trim()){msg.textContent='Paste a log first.';return}
+  if(new Blob([t]).size>LOG_MAX){msg.textContent='That log is too big for the dashboard. Keep the end of it, or run pipechecker why <file> in a terminal.';return}
+  let r;try{r=await api('/api/why',{log:t})}catch(e){msg.textContent=e.message;return}
+  o.replaceChildren();const head=h('div','');head.style.cssText='display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+  const b=h('span','badge '+(r.unsure?'':'bad'),r.unsure?'unsure':r.kind);head.append(b);
+  head.append(h('span','muted',r.unsure?(r.second?`maybe ${r.kind}, or ${r.second}`:`maybe ${r.kind}`)+(r.confidence!=null?` (${Math.round(r.confidence*100)}%)`:''):r.confidence!=null?`confidence ${Math.round(r.confidence*100)}%`:'matched a known error message'));o.append(head);
+  if(r.lines.length){const l=h('div','');l.style.cssText='font-family:var(--mono,ui-monospace,monospace);font-size:.85em;display:flex;flex-direction:column;gap:2px;overflow:auto';
+    r.lines.forEach(([n,x])=>{const row=h('div','');row.style.whiteSpace='pre';row.append(h('span','muted',String(n).padStart(6,' ')+'  '),x);l.append(row)});o.append(l)}
+  o.append(h('p','',`Next: ${r.hint}`));o.hidden=false;
+  tl('dim',`# why: ${r.unsure?'unsure, '+r.kind+(r.second?' or '+r.second:''):r.kind}. Next: ${r.hint}`)}
+$('#logGo').onclick=explainLog;
+$('#logIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();explainLog()}});
+$('#logFile').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>LOG_MAX){$('#logMsg').textContent=f.name+' is too big for the dashboard: run pipechecker why '+f.name+' in a terminal.';e.target.value='';return}
+  f.text().then(t=>{$('#logIn').value=t;e.target.value='';explainLog()})};
+$('#logBtn').onclick=()=>{$('#logDlg').showModal();$('#logIn').focus()};
 function calChart(s){const W=270,H=250,P=38,svg=se('svg',{viewBox:`0 0 ${W} ${H}`,width:W,height:H,role:'img','aria-label':'Calibration: the score the network gave against how often those values really were secrets'}),X=v=>P+v*(W-P-12),Y=v=>H-P-v*(H-P-12);
   svg.append(se('rect',{x:P,y:12,width:W-P-12,height:H-P-12,fill:'none',stroke:'var(--line)'}),se('line',{x1:X(0),y1:Y(0),x2:X(1),y2:Y(1),stroke:'var(--muted)','stroke-dasharray':'4 4'}));
   [0,.5,1].forEach(t=>{svg.append(se('text',{x:X(t),y:H-P+14,'text-anchor':'middle','font-size':10,fill:'var(--muted)'},Math.round(t*100)+'%'),se('text',{x:P-5,y:Y(t)+3,'text-anchor':'end','font-size':10,fill:'var(--muted)'},Math.round(t*100)+'%'))});
@@ -485,7 +514,7 @@ function schedule(p,force){clearTimeout(tt);tt=setTimeout(()=>{const k=S.base+'|
 const splitArgs=s=>(s.match(/"[^"]*"|'[^']*'|\S+/g)||[]).map(x=>/^(["']).*\1$/.test(x)?x.slice(1,-1):x);
 const hist=[];let hi=0;
 function tseg(cls,parts){const d=h('div','tl '+cls);parts.forEach(p=>{if(typeof p==='string')d.append(p);else{const t=h('span',p.c||'',p.t);if(p.f){t.onclick=p.f}d.append(t)}});TB.append(d);TB.scrollTop=TB.scrollHeight;return d}
-const CMDS=[['help','','what you can type here'],['open','<folder or file>','open a folder or a pipeline file'],['pick','','choose a folder in a system window'],['ls','[text]','list the pipelines, worst first'],['file','<name>','select a pipeline'],['check','','read the selected file again and run pipechecker on it'],['all','','check every pipeline in the folder again'],['problems','','print the problems of the selected pipeline'],['secrets','','print old rule vs brain for the selected pipeline'],['why','<NAME> <value>','what moves the brain\'s score, piece by piece'],['labels','','show your saved verdicts'],['unsure','','values the brain is unsure about, nearest first'],['job','<id>','select a job in the flow graph'],['flow','','show the flow graph'],['code','','show the YAML code'],['test','<NAME> <value>','ask the brain about a value'],['explain','<PC006>','explain a rule (runs pipechecker --explain)'],['rules','','list the rule codes'],['evidence','','open the evidence panel'],['lab','','open the Test a value panel'],['theme','[light|dark]','switch theme'],['hide','','hide or show this terminal'],['clear','','clear this terminal'],['version','','show the PipeChecker version']];
+const CMDS=[['help','','what you can type here'],['open','<folder or file>','open a folder or a pipeline file'],['pick','','choose a folder in a system window'],['ls','[text]','list the pipelines, worst first'],['file','<name>','select a pipeline'],['check','','read the selected file again and run pipechecker on it'],['all','','check every pipeline in the folder again'],['problems','','print the problems of the selected pipeline'],['secrets','','print old rule vs brain for the selected pipeline'],['log','','explain a failed build log (pipechecker why)'],['why','<NAME> <value>','what moves the brain\'s score, piece by piece (no arguments: explain a build log)'],['labels','','show your saved verdicts'],['unsure','','values the brain is unsure about, nearest first'],['job','<id>','select a job in the flow graph'],['flow','','show the flow graph'],['code','','show the YAML code'],['test','<NAME> <value>','ask the brain about a value'],['explain','<PC006>','explain a rule (runs pipechecker --explain)'],['rules','','list the rule codes'],['evidence','','open the evidence panel'],['lab','','open the Test a value panel'],['theme','[light|dark]','switch theme'],['hide','','hide or show this terminal'],['clear','','clear this terminal'],['version','','show the PipeChecker version']];
 const cur1=()=>{const r=S.res[S.sel];return r&&!r.unreadable?r:null};
 const RUN={
   help(){tl('dim','Type a / command, or pipechecker arguments such as --explain PC006 or --format json <file>. Click a command below to use it.');CMDS.forEach(([n,a,d])=>tseg('',[{t:'/'+n,c:'k',f:()=>fill('/'+n+(a?' ':''))},'  '+(a?a+'  ':'')+'- '+d]))},
@@ -514,7 +543,7 @@ const RUN={
     }catch(e){tl('err',e.message)}},
   explain(a){a?runCli(['--explain',a.toUpperCase()]):tl('err','Usage: /explain PC006')},
   rules(){Object.entries(PH).forEach(([c,t])=>tseg('',[{t:c,c:'k',f:()=>runCli(['--explain',c])},'  '+t]))},
-  evidence(){$('#evBtn').click()},lab(){$('#labBtn').click()},
+  evidence(){$('#evBtn').click()},lab(){$('#labBtn').click()},log(){$('#logBtn').click()},
   theme(a){const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches,w=a==='dark'||a==='light'?a:dark?'light':'dark';d.dataset.theme=w;try{localStorage.setItem('pc-theme',w)}catch(e){}tl('dim','# theme: '+w)},
   hide(){$('#tToggle').click()},clear(){TB.replaceChildren()},version(){tl('dim','PipeChecker '+$('#ver').textContent.replace(/^v/,''))}
 };
@@ -635,12 +664,12 @@ function fbRow(v){const d=h('div','fb'),mine=S.labels[labelId(v)];
   d.append(h('span','muted','Your verdict:'),mk('Real secret','secret'),mk('Not a secret','not_secret'));return d}
 const unsure=v=>v.unsure===true;
 Object.assign(RUN,{
-  async why(a){const m=/^(\S+)\s+([\s\S]+)$/.exec(a||'');if(!m)return tl('err','Usage: /why <NAME> <value>   for example /why DEPLOY_PASSWORD hunter2');
+  async why(a){if(!a)return RUN.log();const m=/^(\S+)\s+([\s\S]+)$/.exec(a);if(!m)return tl('err','Usage: /why <NAME> <value>   for example /why DEPLOY_PASSWORD hunter2. /why alone explains a build log.');
     try{const w=await occlude(m[1],m[2]);tl('dim',`# why the brain says ${Math.round(w.full*100)}% on ${m[1]}: what changes if a piece is removed`);
       const d=h('div','tl nrow');w.deltas.forEach(x=>{const c=h('span','','█'),a=Math.min(1,Math.abs(x)/w.max);c.style.color=Math.abs(x)<.005?'#2a3a55':x>0?'#ff7a7a':'#4fdba4';c.style.opacity=String(.4+.6*a);d.append(c)});TB.append(d);
       tl('dim',`  red pushes towards "secret", green towards "harmless", dark has no effect.${w.all.length>w.covered?' Only the first '+w.covered+' characters are tested.':''}`);
       tl('',`  the name moves the score by ${sgn(w.nameEffect)} points, the value by ${sgn(w.valueEffect)} points (they overlap, so they do not add up)`)}catch(e){tl('err',e.message)}},
-  async labels(){try{const r=await api('/api/labels');tl('dim',`# ${r.labelled} verdict${r.labelled===1?'':'s'} (${r.secret} real secret, ${r.not_secret} not secret) in ${r.path||'~/.pipechecker/feedback.jsonl'}`);tl('dim','# kept as model features, never as the value. To measure the brain against them run: python3 ml/secrets/feedback.py')}catch(e){tl('err',e.message)}},
+  async labels(){try{const r=await api('/api/labels');tl('dim',`# ${r.labelled} verdict${r.labelled===1?'':'s'} (${r.secret} real secret, ${r.not_secret} not secret) in ${r.path||'~/.pipechecker/feedback.jsonl'}`);tl('dim','# kept as model features, never as the value. To fit a team head from them run: pipechecker train-feedback')}catch(e){tl('err',e.message)}},
   unsure(){const L=[],root=S.base.split('/').filter(Boolean).pop(),th=S.proof?S.proof.evidence.thresholds:{confirm:.2,sure:.5};
     S.files.forEach(f=>{const r=S.res[f.path];if(!r||r.unreadable)return;const seen={};(r.values||[]).forEach(v=>{const id=[v.job,v.key,v.place].join('|');seen[id]=(seen[id]??-1)+1;v._occ=seen[id];
       if(unsure(v)&&!S.labels[[root,f.path,v.job,v.key,v.place,v._occ].join('|')]){const bar=v.heuristic&&v.place!=='with'?th.confirm:th.sure;L.push({f,v,bar,d:Math.abs(v.score-bar)})}})});

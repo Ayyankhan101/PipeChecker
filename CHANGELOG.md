@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-20
+
+`pipechecker why` reads logs from `gh`, and the dashboard can explain a pasted log.
+
+### Added
+
+- The dashboard (`pipechecker gui`) has an **Explain a log** button: paste the log of a failed CI run, or open a log
+  file, and see what `pipechecker why` says about it. `/log` opens it from the terminal, and so does `/why` with no
+  arguments.
+
+### Fixed
+
+- `pipechecker why` reads logs from `gh run view --log-failed`, which writes colour codes as the text `^[[1m`. It used
+  to keep that text and show cargo lines such as `Compiling thiserror v1.0.69` as failing lines because the package
+  name contains "error". Package manager lines that only name a package are no longer picked. The shipped classifier
+  gives the same answers on all six labelled log sets (856 logs).
+- The dashboard's `/labels` command names `pipechecker train-feedback` instead of a script that is not in the npm
+  package.
+
 ## [0.7.1] - 2026-12-20
 
 Fixes for five problems found by testing the published 0.7.0.

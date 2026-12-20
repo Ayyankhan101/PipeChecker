@@ -322,6 +322,27 @@ group('terminal', (t) => {
   });
 });
 
+group('explain a log', (t) => {
+  it('explains a pasted gh log without its colour codes, and /why alone opens the panel', async () => {
+    await t.page.click('#logBtn');
+    await t.page.fill('#logIn', [
+      'Lint\tRun cargo clippy\t2026-12-19T19:52:47Z ^[[1m^[[92m  Downloaded^[[0m thiserror v1.0.69',
+      'Lint\tRun cargo clippy\t2026-12-19T19:53:04Z ^[[1m^[[91merror^[[0m: could not compile `demo` due to 1 previous error',
+      'Lint\tRun cargo clippy\t2026-12-19T19:53:06Z ##[error]Process completed with exit code 101.',
+    ].join('\n'));
+    await t.page.click('#logGo');
+    await t.page.waitForFunction(() => !document.querySelector('#logOut').hidden);
+    const out = await t.page.$eval('#logOut', (e) => e.innerText);
+    assert.match(out, /build/);
+    assert.match(out, /could not compile `demo`/);
+    assert.doesNotMatch(out, /thiserror|\^\[\[/);
+    assert.match(out, /Next: /);
+    await t.page.keyboard.press('Escape');
+    await type(t.page, '/why');
+    await t.page.waitForFunction(() => document.querySelector('#logDlg').open);
+  });
+});
+
 // keep the fixture list honest: the tests above name these five files
 it('uses the five fixtures it expects', () => {
   assert.deepEqual(Object.keys(WORKFLOWS).sort(), ['circular.yml', 'clean.yml', 'missing.yml', 'secrets.yml', 'unsure.yml']);

@@ -445,6 +445,18 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 &crate::gui_proof::brain(&key, &text("value"), &text("place")),
             )
         }
+        ("POST", "/api/why") => {
+            let Some(log) = serde_json::from_slice::<serde_json::Value>(&req.body)
+                .ok()
+                .and_then(|v| v.get("log")?.as_str().map(str::to_string))
+            else {
+                return Response::error(400, "\"log\" must be the text of a build log");
+            };
+            match serde_json::to_value(crate::why::explain(&log)) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(500, &e.to_string()),
+            }
+        }
         ("POST", "/api/lab") => {
             let Ok(v) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
                 return Response::error(400, "body must be JSON");
@@ -526,7 +538,7 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
             "/" | "/api/health" | "/api/samples" | "/api/files" | "/api/file" | "/api/audit"
             | "/api/proof" | "/api/lab" | "/api/brain" | "/api/library" | "/api/project"
             | "/api/open" | "/api/run" | "/api/config" | "/api/save" | "/api/lib" | "/api/browse"
-            | "/api/pick" | "/api/label" | "/api/labels",
+            | "/api/pick" | "/api/label" | "/api/labels" | "/api/why",
         ) => Response::error(405, "method not allowed"),
         _ => Response::error(404, "not found"),
     }
@@ -700,6 +712,28 @@ mod tests {
             r.starts_with("HTTP/1.1 200") && r.contains("reference"),
             "{r}"
         );
+    }
+
+    #[test]
+    fn explains_a_pasted_build_log() {
+        let port = start(project("why"));
+        let host = format!("127.0.0.1:{port}");
+        let post = |body: &str| {
+            raw(
+                port,
+                &format!("POST /api/why HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()),
+            )
+        };
+        let r = post(
+            r#"{"log":"npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree\n##[error]Process completed with exit code 1.\n"}"#,
+        );
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(
+            r.contains("\"kind\":\"dependency\"") && r.contains("\"hint\""),
+            "{r}"
+        );
+        assert!(post(r#"{"text":"x"}"#).starts_with("HTTP/1.1 400"));
+        assert!(get(port, "/api/why", &host).starts_with("HTTP/1.1 405"));
     }
 
     #[test]

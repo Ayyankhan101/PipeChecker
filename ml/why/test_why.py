@@ -29,6 +29,7 @@ assert window(["a"], [1.0], 10) == [0]
 assert window([], [], 10) == []
 assert heuristic(["ok", "x error", "y"]) == [1]
 assert heuristic(["a", "", "b"]) == [0, 2]
+assert heuristic(["   Compiling thiserror v1.0.69", "error: bad", "  Downloaded quick-error v1.2.3"]) == [1]
 assert kind_features("") == {}
 assert list(kind_features("ab").values()) == [1.0]
 assert kind_features("Exit 137 FAIL") == kind_features("exit 255 fail")

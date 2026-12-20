@@ -7,6 +7,8 @@ use regex::Regex;
 pub fn clean(raw: &str) -> Vec<String> {
     let re = |p: &str| Regex::new(p).expect("built-in pattern");
     let ansi = re(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)");
+    // `gh run view --log-failed` prints the escape byte as the two characters `^[`.
+    let caret = re(r"\^\[\[[0-9;?]*[A-Za-z]");
     let travis = re(r"travis_(?:fold|time):[^ \t]+");
     let gh = re(r"^[^\t]*\t[^\t]*\t(\x{feff}?[0-9]{4}-[0-9]{2}-[0-9]{2}T)");
     let stamp =
@@ -24,6 +26,7 @@ pub fn clean(raw: &str) -> Vec<String> {
             let line = line.trim_end_matches('\r');
             let line = line.rsplit('\r').next().unwrap_or(line);
             let line = ansi.replace_all(line, "");
+            let line = caret.replace_all(&line, "");
             let line: String = line
                 .chars()
                 .filter(|c| *c == '\t' || !c.is_control())
