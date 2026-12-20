@@ -141,6 +141,22 @@ fn early_step_cause_is_shown_after_long_output() {
 }
 
 #[test]
+fn cleanup_noise_does_not_hide_an_early_compiler_error() {
+    let raw = format!(
+        "error[E0425]: cannot find value `total` in this scope\n\
+         error: could not compile `demo`\n{}{}\
+         Error: Process completed with exit code 1.\n",
+        "Uploading metadata\n".repeat(15),
+        "error: could not remove temporary file\n".repeat(12),
+    );
+    let e = why::explain(&raw);
+    assert_eq!(e.kind, "build");
+    assert!(!e.unsure);
+    assert_eq!(e.lines[0].0, 1);
+    assert!(e.lines[0].1.contains("E0425"));
+}
+
+#[test]
 fn workflow_outcome_explains_policy_failure_without_exit_footer() {
     let raw = "\
 Complete job name: Unit Tests
@@ -310,6 +326,56 @@ fn passing_log_is_other() {
     let e = why::explain("running 5 tests\ntest result: ok. 5 passed; 0 failed\nDone.\n");
     assert_eq!(e.kind, "other");
     assert_eq!(e.confidence, None);
+}
+
+#[test]
+fn successful_retry_clears_the_previous_failure() {
+    let raw = "Attempt 1: error: connection reset by peer\n\
+               Attempt 2: connected\n\
+               Build succeeded\n";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "other");
+    assert_eq!(e.confidence, None);
+    assert!(!e.unsure);
+    assert!(e.lines.is_empty());
+    assert!(e.hint.contains("no failing line"));
+
+    let failed_cleanup = format!(
+        "error[E0425]: cannot find value `total` in this scope\n\
+         Build succeeded\n{}{}Error: Process completed with exit code 1.\n",
+        "Uploading metadata\n".repeat(15),
+        "error: could not remove temporary file\n".repeat(12),
+    );
+    let e = why::explain(&failed_cleanup);
+    assert!(e.confidence.is_some());
+    assert!(e
+        .lines
+        .iter()
+        .any(|(_, line)| line.contains("temporary file")));
+    assert!(e.lines.iter().all(|(n, _)| *n > 2));
+}
+
+#[test]
+fn maven_build_success_with_its_footer_has_no_failure_diagnosis() {
+    let raw = "[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0\n\
+               [INFO] ------------------------------------------------------------------------\n\
+               [INFO] BUILD SUCCESS\n\
+               [INFO] ------------------------------------------------------------------------\n\
+               [INFO] Total time:  1.042 s\n\
+               [INFO] Finished at: 2026-12-20T11:00:00Z\n\
+               [INFO] ------------------------------------------------------------------------\n";
+    let e = why::explain(raw);
+    assert_eq!(e.kind, "other");
+    assert_eq!(e.confidence, None);
+    assert!(!e.unsure);
+    assert!(e.lines.is_empty());
+    assert!(e.hint.contains("no failing line"));
+
+    let failed = why::explain(&format!(
+        "{raw}[ERROR] compilation failed in a later step\n"
+    ));
+    assert_eq!(failed.kind, "build");
+    assert!(failed.lines.iter().any(|(n, _)| *n == 8));
 }
 
 #[test]

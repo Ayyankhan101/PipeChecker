@@ -930,6 +930,25 @@ fn a_baseline_lets_an_existing_project_fail_only_on_new_findings() {
 }
 
 #[test]
+fn a_failed_scan_leaves_the_existing_baseline_unchanged() {
+    let p = Proj::new();
+    p.wf("bad.yml", BAD);
+    p.wf("warn.yml", WARN_ONLY);
+    let args = ["--all", "--write-baseline", "base.json"];
+    let o = p.run(&args);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let baseline = p.dir.join("base.json");
+    let original = fs::read_to_string(&baseline).unwrap();
+    assert!(original.contains("ghost"), "{original}");
+
+    p.wf("bad.yml", "name: bad\non: [push\n");
+    let o = p.run(&args);
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    assert!(err(&o).contains("Error auditing"), "{}", err(&o));
+    assert_eq!(fs::read_to_string(baseline).unwrap(), original);
+}
+
+#[test]
 fn a_baseline_survives_edits_that_move_lines() {
     let p = Proj::new();
     p.wf("bad.yml", BAD);
@@ -1075,6 +1094,27 @@ fn when_the_names_written_cannot_be_read_the_job_is_not_blamed() {
         ),
     );
     assert_eq!(pc008_names(&p), Vec::<String>::new());
+}
+
+#[test]
+fn a_minimal_gitlab_pipeline_is_audited_directly_and_with_all() {
+    let p = Proj::new();
+    p.write(".gitlab-ci.yml", "build:\n  script:\n    - echo hello\n");
+
+    let direct = p.run(&["--format", "json", ".gitlab-ci.yml"]);
+    let all = p.run(&["--format", "json", "--all"]);
+    assert_eq!(direct.status.code(), Some(0), "{}", err(&direct));
+    assert_eq!(all.status.code(), Some(0), "{}", err(&all));
+
+    let direct = json(&direct);
+    assert_eq!(direct["provider"], "GitLabCI");
+    assert_eq!(direct["file"], ".gitlab-ci.yml");
+    assert!(direct["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|issue| issue["rule_code"] == "PC011"));
+    assert_eq!(json(&all), serde_json::json!([direct]));
 }
 
 #[test]

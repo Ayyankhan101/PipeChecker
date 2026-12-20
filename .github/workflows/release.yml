@@ -25,6 +25,7 @@ jobs:
           # both macOS targets in one job: one wait for a (scarce) macOS runner instead of two
           - { name: macos,       os: macos-15,         targets: "aarch64-apple-darwin x86_64-apple-darwin" }
           - { name: windows,     os: windows-latest,   targets: "x86_64-pc-windows-msvc" }
+          - { name: windows-arm64, os: windows-11-arm, targets: "aarch64-pc-windows-msvc" }
     steps:
       - uses: actions/checkout@v7
 
@@ -33,6 +34,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+          architecture: ${{ matrix.name == 'windows-arm64' && 'arm64' || '' }}
 
       - name: Build
         shell: bash
@@ -45,6 +47,7 @@ jobs:
               x86_64-apple-darwin)       echo pipechecker-darwin-x64 ;;
               aarch64-apple-darwin)      echo pipechecker-darwin-arm64 ;;
               x86_64-pc-windows-msvc)    echo pipechecker-x64.exe ;;
+              aarch64-pc-windows-msvc)   echo pipechecker-arm64.exe ;;
               *) return 1 ;;
             esac
           }
@@ -69,6 +72,16 @@ jobs:
           done
           test "$smoked" = true
           ls -l dist
+
+      - name: Test the npm launcher on Windows ARM64
+        if: matrix.name == 'windows-arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'process.arch')" = arm64
+          mkdir -p npm
+          cp dist/pipechecker-arm64.exe npm/
+          node tests/release_smoke.mjs bin/pipechecker.js "${GITHUB_REF_NAME#v}"
 
       - uses: actions/upload-artifact@v7
         with:

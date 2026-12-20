@@ -11,21 +11,20 @@ if (args[0] === '--pack') {
   const [pack] = JSON.parse(readFileSync(packPath, 'utf8'));
   assert.equal(pack.name, 'pipechecker');
   assert.equal(pack.version, version);
-  const expected = [
-    'npm/pipechecker-darwin-arm64',
-    'npm/pipechecker-darwin-x64',
-    'npm/pipechecker-linux-arm64',
-    'npm/pipechecker-linux-x64',
-    'npm/pipechecker-x64.exe',
-  ];
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const expected = manifest.os.flatMap((platform) => manifest.cpu.map((arch) => (
+    platform === 'win32' ? `npm/pipechecker-${arch}.exe` : `npm/pipechecker-${platform}-${arch}`
+  ))).sort();
   const binaries = pack.files.filter(({ path }) => path.startsWith('npm/'));
   assert.deepEqual(binaries.map(({ path }) => path).sort(), expected);
   assert.ok(binaries.every(({ mode, size }) => (mode & 0o111) !== 0 && size > 0));
   assert.ok(pack.files.some(({ path }) => path === 'bin/pipechecker.js'));
-  console.log(`npm pack v${version}: all five executable targets present`);
+  console.log(`npm pack v${version}: all ${expected.length} executable targets present`);
 } else {
   const [binary, version] = args;
-  const run = (...flags) => execFileSync(resolve(binary), flags, { encoding: 'utf8' });
+  const entry = resolve(binary);
+  const [program, ...prefix] = entry.endsWith('.js') ? [process.execPath, entry] : [entry];
+  const run = (...flags) => execFileSync(program, [...prefix, ...flags], { encoding: 'utf8' });
   const fixture = fileURLToPath(new URL('fixtures/github/artifact_trace.yml', import.meta.url));
   assert.equal(run('--version').trim(), `pipechecker ${version}`);
   const report = JSON.parse(run('artifact-trace', fixture, '--format', 'json'));

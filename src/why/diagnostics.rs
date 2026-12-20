@@ -151,6 +151,23 @@ pub(super) struct Diagnosis {
     pub source: &'static str,
 }
 
+/// Recover an early concrete diagnostic when an unstructured log's tail offers no cause.
+pub(super) fn early_specific_diagnosis(lines: &[String], start: usize) -> Option<Diagnosis> {
+    lines
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(1200)
+        .find_map(|(i, line)| {
+            let index = SPECIFIC.matches(&cut(line)).iter().next()?;
+            Some(Diagnosis {
+                kind: SPECIFIC_KINDS[index],
+                line: Some(i),
+                source: "specific",
+            })
+        })
+}
+
 pub(super) fn classify(lines: &[String], excerpt: &str, step: Option<&Step>) -> Option<Diagnosis> {
     if let Some(step) = step {
         const WINDOW: usize = 1200;

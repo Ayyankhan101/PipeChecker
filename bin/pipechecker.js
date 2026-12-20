@@ -19,12 +19,17 @@ if (!fs.existsSync(bin)) {
 
 const child = spawn(bin, process.argv.slice(2), { stdio: 'inherit' });
 
+// Wait for the native process to exit when a supervisor stops the launcher.
+const forwardTermination = () => child.kill('SIGTERM');
+if (process.platform !== 'win32') process.on('SIGTERM', forwardTermination);
+
 child.on('error', (err) => {
   console.error(`pipechecker: could not start ${bin}: ${err.message}`);
   process.exit(1);
 });
 
 child.on('exit', (code, signal) => {
+  process.removeListener('SIGTERM', forwardTermination);
   if (signal) process.kill(process.pid, signal);
   else process.exit(code);
 });

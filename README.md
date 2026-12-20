@@ -21,7 +21,7 @@ cargo install pipechecker        # crates.io
 npm install -g pipechecker       # npm (downloads the prebuilt binary)
 ```
 
-Prebuilt binaries for Linux, macOS and Windows are on the [Releases](https://github.com/Ayyankhan101/PipeChecker/releases) page. From source: `cargo install --path .`
+Prebuilt binaries for Linux, macOS and Windows, each on x64 and ARM64, are on the [Releases](https://github.com/Ayyankhan101/PipeChecker/releases) page. The npm package includes all six, Windows ARM64 included since 0.7.1. From source: `cargo install --path .`
 
 New to CI/CD pipelines? [Start here](docs/START_HERE.md) explains what PipeChecker does, how it works and how to use it in plain words.
 
@@ -55,6 +55,8 @@ gh run view 123 --log-failed | pipechecker why - --format json
 `why` shows likely failure lines with their original line numbers, a failure category, and a suggested next step.
 The bundled linear classifier runs offline. When the score is low or the excerpt has little evidence of a failure,
 `why` shows two likely categories and marks the result `unsure`. Use the log lines to confirm the cause.
+`why` puts the first real error ahead of noise from later cleanup steps. A log that ends in a successful build, for
+example a retry that passed or Maven's `BUILD SUCCESS`, gets no failure diagnosis.
 See the [held-out evaluation](ml/README.md#what-should-classify-build-failures-in-pipechecker-why).
 
 ## See it
@@ -291,7 +293,7 @@ pipechecker --all --write-baseline .pipechecker-baseline.json   # commit this fi
 pipechecker --all --strict --baseline .pipechecker-baseline.json
 ```
 
-A finding is matched by file, rule code, job and message, not by line number, so editing a file does not wake up old findings.
+A finding is matched by file, rule code, job and message, not by line number, so editing a file does not wake up old findings. If any workflow fails to load or parse, `--write-baseline` exits with status 1 and leaves the existing baseline file unchanged, so a broken file never wipes your saved findings.
 
 ## In CI and git
 
