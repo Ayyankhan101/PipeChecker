@@ -1,15 +1,16 @@
 """Write src/gui/distill.json: the recorded teacher and student run of `pipechecker why`, for the dashboard.
 
 Run from the repository root with `python3 -I ml/why/export_distill.py` after evaluate.py. Trains nothing. Stops if the
-saved arrays no longer reproduce the scores in ml/results/why_eval.txt.
+saved arrays no longer reproduce the scores of both test sets in ml/results/why_eval.txt.
 """
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
-from transformers import AutoModelForSequenceClassification
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -24,6 +25,16 @@ OUT = ROOT / "src" / "gui" / "distill.json"
 MODELS = [("keyword table", "keyword table"), ("linear classifier", "word counts + linear"),
           ("teacher", "teacher (CodeBERT)"), ("distilled student", "student"),
           ("student without teacher", "no-teacher ablation")]
+# CC BY 4.0 asks for this wherever the excerpts go.
+SOURCE = {
+    "title": "LogChunks",
+    "creators": ["Carolin Brandt", "Annibale Panichella", "Moritz Beller"],
+    "doi": "10.5281/zenodo.3632351",
+    "url": "https://zenodo.org/records/3632351",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "changes": "lines picked from each log, each cut to 200 characters; failure-kind label added by AI",
+}
 # An excerpt with an e-mail address or a token-shaped string is never shown.
 PRIVATE = re.compile(
     r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
@@ -43,7 +54,7 @@ def found(pattern, text):
 
 
 def rounded(p):
-    return [round(float(v), 4) for v in p]
+    return [round(float(v), 6) for v in p]
 
 
 def snippet(title, file, first, last):
@@ -73,21 +84,23 @@ def main():
         m = {k: f[f"{k}_{shown}"] for k in ("q1", "s1", "b1", "q2", "s2", "b2")}
     student = predict_student(matrix(ex), m)
 
-    # Reproduce the recorded scores on the GitHub test logs before showing any probability.
+    # Reproduce the recorded scores on both test sets before showing any probability.
     with open(HERE / "scored.json", encoding="utf-8") as f:
         scored = [KINDS.index(c) for c in json.load(f)]
-    test = [i for i, r in enumerate(ex) if r["split"] == "test" and r["source"] == "gha"]
-    y = [KINDS.index(ex[i]["kind"]) for i in test]
-    groups = [ex[i]["project"] for i in test]
+    shown_scores = {}
+    for source, key in (("gha", "github"), ("lc", "logchunks")):
+        test = [i for i, r in enumerate(ex) if r["split"] == "test" and r["source"] == source]
+        y = [KINDS.index(ex[i]["kind"]) for i in test]
+        groups = [ex[i]["project"] for i in test]
 
-    def score(p):
-        return f"{macro_f1(counts(y, p[test].argmax(1), groups, scored).sum(0)):.3f}"
+        def score(p):
+            return f"{macro_f1(counts(y, p[test].argmax(1), groups, scored).sum(0)):.3f}"
 
-    student_score, seed_scores = score(student), " ".join(score(p) for p in seeds)
-    print(f"GitHub test macro-F1: student seed {shown} {student_score}; teacher per seed {seed_scores}; "
-          f"mean teacher {score(teacher)}")
-    assert f"seed {shown} chosen on validation scored {student_score})" in blocks["github"], "student differs"
-    assert f"(seeds {seed_scores})" in blocks["github"], "teacher differs"
+        student_score, seed_scores = score(student), " ".join(score(p) for p in seeds)
+        print(f"{key} test macro-F1: student seed {shown} {student_score}; teacher per seed {seed_scores}")
+        assert f"seed {shown} chosen on validation scored {student_score})" in blocks[key], f"student differs, {key}"
+        assert f"(seeds {seed_scores})" in blocks[key], f"teacher differs, {key}"
+        shown_scores[key] = float(student_score)
 
     a, dropout, chosen = found(r"a=([\d.]+) dropout=([\d.]+):.*<- chosen, seed (\d+)", training)
     assert int(chosen) == shown, "why_train.txt names another seed"
@@ -104,15 +117,23 @@ def main():
     for source, key, of in (("gha", "github", "repositories"), ("lc", "logchunks", "projects")):
         part = [r for r in ex if r["split"] == "test" and r["source"] == source]
         sizes[key] = {"logs": len(part), of: len({r["project"] for r in part})}
-    gain = found(r"^student minus no-teacher ablation: \S+ \(95% (\S+) to (\S+)\)", blocks["github"])
+    gain, low, high = found(r"^student minus no-teacher ablation: (\S+) \(95% (\S+) to (\S+)\)", blocks["github"])
+    scored_on = subprocess.run(["git", "log", "-1", "--format=%ad", "--date=short", "--", "ml/results/why_eval.txt"],
+                               cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    assert scored_on, "why_eval.txt is not committed"
 
     labelled = sum(r["split"] == "train" for r in ex)
     unlabelled = sum(r["split"] == "unlabelled" for r in ex)
     big = AutoModelForSequenceClassification.from_pretrained(MODEL, num_labels=len(KINDS), local_files_only=True)
 
     # Examples: the first LogChunks log by id that fits each case. LogChunks only (CC BY 4.0).
+    # The teacher cuts longer excerpts, so only those it read in full are shown.
+    code = (HERE / "teacher.py").read_text(encoding="utf-8")
+    max_tokens = int(found(r"truncation=True, max_length=(\d+)\)", code)[0])
+    tokenizer = AutoTokenizer.from_pretrained(MODEL, local_files_only=True)
     pool = sorted((i for i, r in enumerate(ex)
-                   if r["source"] == "lc" and len(r["excerpt"]) <= 2500 and safe(r["excerpt"])),
+                   if r["source"] == "lc" and safe(r["excerpt"])
+                   and len(tokenizer(r["excerpt"])["input_ids"]) <= max_tokens),
                   key=lambda i: ex[i]["id"])
     label = [KINDS.index(r["kind"]) if r["kind"] else -1 for r in ex]
     teacher_right = teacher.argmax(1) == label
@@ -140,6 +161,8 @@ def main():
 
     doc = {
         "kinds": KINDS,
+        "recorded": {"trained": found(r"^Training record .*, (\d{4}-\d{2}-\d{2})\.", training)[0], "scored": scored_on},
+        "source": SOURCE,
         "teacher": {
             "name": "CodeBERT base",
             "parameters": sum(p.numel() for p in big.parameters()),
@@ -147,6 +170,7 @@ def main():
             "validation_macro_f1": [float(v) for v in
                                     found(r"best validation macro-F1 per seed (.+)$", log)[0].split()],
             "labelled_train_logs": labelled,
+            "max_tokens": max_tokens,
         },
         "student": {
             "layers": [*m["q1"].shape, m["q2"].shape[1]],
@@ -158,10 +182,13 @@ def main():
             "unlabelled_logs": unlabelled,
         },
         "results": table,
-        "test": {**sizes, "gain_interval": [float(v) for v in gain], "seed_shown": shown,
-                 "seed_shown_github_macro_f1": float(student_score)},
+        "test": {**sizes, "gain_interval": [float(low), float(high)], "gain": float(gain),
+                 "credited": found(r"^distillation credited under the fixed rule: (\w+)$", blocks["github"])[0],
+                 "seed_shown": shown, "seed_shown_github_macro_f1": shown_scores["github"],
+                 "seed_shown_logchunks_macro_f1": shown_scores["logchunks"]},
         "gates": {name: found(rf"^{name} gate .*: (PASS|FAIL)$", blocks["github"])[0]
                   for name in ("teacher", "student")},
+        "ships": found(r"^ships: (.+)$", blocks["github"])[0],
         "examples": shown_examples,
         "code": [
             snippet("Fine-tuning the big model (teacher)", "ml/why/teacher.py",

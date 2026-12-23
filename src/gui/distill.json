@@ -9,6 +9,23 @@
   "lint",
   "other"
  ],
+ "recorded": {
+  "trained": "2026-12-18",
+  "scored": "2026-12-20"
+ },
+ "source": {
+  "title": "LogChunks",
+  "creators": [
+   "Carolin Brandt",
+   "Annibale Panichella",
+   "Moritz Beller"
+  ],
+  "doi": "10.5281/zenodo.3632351",
+  "url": "https://zenodo.org/records/3632351",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "changes": "lines picked from each log, each cut to 200 characters; failure-kind label added by AI"
+ },
  "teacher": {
   "name": "CodeBERT base",
   "parameters": 124651784,
@@ -18,7 +35,8 @@
    0.279,
    0.299
   ],
-  "labelled_train_logs": 689
+  "labelled_train_logs": 689,
+  "max_tokens": 512
  },
  "student": {
   "layers": [
@@ -103,13 +121,17 @@
    -0.047,
    0.072
   ],
+  "gain": 0.012,
+  "credited": "yes",
   "seed_shown": 0,
-  "seed_shown_github_macro_f1": 0.404
+  "seed_shown_github_macro_f1": 0.404,
+  "seed_shown_logchunks_macro_f1": 0.294
  },
  "gates": {
   "teacher": "FAIL",
   "student": "FAIL"
  },
+ "ships": "word counts + linear",
  "examples": [
   {
    "id": "lc:Alamofire/Alamofire:9",
@@ -119,72 +141,72 @@
    "excerpt": "\n\n\n\n\n$ set -o pipefail\n\n\nThe command \"set -o pipefail\" exited with 0.\nnl\nnl\nnl\nnl\n$ xcodebuild -version\n\n▸ Processing Info.plist\nnl\nnl\nnl\nnl❌  /Users/travis/build/Alamofire/Alamofire/Source/ParameterEncoding.swift:269:57: thrown expression type 'AFError.ParameterEncoderFailureReason' does not conform to 'Error'\nnl\nnl\nnl\nnl            throw AFError.ParameterEncoderFailureReason.missingRequiredComponent(.httpMethod(rawValue: \"POST\"))\n\n                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nnl\nnl\nnl\nnl\nnl\nnl\nnl\nnl❌  /Users/travis/build/Alamofire/Alamofire/Source/ParameterEncoding.swift:302:57: thrown expression type 'AFError.ParameterEncoderFailureReason' does not conform to 'Error'\nnl\nnl\nnl\nnl            throw AFError.ParameterEncoderFailureReason.missingRequiredComponent(.httpMethod(rawValue: \"POST\"))\n\n                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nnl\nnl\nnl\nnl\n\n** BUILD FAILED **\nnl\nnl\nnl\nnl\n\nThe following build commands failed:\n\n\tCompileSwift normal i386\n\n\tCompileSwiftSources normal i386 com.apple.xcode.tools.swift.compiler\n\n(2 failures)\n\n\nThe command \"if [ $RUN_TESTS == \"YES\" ]; then xcodebuild -workspace \"$WORKSPACE\" -scheme \"$SCHEME\" -destination \"$DESTINATION\" -configuration Release ONLY_ACTIVE_ARCH=NO ENABLE_TESTABILITY=YES test | \nnl\nnl",
    "label": "build",
    "teacher": [
-    0.0149,
-    0.0057,
-    0.0046,
-    0.0087,
-    0.8889,
-    0.0416,
-    0.028,
-    0.0075
+    0.014921,
+    0.005673,
+    0.004636,
+    0.008739,
+    0.888893,
+    0.041606,
+    0.028035,
+    0.007497
    ],
    "soft": [
-    0.0694,
-    0.0428,
-    0.0387,
-    0.0531,
-    0.5357,
-    0.1159,
-    0.0951,
-    0.0492
+    0.06941,
+    0.042798,
+    0.03869,
+    0.053118,
+    0.535734,
+    0.115905,
+    0.095143,
+    0.049202
    ],
    "student": [
-    0.0829,
-    0.0125,
-    0.018,
-    0.0299,
-    0.7283,
-    0.0797,
-    0.0247,
-    0.0242
+    0.082868,
+    0.012494,
+    0.017959,
+    0.029867,
+    0.728286,
+    0.079652,
+    0.024684,
+    0.02419
    ]
   },
   {
-   "id": "lc:Alamofire/Alamofire:0",
+   "id": "lc:FreeCodeCamp/freecodecamp:8",
    "group": "training",
    "case": "teacher unsure",
-   "project": "Alamofire/Alamofire",
-   "excerpt": "nl\nnl\nnl\nnl\n\n\t Executed 528 tests, with 4 failures (0 unexpected) in 31.322 (32.473) seconds\n\n\n\n2019-06-30 21:29:16.728 xcodebuild[3106:7441]  IDETestOperationsObserverDebug: Failure collecting logarchive: Test daemon protocol version 22 is too old to support log archive collection (minimum 26)\n\n2019-06-30 21:29:16.730 xcodebuild[3106:7183] [MT] IDETestOperationsObserverDebug: 57.215 elapsed -- Testing started completed.\n\n2019-06-30 21:29:16.730 xcodebuild[3106:7183] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start\n\n2019-06-30 21:29:16.730 xcodebuild[3106:7183] [MT] IDETestOperationsObserverDebug: 57.215 sec, +57.215 sec -- end\nnl\nnl\nnl\nnlFailing tests:\n\n\tAlamofire iOS Tests:\n\n\t\tSessionTestCase.testThatDataRequestWithInvalidURLStringThrowsResponseHandlerError()\n\n\t\tSessionTestCase.testThatDataRequestWithInvalidURLStringThrowsResponseHandlerError()\n\n\t\tSessionTestCase.testThatUploadFileRequestWithInvalidURLStringThrowsResponseHandlerError()\n\n\t\tSessionTestCase.testThatUploadFileRequestWithInvalidURLStringThrowsResponseHandlerError()\nnl\nnl\nnl\nnlTest session results and logs:\n\n\t/Users/travis/Library/Developer/Xcode/DerivedData/Alamofire-cluwyoqdwcygxscxntjkvgncyhpi/Logs/Test/Test-Alamofire iOS-2019.06.30_21-25-50-+0000.xcresult\nnl\nnl\nnl\nnl** TEST FAILED **\nnl\nnl\nnl\nnl\nThe command \"if [ $RUN_TESTS == \"YES\" ]; then xcodebuild -workspace \"$WORKSPACE\" -scheme \"$SCHEME\" -destination \"$DESTINATION\" -configuration Release ONLY_ACTIVE_ARCH=NO ENABLE_TESTABILITY=YES test | \n\n▸ Compiling URLConvertible+URLRequestConvertible.swift\n\n▸ Compiling RequestTaskMap.swift\n\n▸ Compiling AFError.swift\n\n▸ Compiling URLSessionConfiguration+Alamofire.swift\n\n▸ Compiling ParameterEncoder.swift\n\n\n▸ Compiling URLConvertible+URLRequestConvertible.swift\n\n▸ Compiling RequestTaskMap.swift\n\n▸ Compiling AFError.swift\n\n▸ Compiling URLSessionConfiguration+Alamofire.swift\n\n▸ Compiling ParameterEncoder.swift\n",
-   "label": "test",
+   "project": "FreeCodeCamp/freecodecamp",
+   "excerpt": "    at Object.filter (/home/travis/build/freeCodeCamp/freeCodeCamp/node_modules/readdirp-walk/readdirp.js:72:15)\n    at processFilter (/home/travis/build/freeCodeCamp/freeCodeCamp/node_modules/walk-filtered/index.js:23:91)\n    at /home/travis/build/freeCodeCamp/freeCodeCamp/node_modules/walk-filtered/index.js:34:5\n    at FSReqWrap.oncomplete (fs.js:154:5)\nnpm ERR! code ELIFECYCLE\nnpm ERR! errno 1\nnpm ERR! @freecodecamp/freecodecamp@0.0.1 test:guide-formatting: `node ./tools/scripts/ci/ensure-guide-formatting.js`\nnpm ERR! Exit status 1\nnpm ERR! \nnpm ERR! Failed at the @freecodecamp/freecodecamp@0.0.1 test:guide-formatting script.\nnpm ERR! This is probably not a problem with npm. There is likely additional logging output above.\n\nnpm ERR! A complete log of this run can be found in:\nnpm ERR!     /home/travis/.npm/_logs/2019-07-29T03_31_54_814Z-debug.log\nERROR: \"test:guide-formatting\" exited with 1.\nnpm ERR! Test failed.  See above for more details.\nThe command \"npm test\" exited with 1.\n\nstore build cache\nchanges detected (content changed, file is created, or file is deleted):\\n/home/travis/.npm/_logs/2019-07-29T03_31_54_814Z-debug.log\\n\nchanges detected, packing new archive",
+   "label": "lint",
    "teacher": [
-    0.4488,
-    0.0066,
-    0.0222,
-    0.0044,
-    0.0607,
-    0.4211,
-    0.0172,
-    0.019
+    0.032947,
+    0.020848,
+    0.006533,
+    0.009885,
+    0.196303,
+    0.227078,
+    0.49423,
+    0.012176
    ],
    "soft": [
-    0.3144,
-    0.038,
-    0.0699,
-    0.0313,
-    0.1156,
-    0.3045,
-    0.0615,
-    0.0648
+    0.081065,
+    0.064485,
+    0.036098,
+    0.044403,
+    0.197874,
+    0.212821,
+    0.313972,
+    0.049282
    ],
    "student": [
-    0.6442,
-    0.0076,
-    0.0237,
-    0.0049,
-    0.0464,
-    0.2133,
-    0.013,
-    0.0469
+    0.137727,
+    0.015023,
+    0.013308,
+    0.023383,
+    0.154274,
+    0.30811,
+    0.313802,
+    0.034372
    ]
   },
   {
@@ -195,34 +217,34 @@
    "excerpt": "      Expected: 1\n      Actual:   0\n      Stack Trace:\n        /Users/travis/build/NancyFx/Nancy/test/Nancy.Testing.Tests/BrowserFixture.cs(445,0): at Nancy.Testing.Tests.BrowserFixture.<Should_return_JSON_serialized_form>d__24.MoveNext()\n        --- End of stack trace from previous location where exception was thrown ---\n           at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()\n           at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)\n        --- End of stack trace from previous location where exception was thrown ---\n           at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()\n           at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)\n        --- End of stack trace from previous location where exception was thrown ---\n           at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()\n           at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)\n  Finished:    Nancy.Testing.Tests\n=== TEST EXECUTION SUMMARY ===\n   Nancy.Testing.Tests  Total: 151, Errors: 0, Failed: 1, Skipped: 0, Time: 4.247s\n=An error occurred when executing task 'Test'.\nError: One or more errors occurred.\n\tOne or more tests failed during execution of: Nancy.Testing.Tests.csproj\n>\n\nThe command \"./build.sh --verbosity=minimal\" exited with 1.\n\nDone. Your build exited with 1.\n/Users/travis/.travis/job_stages: line 166: shell_session_update: command not found",
    "label": "test",
    "teacher": [
-    0.1511,
-    0.0117,
-    0.0145,
-    0.0218,
-    0.0421,
-    0.7357,
-    0.0133,
-    0.0097
+    0.151138,
+    0.011656,
+    0.014504,
+    0.021833,
+    0.042088,
+    0.735749,
+    0.013346,
+    0.009686
    ],
    "soft": [
-    0.1904,
-    0.0529,
-    0.059,
-    0.0724,
-    0.1005,
-    0.4201,
-    0.0566,
-    0.0482
+    0.190405,
+    0.052876,
+    0.058985,
+    0.072368,
+    0.100478,
+    0.420104,
+    0.056581,
+    0.048202
    ],
    "student": [
-    0.2535,
-    0.0181,
-    0.0274,
-    0.0281,
-    0.0371,
-    0.5835,
-    0.0188,
-    0.0336
+    0.253456,
+    0.018077,
+    0.027368,
+    0.02811,
+    0.037063,
+    0.58346,
+    0.01883,
+    0.033637
    ]
   },
   {
@@ -234,71 +256,71 @@
    "label": "lint",
    "teacher": [
     0.0261,
-    0.0203,
-    0.0082,
-    0.0132,
-    0.4034,
-    0.0876,
-    0.429,
-    0.0122
+    0.020338,
+    0.008196,
+    0.013207,
+    0.403374,
+    0.087557,
+    0.42899,
+    0.012237
    ],
    "soft": [
-    0.0732,
-    0.0646,
-    0.041,
-    0.0521,
-    0.2879,
-    0.1341,
-    0.2969,
-    0.0501
+    0.073227,
+    0.064641,
+    0.041035,
+    0.052089,
+    0.287874,
+    0.13412,
+    0.296874,
+    0.05014
    ],
    "student": [
-    0.0758,
-    0.0496,
-    0.0365,
-    0.0789,
-    0.3411,
-    0.1552,
-    0.1879,
-    0.075
+    0.075814,
+    0.049624,
+    0.036508,
+    0.078932,
+    0.341063,
+    0.15521,
+    0.187866,
+    0.074982
    ]
   },
   {
-   "id": "lc:Atom/atom:6",
+   "id": "lc:jwilm/alacritty:3",
    "group": "unseen",
    "case": "both wrong",
-   "project": "Atom/atom",
-   "excerpt": "Syslog priority to use when user authenticates unsuccessfully: alert\nSend mail if the user is not in sudoers\nUse a separate timestamp for each user/tty combo\nLecture user the first time they run sudo\nRoot may run sudo\nAllow some information gathering to give useful error messages\nRequire fully-qualified hostnames in the sudoers file\nVisudo will honor the EDITOR environment variable\nSet the LOGNAME and USER environment variables\nLength at which to wrap log file lines (0 for no wrap): 80\nAuthentication timestamp timeout: 15.0 minutes\nEncryption notice:\n\tThe encryption code of this program is not copyrighted and is\n\tput in the public domain.  It was originally written in Europe\n\tand, to the best of our knowledge, can be freely distributed\n\tin both source and object forms from any country, including\n\tthe USA under License Exception TSU of the U.S. Export\n\tAdministration Regulations (section 740.13(e)) of 6 June 2002.\n\nZip environment options:\n             ZIP:  [none]\n          ZIPOPT:  [none]\n   system vimrc file: \"$VIM/vimrc\"\n     user vimrc file: \"$HOME/.vimrc\"\n 2nd user vimrc file: \"~/.vim/vimrc\"\n      user exrc file: \"$HOME/.exrc\"\n  fall-back for $VIM: \"/usr/share/vim\"\nCompilation: gcc -c -I. -Iproto -DHAVE_CONFIG_H     -g -O2 -fstack-protector --param=ssp-buffer-size=4 -Wformat -Werror=format-security -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=1      \nLinking: gcc   -Wl,-Bsymbolic-functions -Wl,-z,relro -Wl,--as-needed -o vim        -lm -ltinfo -lnsl  -lselinux  -lacl -lattr -lgpm -ldl    -L/usr/lib/python2.7/config-x86_64-linux-gnu -lpython2.7 -lp\niptables version\niptables v1.4.21\ncurl version\ncurl 7.35.0 (x86_64-pc-linux-gnu) libcurl/7.35.0 OpenSSL/1.0.1f zlib/1.2.8 libidn/1.28 librtmp/2.3\nINFO: uploading with settings\n  bucket: [secure]\n  cache_control: private\n  permissions: public-read\n\nERROR: failed to upload: /home/travis/build/atom/atom/out/atom-amd64.tar.gz\n  err: open /home/travis/build/atom/atom/out/atom-amd64.tar.gz: no such file or directory\n\nERROR: failed to upload: /home/travis/build/atom/atom/out/atom.x86_64.rpm\n  err: open /home/travis/build/atom/atom/out/atom.x86_64.rpm: no such file or directory\n\nERROR: failed to upload: /home/travis/build/atom/atom/out/atom-amd64.deb\n  err: open /home/travis/build/atom/atom/out/atom-amd64.deb: no such file or directory\n\nDone uploading artifacts\n\n",
-   "label": "lint",
+   "project": "jwilm/alacritty",
+   "excerpt": "\n   Compiling fnv v1.0.6\n\n   Compiling dtoa v0.4.4\n\n   Compiling quick-error v1.2.2\n\n   Compiling utf8-ranges v1.0.3\n\n   Compiling unicode-width v0.1.5\n\n\n   Compiling harfbuzz_rs v1.0.0\n\n   Compiling font v0.1.0 (/Users/travis/build/jwilm/alacritty/font)\n\nerror[E0463]: can't find crate for `fontconfig`\n\n  --> font/src/lib.rs:28:1\n\n   |\n\n\n   | ^^^^^^^^^^^^^^^^^^^^^^^^ can't find crate\nnl\nnl\nnl\nnlerror: aborting due to previous error\n\nerror[E0463]: can't find crate for `fontconfig`\n\n  --> font/src/lib.rs:28:1\n\n   |\n\nnl\nnl\nnl\nnl\n\nFor more information about this error, try `rustc --explain E0463`.\n\nerror: aborting due to previous error\nnl\nnl\nnl\nnlFor more information about this error, try `rustc --explain E0463`.\n\nerror: Could not compile `font`.\n\nwarning: build failed, waiting for other jobs to finish...\n\nerror: Could not compile `font`.\nnl\nnl\nnl\nnlTo learn more, run the command again with --verbose.\n",
+   "label": "dependency",
    "teacher": [
-    0.0187,
-    0.0896,
-    0.4183,
-    0.2063,
-    0.0426,
-    0.0143,
-    0.0977,
-    0.1125
+    0.021371,
+    0.008682,
+    0.006715,
+    0.018654,
+    0.768114,
+    0.034207,
+    0.130199,
+    0.012058
    ],
    "soft": [
-    0.0544,
-    0.1192,
-    0.2576,
-    0.1809,
-    0.0822,
-    0.0477,
-    0.1245,
-    0.1336
+    0.073464,
+    0.046825,
+    0.041181,
+    0.068636,
+    0.440434,
+    0.092944,
+    0.181331,
+    0.055184
    ],
    "student": [
-    0.0107,
-    0.042,
-    0.1575,
-    0.0677,
-    0.0318,
-    0.0059,
-    0.2461,
-    0.4383
+    0.044343,
+    0.018294,
+    0.021969,
+    0.09873,
+    0.580915,
+    0.056428,
+    0.094811,
+    0.08451
    ]
   }
  ],

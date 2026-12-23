@@ -355,6 +355,20 @@ mod tests {
         assert_eq!(d["gates"], json!({ "teacher": "FAIL", "student": "FAIL" }));
         assert!(!d["examples"].as_array().unwrap().is_empty());
         assert_eq!(d["code"].as_array().unwrap().len(), 3);
+        assert_eq!(d["teacher"]["max_tokens"], 512);
+        for key in ["trained", "scored"] {
+            assert_eq!(d["recorded"][key].as_str().unwrap().len(), 10, "{key}");
+        }
+        assert_eq!(d["source"]["title"], "LogChunks");
+        assert_eq!(
+            d["source"]["creators"],
+            json!(["Carolin Brandt", "Annibale Panichella", "Moritz Beller"])
+        );
+        assert_eq!(d["source"]["doi"], "10.5281/zenodo.3632351");
+        assert_eq!(d["source"]["license"], "CC BY 4.0");
+        for key in ["url", "license_url", "changes"] {
+            assert!(!d["source"][key].as_str().unwrap().is_empty(), "{key}");
+        }
     }
 
     #[test]
@@ -378,7 +392,20 @@ mod tests {
                 let p = numbers(&e[name]);
                 p.iter().all(|&x| x <= p[label])
             };
-            unseen_miss |= e["group"] == "unseen" && !(right("teacher") && right("student"));
+            let (t, s) = (right("teacher"), right("student"));
+            let top = numbers(&e["teacher"]).into_iter().fold(0.0, f64::max);
+            let (group, fits) = match e["case"].as_str().unwrap() {
+                "teacher confident and right" => ("training", top >= 0.8 && t),
+                "teacher unsure" => ("training", top < 0.6),
+                "both right" => ("unseen", t && s),
+                "only the student right" => ("unseen", !t && s),
+                "only the teacher right" => ("unseen", t && !s),
+                "both wrong" => ("unseen", !t && !s),
+                other => panic!("unknown case {other}"),
+            };
+            assert_eq!(e["group"], group, "{}", e["id"]);
+            assert!(fits, "{} is not '{}'", e["id"], e["case"]);
+            unseen_miss |= group == "unseen" && !(t && s);
         }
         assert!(unseen_miss, "the unseen examples must include a failure");
     }
@@ -424,7 +451,7 @@ mod tests {
         let Some(eval) = repo_file("ml/results/why_eval.txt") else {
             return;
         };
-        let has = |s: String| assert!(eval.contains(&s), "not in why_eval.txt: {s}");
+        let t = &d["test"];
         let names = [
             ("keyword table", "keyword table"),
             ("linear classifier", "word counts + linear"),
@@ -432,11 +459,20 @@ mod tests {
             ("distilled student", "student"),
             ("student without teacher", "no-teacher ablation"),
         ];
-        for (set, title) in [
-            ("github", "GitHub test logs:"),
-            ("logchunks", "held-out LogChunks projects:"),
+        let block = |title: &str| eval.split("\n\n").find(|b| b.starts_with(title)).unwrap();
+        for (set, title, of) in [
+            ("github", "GitHub test logs:", "repositories"),
+            ("logchunks", "held-out LogChunks projects:", "projects"),
         ] {
-            let block = eval.split("\n\n").find(|b| b.starts_with(title)).unwrap();
+            let block = block(title);
+            let head = format!("{title} {} logs, {} projects", t[set]["logs"], t[set][of]);
+            assert!(block.starts_with(&head), "not the {set} block: {head}");
+            let score = t[format!("seed_shown_{set}_macro_f1")].as_f64().unwrap();
+            let chosen = format!(
+                "seed {} chosen on validation scored {score:.3})",
+                t["seed_shown"]
+            );
+            assert!(block.contains(&chosen), "not in the {set} block: {chosen}");
             for (row, (model, written)) in d["results"].as_array().unwrap().iter().zip(names) {
                 assert_eq!(row["model"], model);
                 let line = format!(
@@ -447,21 +483,70 @@ mod tests {
                 assert!(block.contains(&line), "not in the {set} block: {line}");
             }
         }
-        let t = &d["test"];
-        for (set, of) in [("github", "repositories"), ("logchunks", "projects")] {
-            has(format!("{} logs, {} projects", t[set]["logs"], t[set][of]));
-        }
+        let github = block("GitHub test logs:");
+        let line = |s: String| assert!(github.lines().any(|l| l == s), "not a GitHub line: {s}");
         let gain = numbers(&t["gain_interval"]);
-        has(format!("(95% {:+.3} to {:+.3})", gain[0], gain[1]));
-        has(format!(
-            "seed {} chosen on validation scored {:.3}",
-            t["seed_shown"],
-            t["seed_shown_github_macro_f1"].as_f64().unwrap()
+        line(format!(
+            "student minus no-teacher ablation: {:+.3} (95% {:+.3} to {:+.3})",
+            t["gain"].as_f64().unwrap(),
+            gain[0],
+            gain[1]
         ));
+        line(format!(
+            "distillation credited under the fixed rule: {}",
+            t["credited"].as_str().unwrap()
+        ));
+        line(format!("ships: {}", d["ships"].as_str().unwrap()));
         for name in ["teacher", "student"] {
             let gate = format!("{name} gate (");
-            let line = eval.lines().find(|l| l.starts_with(&gate)).unwrap();
-            assert!(line.ends_with(d["gates"][name].as_str().unwrap()), "{line}");
+            let found = github.lines().find(|l| l.starts_with(&gate)).unwrap();
+            assert!(
+                found.ends_with(d["gates"][name].as_str().unwrap()),
+                "{found}"
+            );
         }
+
+        let (teacher, student) = (&d["teacher"], &d["student"]);
+        if let Some(code) = repo_file("ml/why/teacher.py") {
+            let cut = format!("truncation=True, max_length={})", teacher["max_tokens"]);
+            assert!(code.contains(&cut), "not in teacher.py: {cut}");
+        }
+        let scores = numbers(&teacher["validation_macro_f1"]);
+        if let Some(log) = repo_file("ml/data/why/teacher.log") {
+            let best: Vec<String> = scores.iter().map(|v| format!("{v:.3}")).collect();
+            let best = format!("best validation macro-F1 per seed {}", best.join(" "));
+            assert!(log.contains(&best), "not in teacher.log: {best}");
+        }
+        let Some(train) = repo_file("ml/results/why_train.txt") else {
+            return;
+        };
+        let date = format!(", {}.", d["recorded"]["trained"].as_str().unwrap());
+        assert!(train.lines().next().unwrap().contains(&date), "{date}");
+        let count = |v: &Value| v.as_u64().unwrap();
+        let labelled = count(&teacher["labelled_train_logs"]);
+        let unlabelled = count(&student["unlabelled_logs"]);
+        assert_eq!(count(&student["train_logs"]), labelled + unlabelled);
+        // why_train.txt writes thousands with a comma.
+        let plain = train.replace(',', "");
+        assert!(plain.contains(&format!("Data: {labelled} labelled training logs")));
+        assert!(plain.contains(&format!(" {unlabelled} unlabelled GitHub logs")));
+        let chosen = train.lines().find(|l| l.contains("<- chosen")).unwrap();
+        let setting = format!(
+            "a={:.1} dropout={:.1}:",
+            student["a"].as_f64().unwrap(),
+            student["dropout"].as_f64().unwrap()
+        );
+        assert!(chosen.trim_start().starts_with(&setting), "{chosen}");
+        let seed = format!("seed {} ships", t["seed_shown"]);
+        assert!(chosen.ends_with(&seed), "{chosen}");
+        let per_seed = train
+            .lines()
+            .find(|l| l.contains("best validation macro-F1 per seed:"))
+            .unwrap();
+        let recorded: Vec<f64> = per_seed
+            .split(" (epoch")
+            .filter_map(|part| part.rsplit(' ').next()?.parse().ok())
+            .collect();
+        assert_eq!(recorded, scores, "{per_seed}");
     }
 }
