@@ -13,6 +13,7 @@ use crate::auditors::secrets::{explain_value, is_potential_secret};
 use crate::gui_report::mask;
 
 const PROOF: &str = include_str!("gui/proof.json");
+const DISTILL: &str = include_str!("gui/distill.json");
 
 const ALNUM: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const MIXED: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%^*-_";
@@ -272,6 +273,12 @@ pub fn proof() -> Value {
     json!({ "evidence": evidence, "exam": exam(), "presets": presets })
 }
 
+/// The recorded teacher-to-student experiment for `pipechecker why`; neither model ships.
+/// Written by `ml/why/export_distill.py`.
+pub fn distill() -> Value {
+    serde_json::from_str(DISTILL).unwrap_or(Value::Null)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +326,142 @@ mod tests {
             .sum();
         assert!((sum + t["bias"].as_f64().unwrap() - t["z"].as_f64().unwrap()).abs() < 1e-3);
         assert!(p["evidence"]["real"]["values"].as_i64().unwrap() > 30000);
+    }
+
+    fn numbers(v: &Value) -> Vec<f64> {
+        let list = v.as_array().unwrap();
+        list.iter().map(|x| x.as_f64().unwrap()).collect()
+    }
+
+    /// A file of the experiment; `/ml` is not in the published crate, so it may be absent.
+    fn repo_file(path: &str) -> Option<String> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+        Some(std::fs::read_to_string(path).ok()?.replace("\r\n", "\n"))
+    }
+
+    #[test]
+    fn distill_document_has_every_section() {
+        let d = distill();
+        assert_eq!(numbers(&d["teacher"]["validation_macro_f1"]).len(), 3);
+        assert!(d["teacher"]["parameters"].as_u64().unwrap() > 100_000_000);
+        assert_eq!(d["student"]["layers"], json!([16384, 128, 8]));
+        assert_eq!(
+            d["student"]["parameters"].as_u64().unwrap(),
+            16384 * 128 + 128 + 128 * 8 + 8
+        );
+        assert_eq!(d["kinds"].as_array().unwrap().len(), 8);
+        assert_eq!(d["results"].as_array().unwrap().len(), 5);
+        assert_eq!(numbers(&d["test"]["gain_interval"]).len(), 2);
+        assert_eq!(d["gates"], json!({ "teacher": "FAIL", "student": "FAIL" }));
+        assert!(!d["examples"].as_array().unwrap().is_empty());
+        assert_eq!(d["code"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn distill_soft_targets_follow_from_the_teacher() {
+        let d = distill();
+        let kinds = d["kinds"].as_array().unwrap();
+        let mut unseen_miss = false;
+        for e in d["examples"].as_array().unwrap() {
+            for name in ["teacher", "soft", "student"] {
+                let p = numbers(&e[name]);
+                assert_eq!(p.len(), 8, "{} {name}", e["id"]);
+                assert!((p.iter().sum::<f64>() - 1.0).abs() < 0.01, "{}", e["id"]);
+            }
+            let root: Vec<f64> = numbers(&e["teacher"]).iter().map(|p| p.sqrt()).collect();
+            let total: f64 = root.iter().sum();
+            for (soft, r) in numbers(&e["soft"]).iter().zip(&root) {
+                assert!((soft - r / total).abs() < 0.002, "{}", e["id"]);
+            }
+            let label = kinds.iter().position(|k| k == &e["label"]).unwrap();
+            let right = |name: &str| {
+                let p = numbers(&e[name]);
+                p.iter().all(|&x| x <= p[label])
+            };
+            unseen_miss |= e["group"] == "unseen" && !(right("teacher") && right("student"));
+        }
+        assert!(unseen_miss, "the unseen examples must include a failure");
+    }
+
+    #[test]
+    fn distill_excerpts_carry_no_address_or_token() {
+        let found = regex::Regex::new(concat!(
+            r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+            r"|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{35}",
+            r"|xox[abprs]-[\w-]{10,}|sk[-_][\w-]{16,}|npm_[A-Za-z0-9]{36}",
+            r"|eyJ[\w-]{10,}\.[\w-]{10,}\.|PRIVATE KEY-----",
+        ))
+        .unwrap();
+        let long = regex::Regex::new(r"[A-Za-z0-9_]{32,}").unwrap();
+        for e in distill()["examples"].as_array().unwrap() {
+            let text = e["excerpt"].as_str().unwrap();
+            assert!(!found.is_match(text), "{}", e["id"]);
+            let mixed = long.find_iter(text).any(|m| {
+                let s = m.as_str();
+                s.contains(|c: char| c.is_ascii_digit())
+                    && s.contains(|c: char| c.is_ascii_alphabetic())
+            });
+            assert!(!mixed, "{}", e["id"]);
+        }
+    }
+
+    #[test]
+    fn distill_code_and_numbers_match_the_experiment_files() {
+        let d = distill();
+        for c in d["code"].as_array().unwrap() {
+            let Some(source) = repo_file(c["file"].as_str().unwrap()) else {
+                return;
+            };
+            let text = c["text"].as_str().unwrap();
+            let start = c["start"].as_u64().unwrap() as usize;
+            let there: Vec<&str> = source
+                .lines()
+                .skip(start - 1)
+                .take(text.lines().count())
+                .collect();
+            assert_eq!(there.join("\n"), text, "{}", c["title"]);
+        }
+        let Some(eval) = repo_file("ml/results/why_eval.txt") else {
+            return;
+        };
+        let has = |s: String| assert!(eval.contains(&s), "not in why_eval.txt: {s}");
+        let names = [
+            ("keyword table", "keyword table"),
+            ("linear classifier", "word counts + linear"),
+            ("teacher", "teacher (CodeBERT)"),
+            ("distilled student", "student"),
+            ("student without teacher", "no-teacher ablation"),
+        ];
+        for (set, title) in [
+            ("github", "GitHub test logs:"),
+            ("logchunks", "held-out LogChunks projects:"),
+        ] {
+            let block = eval.split("\n\n").find(|b| b.starts_with(title)).unwrap();
+            for (row, (model, written)) in d["results"].as_array().unwrap().iter().zip(names) {
+                assert_eq!(row["model"], model);
+                let line = format!(
+                    "  {written:<22} macro-F1 {:.3}  accuracy {:.3}",
+                    row[set]["macro_f1"].as_f64().unwrap(),
+                    row[set]["accuracy"].as_f64().unwrap()
+                );
+                assert!(block.contains(&line), "not in the {set} block: {line}");
+            }
+        }
+        let t = &d["test"];
+        for (set, of) in [("github", "repositories"), ("logchunks", "projects")] {
+            has(format!("{} logs, {} projects", t[set]["logs"], t[set][of]));
+        }
+        let gain = numbers(&t["gain_interval"]);
+        has(format!("(95% {:+.3} to {:+.3})", gain[0], gain[1]));
+        has(format!(
+            "seed {} chosen on validation scored {:.3}",
+            t["seed_shown"],
+            t["seed_shown_github_macro_f1"].as_f64().unwrap()
+        ));
+        for name in ["teacher", "student"] {
+            let gate = format!("{name} gate (");
+            let line = eval.lines().find(|l| l.starts_with(&gate)).unwrap();
+            assert!(line.ends_with(d["gates"][name].as_str().unwrap()), "{line}");
+        }
     }
 }

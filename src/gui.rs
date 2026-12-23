@@ -431,6 +431,7 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
             ),
         },
         ("GET", "/api/proof") => Response::json(200, &crate::gui_proof::proof()),
+        ("GET", "/api/distill") => Response::json(200, &crate::gui_proof::distill()),
         ("POST", "/api/brain") => {
             let Ok(v) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
                 return Response::error(400, "body must be JSON");
@@ -538,7 +539,7 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
             "/" | "/api/health" | "/api/samples" | "/api/files" | "/api/file" | "/api/audit"
             | "/api/proof" | "/api/lab" | "/api/brain" | "/api/library" | "/api/project"
             | "/api/open" | "/api/run" | "/api/config" | "/api/save" | "/api/lib" | "/api/browse"
-            | "/api/pick" | "/api/label" | "/api/labels" | "/api/why",
+            | "/api/pick" | "/api/label" | "/api/labels" | "/api/why" | "/api/distill",
         ) => Response::error(405, "method not allowed"),
         _ => Response::error(404, "not found"),
     }
@@ -734,6 +735,20 @@ mod tests {
         );
         assert!(post(r#"{"text":"x"}"#).starts_with("HTTP/1.1 400"));
         assert!(get(port, "/api/why", &host).starts_with("HTTP/1.1 405"));
+    }
+
+    #[test]
+    fn serves_the_recorded_distillation_run() {
+        let port = start(project("distill"));
+        let host = format!("127.0.0.1:{port}");
+        let r = get(port, "/api/distill", &host);
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(r.contains("\"examples\"") && r.contains("\"gates\""), "{r}");
+        let wrong = raw(
+            port,
+            &format!("POST /api/distill HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}"),
+        );
+        assert!(wrong.starts_with("HTTP/1.1 405"), "{wrong}");
     }
 
     #[test]
