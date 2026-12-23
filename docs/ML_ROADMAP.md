@@ -83,6 +83,17 @@ their shipping thresholds. The learned line scorer also missed its threshold, so
 that look like errors. The labels were AI-generated and the AI-to-AI audit reached κ 0.777.
 [Experiment and limitations](../ml/README.md#what-should-classify-build-failures-in-pipechecker-why)
 
+The command that ships is more than that linear model. It reads the first failed step of a GitHub Actions log, applies
+rules for specific error messages, and hands everything else to a second learned model: an L2-regularised linear
+(softmax) classifier over the failed step's text, its command and job phase, which rule answered and from what kind of
+evidence, and the first model's scores. Four rounds of this were benchmarked, each on 120 failed jobs from public repositories no
+earlier round used. The first scored 45.0% and the third 55.8%, both below their gates. The fourth, with the learned
+model, answered 88 correctly (73.3%) against 79 (65.8%) for the previous hybrid on the same jobs, and met its gate of
+84 (70%); an unsure answer counts as wrong. The labels are AI-assigned and checked against the source logs by AI,
+human agreement is unmeasured, and each earlier benchmark became development data for the next round. Read the figure
+as an estimate on jobs the final design never saw, not as a general accuracy.
+[Fourth benchmark](../ml/results/why_hybrid_fourth.txt)
+
 ## What this does not promise
 
 More learned features does not mean a better linter. Rules that are exact (a cycle in `needs:`, a missing key) stay exact. A stage that loses to its baseline is dropped, and the repo keeps the write-up.

@@ -10,13 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: echo "This checks out base branch code without ref restriction"
+      - run: echo "A checkout with no ref gets the base branch, which is trusted code (not flagged)"
       - run: echo "Building..."
 
-  safe-build:
+  pr-head-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - run: echo "This is safe - checks out PR head"
+      - run: echo "This checks out the pull request's own code with the base repository's secrets in reach (PC023)"

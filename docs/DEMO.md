@@ -5,7 +5,7 @@
 ## Before you start (2 minutes)
 - Terminal window maximized (at least 100×34). Browser ready. Slides open.
 - `pipechecker --version` prints a version. (If not: `npm install -g pipechecker`.)
-- Double-click **`Run dashboard.command`** in the folder `PipeChecker-Samples` in your home folder. The dashboard opens in your browser on that folder: 65 real public pipelines sorted by what each shows, plus 8 files we wrote (`README.md` and `INDEX.md` inside say what is where). If another dashboard is still running, this one picks the next free port and says so.
+- Double-click **`Run dashboard.command`** in the folder `PipeChecker-Samples` in your home folder. The dashboard opens in your browser on that folder: 65 real public pipelines sorted by what each shows, plus 14 files we wrote (8 test pipelines and the 6 of `8-alarm-storm`; `README.md` and `INDEX.md` inside say what is where). If another dashboard is still running, this one picks the next free port and says so.
 - The dashboard follows the system's light or dark setting; the half-moon button, top right, switches it. Use light if the room is bright.
 - Backup if the laptop misbehaves: the slides.
 
@@ -23,6 +23,7 @@ Everything is on one screen: pipelines on the left (worst first), the selected p
 5. **Terminal.** Every `$` line really ran `pipechecker` on the file you clicked. Click `[PC004]` in the output to run `--explain PC004`. Try `/problems`, `/secrets`, `/explain PC006`, or `/` to see all commands.
 6. **Test a value.** Click **Password**: 64 neurons vote (red = secret, green = harmless). The network alone says 37%; with the forest the score is 20%, just over the bar for a name that sounds secret: alarm, marked unsure. **Why this score?** shades each character by what changes if it is removed. **Commit hash**: quiet. **Reference**: skipped by an exact rule. Type your own value.
 7. **Evidence.** The honest limits first. Then 1,349 → 9 on 31,667 real values; the 31-case live exam (old rule 22 right, brain 30); the network half trained five times (F1 0.954 ± 0.002, so not a lucky run, and recall on unseen formats is the least stable number at 0.884 ± 0.020); a calibration chart; and the held-out table (F1 0.63 → 0.96, false alarms 458 → 18 per 1,000).
+8. **Alarm storm (the loud one).** Six made-up pipelines in the folder `8-alarm-storm` (GitHub Actions, GitLab CI and CircleCI) are full of credential-shaped values. Press `f` and type `01-cloud`, `02-leaked`, `04-every`, `05-gitlab` or `06-circle` to open one. Together the brain raises 59 secret alarms, 58 of them scored 0.91 to 1.00 (the lowest is 0.83); every file also holds harmless values (versions, names) that it passes. `04-everything-wrong` adds two errors and a dozen other rule violations. Say plainly that every credential is a random string and that the values were chosen to be loud: short human-style passwords such as `ADMIN_PASSWORD` score only about 0.2 to 0.7, as `risky-password.yml` in `7-made-up-by-us` shows. The same six files sit in `~/Desktop/PipeChecker-alarm-storm`, which has its own `Run dashboard.command`.
 
 ## 3. Terminal (1 minute)
 ```bash
