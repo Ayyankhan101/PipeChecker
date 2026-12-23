@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.7.3] - 2026-12-23
+## [0.7.3] - 2026-12-24
 
 The dashboard shows a recorded teacher and student experiment that did not ship, and PC023 now warns about the dangerous
 checkout instead of the safe one.

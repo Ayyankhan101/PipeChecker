@@ -51,4 +51,4 @@ A 64-neuron network and a 200-tree forest read the value itself (their logits ar
 
 MIT or Apache-2.0, at your option.
 
-The log excerpts in the dashboard's experiment dialog come from [LogChunks](https://doi.org/10.5281/zenodo.3632351) by Carolin Brandt, Annibale Panichella and Moritz Beller (DOI 10.5281/zenodo.3632351), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); they were changed (cut to the picked lines, cleaned of control codes, timestamps and Travis markers, lines capped at 200 characters, AI-assigned labels added).
+The log excerpts in the dashboard's experiment dialog come from [LogChunks](https://doi.org/10.5281/zenodo.3632351) by Carolin Brandt, Annibale Panichella and Moritz Beller (DOI 10.5281/zenodo.3632351), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); changes: kept only the picked lines of each log and their neighbours, removed colour and other terminal control codes, text overwritten by carriage returns, timestamps and Travis fold and timing markers, replaced invalid bytes, cut each line to 200 characters and added a failure-kind label assigned by AI.
