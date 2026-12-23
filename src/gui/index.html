@@ -387,7 +387,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 </div></dialog>
 
 <dialog id="distill" aria-labelledby="distillT"><div class="dlg">
-  <header><b id="distillT">A big model teaching a small one</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
+  <header><b id="distillT">Recorded experiment, not shipped: a big model teaching a small one</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
   <div class="in" id="distillBody"></div>
 </div></dialog>
 
@@ -481,7 +481,7 @@ function find(v){const re=new RegExp('^\\s*(?:-\\s*)?'+v.key.replace(/[.*+?^${}(
 
 /* folder */
 const pop=$('#pop');
-function popOpen(v){pop.hidden=!v;$('#folderBtn').setAttribute('aria-expanded',String(v));if(v){$('#popMsg').textContent='';$('#pathIn').value=S.base;$('#pathIn').focus();$('#pathIn').select()}}
+function popOpen(v){pop.hidden=!v;$('#folderBtn').setAttribute('aria-expanded',String(v));if(v){const b=$('#folderBtn');pop.style.top=b.offsetTop+b.offsetHeight+'px';$('#popMsg').textContent='';$('#pathIn').value=S.base;$('#pathIn').focus();$('#pathIn').select()}}
 $('#folderBtn').onclick=e=>{e.stopPropagation();popOpen(pop.hidden)};addEventListener('click',e=>{if(!e.target.closest('#pop,#folderBtn'))popOpen(false)});
 async function openPath(path){try{const pr=await api('/api/open',{path});popOpen(false);load(pr)}catch(e){$('#popMsg').textContent=e.message}}
 $('#pathIn').onkeydown=e=>{if(e.key==='Escape'){popOpen(false);$('#folderBtn').focus()}};

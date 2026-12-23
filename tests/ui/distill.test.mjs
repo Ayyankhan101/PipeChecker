@@ -62,6 +62,8 @@ group('experiment dialog', (t) => {
     assert.equal(await t.page.textContent('#distillBtn'), 'Experiment: big model → small model');
     assert.equal(await t.page.evaluate(() => document.querySelector('#distillBtn').previousElementSibling.id), 'evBtn');
     await open(t.page);
+    // the title stays on screen at every scroll position, so it must say by itself that this is a recording
+    assert.equal(await t.page.textContent('#distillT'), 'Recorded experiment, not shipped: a big model teaching a small one');
     const banner = t.page.locator('#distillBody > :first-child');
     const text = await banner.textContent();
     for (const part of [

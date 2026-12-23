@@ -107,6 +107,21 @@ for (const scheme of ['light', 'dark']) {
   }, { scheme });
 }
 
+// ---- folder popup --------------------------------------------------------------------------------------------
+group('folder popup', (t) => {
+  // under 900 px the header wraps, so the header's bottom is no longer the folder button's bottom
+  for (const width of [390, 1440]) {
+    it(`opens just under the folder button at ${width} px`, async () => {
+      await t.page.setViewportSize({ width, height: 844 });
+      await t.page.click('#folderBtn');
+      const button = await t.page.locator('#folderBtn').boundingBox();
+      const popup = await t.page.locator('#pop').boundingBox();
+      const gap = popup.y - (button.y + button.height);
+      assert.ok(Math.abs(gap) <= 4, `the popup is ${gap} px from the folder button's bottom`);
+    });
+  }
+});
+
 // ---- flow graph ----------------------------------------------------------------------------------------------
 group('flow graph', (t) => {
   it('draws the two jobs that missing.yml waits for as ghosts', async () => {

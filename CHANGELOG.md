@@ -21,6 +21,10 @@ checkout instead of the safe one.
   live. The student never reads the teacher's output: the teacher's probabilities entered the training loss only. This
   big model never fed the secret detector (PC006).
 
+### Changed
+
+- serde moved to 1.0.230 because 1.0.229 was yanked from crates.io.
+
 ### Fixed
 
 - PC023 (`pull_request_target`) had the check backwards. It warned about a plain `actions/checkout`, which gets the
