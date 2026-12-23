@@ -160,14 +160,14 @@ What the ladder shows:
 Round 1 numbers above (numpy, hashed features) are kept as the from-scratch baseline; the PyTorch hashed rung R0
 (0.559 here, 0.54 on the earlier label set) is within about 0.02 of the numpy MLP on the same labels (0.564 ± 0.012).
 
-### Linter bugs this work exposed (all fixed with regression tests, except the last)
+### Linter bugs this work exposed (all fixed with regression tests)
 
 | bug | evidence | status |
 |---|---|---|
 | Reusable-workflow calls (job-level `uses:`) flagged PC003, PC011, PC013 | 946 jobs; the MLP reproduced it at F1 0.99 | fixed |
 | Local actions (`uses: ./path`) flagged PC009 | 1574 of 1578 PC009 hits | fixed (90 hits remain) |
 | PC008 depended on job order; env declared in one job hid undeclared use in another | same linter run twice gave different labels on 20 jobs | fixed |
-| PC023 treats any `ref:` as safe, including `head.sha` | read from source, not found by ML | not fixed |
+| PC023 treats any `ref:` as safe, including `head.sha` | read from source, not found by ML | fixed after 0.7.2: a checkout of the pull request's code is flagged, a plain checkout (base branch) is not; a checkout inside a `run:` step is still not seen |
 
 ### Does a second opinion catch linter misses? (`audit.py`, `audit_judge.py`)
 

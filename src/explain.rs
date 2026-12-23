@@ -191,11 +191,14 @@ const TABLE: &[(&str, &str, &str)] = &[
         (
             rule_codes::PR_TARGET_INSECURE,
             "Insecure pull_request_target usage",
-            "This workflow uses 'pull_request_target' with 'actions/checkout'. This is a \
-             known security vulnerability pattern — pull_request_target runs with write \
-             permissions and can leak secrets to attacker-controlled PRs. If you need to \
-             check out PR code, use 'pull_request' instead, or carefully restrict the \
-             ref: to a fixed branch.",
+            "This workflow uses 'pull_request_target' and checks out the pull request's own \
+             code (its head commit or branch, its merge commit or its fork). \
+             pull_request_target runs with the base repository's secrets and a token that can \
+             write, so a pull request from a fork could run its own code with them. Build and \
+             test pull request code with the 'pull_request' trigger instead. A checkout with \
+             no 'ref:' gets the base branch and is not flagged. A pull_request_target workflow \
+             with no checkout at all gets a general reminder to keep secrets away from \
+             untrusted code.",
         ),
         (
             rule_codes::TIMEOUT_TOO_LOOSE,

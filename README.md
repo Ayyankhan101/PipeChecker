@@ -53,7 +53,8 @@ gh run view 123 --log-failed | pipechecker why - --format json
 ```
 
 `why` shows likely failure lines with their original line numbers, a failure category, and a suggested next step.
-The bundled linear classifier runs offline. When the score is low or the excerpt has little evidence of a failure,
+Rules for specific error messages and a small bundled learned classifier (a linear model over the failed step) run
+offline. When the score is low or the excerpt has little evidence of a failure,
 `why` shows two likely categories and marks the result `unsure`. Use the log lines to confirm the cause.
 `why` puts the first real error ahead of noise from later cleanup steps. A log that ends in a successful build, for
 example a retry that passed or Maven's `BUILD SUCCESS`, gets no failure diagnosis.

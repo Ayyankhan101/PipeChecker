@@ -373,6 +373,25 @@ fn test_config_should_ignore_pattern() {
 }
 
 #[test]
+fn test_fixture_pr_target_flags_only_the_job_that_checks_out_the_pr_head() {
+    // `build` has a plain checkout (the base branch, trusted); `pr-head-build` checks out the pull request's code.
+    let content = std::fs::read_to_string("tests/fixtures/github/pr_target.yml").unwrap();
+    let result =
+        pipechecker::audit_content(&content, pipechecker::AuditOptions::default()).unwrap();
+    let found: Vec<_> = result
+        .issues
+        .iter()
+        .filter(|i| i.rule_code == Some("PC023"))
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].message.contains("'pr-head-build'"),
+        "{}",
+        found[0].message
+    );
+}
+
+#[test]
 fn test_fixture_circular_yml_produces_cycle_error() {
     let content = std::fs::read_to_string("tests/fixtures/github/circular.yml").unwrap();
     let result = pipechecker::audit_content(&content, pipechecker::AuditOptions::default());

@@ -789,7 +789,22 @@ pub fn is_potential_secret(key: &str, value: &str) -> bool {
     false
 }
 
-/// Check for `on: pull_request_target` combined with `actions/checkout` (security risk)
+/// Whether a `ref:` or `repository:` value of `actions/checkout` names the pull request's own code: its head commit
+/// or branch, its merge commit, its fork, or a `refs/pull/...` ref. An expression this cannot see through (a value
+/// copied into `env:` first, say) is not recognised.
+fn names_pr_head(value: &str) -> bool {
+    let value = value.to_ascii_lowercase();
+    [
+        "github.event.pull_request.head",
+        "github.head_ref",
+        "github.event.pull_request.merge_commit_sha",
+        "refs/pull/",
+    ]
+    .iter()
+    .any(|pattern| value.contains(pattern))
+}
+
+/// Check for `on: pull_request_target` combined with a checkout of the pull request's code (security risk)
 fn check_pull_request_target(pipeline: &Pipeline, issues: &mut Vec<Issue>) {
     let source = &pipeline.source;
 
@@ -799,51 +814,51 @@ fn check_pull_request_target(pipeline: &Pipeline, issues: &mut Vec<Issue>) {
         return;
     }
 
-    // Check if any job uses actions/checkout without ref: restriction
-    let mut has_unrestricted_checkout = false;
+    // A checkout with no `ref:` gets the base branch, which is trusted code. A checkout that fetches the pull
+    // request's own code (its head, its merge commit or its fork) brings untrusted code into a job that has the
+    // base repository's secrets and a token that can write, and any later step can run it.
+    let mut has_pr_head_checkout = false;
     for job in &pipeline.jobs {
         for step in &job.steps {
-            if let Some(uses) = &step.uses {
-                if uses.starts_with("actions/checkout") {
-                    // Check if there's a 'ref:' restriction in with_inputs
-                    let has_ref = step
-                        .with_inputs
-                        .as_ref()
-                        .and_then(|v| v.get("ref"))
-                        .is_some();
-                    if !has_ref {
-                        has_unrestricted_checkout = true;
-                        let (line, col) = pipeline.find_job_line(&job.id, "uses");
-                        issues.push(Issue::for_job_with_code(
-                            Severity::Warning,
-                            &format!(
-                                "Job '{}' uses actions/checkout in a pull_request_target workflow without ref: restriction",
-                                job.id
-                            ),
-                            &job.id,
-                            line,
-                            col,
-                            Some(
-                                "pull_request_target runs in the context of the base branch. \
-                                 Using actions/checkout without ref: may expose secrets to untrusted code. \
-                                 Add 'ref: ${{ github.event.pull_request.head.sha }}' or restrict the checkout."
-                                    .to_string(),
-                            ),
-                            rule_codes::PR_TARGET_INSECURE,
-                        ));
-                    }
-                }
+            let Some(uses) = &step.uses else { continue };
+            if !uses.starts_with("actions/checkout") {
+                continue;
+            }
+            let names_pr_code = ["ref", "repository"].iter().any(|key| {
+                step.with_inputs
+                    .as_ref()
+                    .and_then(|inputs| inputs.get(*key))
+                    .and_then(|value| value.as_str())
+                    .is_some_and(names_pr_head)
+            });
+            if names_pr_code {
+                has_pr_head_checkout = true;
+                let (line, col) = pipeline.find_job_line(&job.id, "uses");
+                issues.push(Issue::for_job_with_code(
+                    Severity::Warning,
+                    &format!(
+                        "Job '{}' checks out the pull request's code in a pull_request_target workflow",
+                        job.id
+                    ),
+                    &job.id,
+                    line,
+                    col,
+                    Some(
+                        "pull_request_target runs with the base repository's secrets and a token that can write, \
+                         so code from the pull request must not be checked out and run there. Build and test pull \
+                         request code with the 'pull_request' trigger instead, or leave 'ref:' and 'repository:' \
+                         off so the checkout stays on the base branch, and run the pull request's code in a \
+                         separate workflow that has no secrets."
+                            .to_string(),
+                    ),
+                    rule_codes::PR_TARGET_INSECURE,
+                ));
             }
         }
     }
 
-    // If no checkout found at all but pull_request_target is used, still warn
-    if !has_unrestricted_checkout && !has_pr_target {
-        return;
-    }
-
     // General warning about pull_request_target if no specific checkout issue was flagged
-    if has_pr_target && !has_unrestricted_checkout {
+    if !has_pr_head_checkout {
         // Check if there's any checkout at all
         let has_any_checkout = pipeline.jobs.iter().any(|job| {
             job.steps.iter().any(|s| {
@@ -1081,9 +1096,18 @@ mod tests {
 
     // --- pull_request_target tests ---
 
-    #[test]
-    fn test_pr_target_with_unrestricted_checkout_warns() {
-        let source = "name: CI\non:\n  pull_request_target:\njobs:\n  build:\n    runs-on: ubuntu\n    steps:\n      - uses: actions/checkout@v4\n";
+    /// The PC023 findings for a `pull_request_target` workflow whose only step is `actions/checkout` with the given
+    /// `with:` inputs (written as YAML, or `None` for a bare checkout).
+    fn pr_target_checkout(with: Option<&str>) -> Vec<crate::models::Issue> {
+        let mut source =
+            "name: CI\non:\n  pull_request_target:\njobs:\n  build:\n    runs-on: ubuntu\n    steps:\n      - uses: actions/checkout@v4\n"
+                .to_string();
+        if let Some(with) = with {
+            source.push_str("        with:\n");
+            for line in with.lines() {
+                source.push_str(&format!("          {line}\n"));
+            }
+        }
         let pipeline = Pipeline {
             provider: Provider::GitHubActions,
             jobs: vec![crate::models::Job {
@@ -1093,6 +1117,7 @@ mod tests {
                 depends_on: vec![],
                 steps: vec![crate::models::Step {
                     uses: Some("actions/checkout@v4".to_string()),
+                    with_inputs: with.map(|with| serde_yaml::from_str(with).unwrap()),
                     ..Default::default()
                 }],
                 env: vec![],
@@ -1102,53 +1127,88 @@ mod tests {
                 rules: vec![],
             }],
             env: vec![],
-            source: source.to_string(),
+            source,
             is_reusable: false,
             workflow_call_inputs: vec![],
             workflow_call_secrets: vec![],
             workflow_rules: vec![],
         };
-        let issues = audit(&pipeline).unwrap();
-        assert!(issues
-            .iter()
-            .any(|i| i.rule_code == Some(rule_codes::PR_TARGET_INSECURE)));
+        audit(&pipeline)
+            .unwrap()
+            .into_iter()
+            .filter(|i| i.rule_code == Some(rule_codes::PR_TARGET_INSECURE))
+            .collect()
+    }
+
+    // In a pull_request_target workflow the token can write and the secrets are readable, and a plain checkout gets
+    // the base branch. The dangerous step is the one that fetches the pull request's own code.
+
+    #[test]
+    fn test_pr_target_checking_out_the_pr_head_commit_warns() {
+        let found = pr_target_checkout(Some("ref: ${{ github.event.pull_request.head.sha }}"));
+        assert_eq!(found.len(), 1);
+        assert!(
+            found[0].message.contains("pull request's code"),
+            "{}",
+            found[0].message
+        );
     }
 
     #[test]
-    fn test_pr_target_with_ref_checkout_ok() {
-        let source = "name: CI\non:\n  pull_request_target:\njobs:\n  build:\n    runs-on: ubuntu\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n";
-        let pipeline = Pipeline {
-            provider: Provider::GitHubActions,
-            jobs: vec![crate::models::Job {
-                reusable_workflow: None,
-                id: "build".to_string(),
-                name: None,
-                depends_on: vec![],
-                steps: vec![crate::models::Step {
-                    uses: Some("actions/checkout@v4".to_string()),
-                    with_inputs: Some(
-                        serde_yaml::from_str("ref: ${{ github.event.pull_request.head.sha }}")
-                            .unwrap(),
-                    ),
-                    ..Default::default()
-                }],
-                env: vec![],
-                container_image: None,
-                service_images: vec![],
-                timeout_minutes: None,
-                rules: vec![],
-            }],
-            env: vec![],
-            source: source.to_string(),
-            is_reusable: false,
-            workflow_call_inputs: vec![],
-            workflow_call_secrets: vec![],
-            workflow_rules: vec![],
-        };
-        let issues = audit(&pipeline).unwrap();
-        assert!(!issues
-            .iter()
-            .any(|i| i.rule_code == Some(rule_codes::PR_TARGET_INSECURE)));
+    fn test_pr_target_checking_out_the_pr_head_branch_warns() {
+        assert_eq!(
+            pr_target_checkout(Some("ref: ${{ github.event.pull_request.head.ref }}")).len(),
+            1
+        );
+        assert_eq!(
+            pr_target_checkout(Some("ref: ${{ github.head_ref }}")).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn test_pr_target_checking_out_the_merge_commit_warns() {
+        assert_eq!(
+            pr_target_checkout(Some("ref: refs/pull/${{ github.event.number }}/merge")).len(),
+            1
+        );
+        assert_eq!(
+            pr_target_checkout(Some(
+                "ref: ${{ github.event.pull_request.merge_commit_sha }}"
+            ))
+            .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn test_pr_target_checking_out_the_fork_repository_warns() {
+        let with = "repository: ${{ github.event.pull_request.head.repo.full_name }}\nref: ${{ github.event.pull_request.head.ref }}";
+        assert_eq!(pr_target_checkout(Some(with)).len(), 1);
+    }
+
+    #[test]
+    fn test_pr_target_checkout_of_the_base_branch_is_ok() {
+        // no `ref:` gets the base branch, which is trusted code
+        assert!(pr_target_checkout(None).is_empty());
+        assert!(pr_target_checkout(Some("fetch-depth: 0")).is_empty());
+    }
+
+    #[test]
+    fn test_pr_target_checkout_of_a_fixed_ref_is_ok() {
+        assert!(pr_target_checkout(Some("ref: main")).is_empty());
+        assert!(
+            pr_target_checkout(Some("ref: ${{ github.event.repository.default_branch }}"))
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn test_pr_target_advice_does_not_recommend_the_pr_head() {
+        let found = pr_target_checkout(Some("ref: ${{ github.event.pull_request.head.sha }}"));
+        let advice = found[0].suggestion.as_deref().unwrap_or_default();
+        assert!(!advice.contains("Add 'ref:"), "{advice}");
+        assert!(advice.contains("pull_request"), "{advice}");
     }
 
     #[test]

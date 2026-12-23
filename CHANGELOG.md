@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- PC023 (`pull_request_target`) had the check backwards. It warned about a plain `actions/checkout`, which gets the
+  base branch and is trusted code, and it accepted a checkout of the pull request's own code. That is the
+  dangerous form: the job has the base repository's secrets and a token that can write, and a later step can run
+  what the pull request wrote. Its advice even told the reader to add `ref: ${{ github.event.pull_request.head.sha }}`.
+  PC023 now warns when a checkout's `ref:` or `repository:` names the pull request's head commit or branch
+  (`github.event.pull_request.head.*`, `github.head_ref`), its merge commit, a `refs/pull/...` ref or the head
+  repository, and leaves base-branch and fixed-ref checkouts alone. The warning and `pipechecker --explain PC023`
+  now say to use the `pull_request` trigger for pull request code. A ref that reaches the checkout through `env:`
+  or another indirection is not recognised, and neither is a checkout made inside a `run:` step (`gh pr checkout`,
+  a `git fetch` of a pull ref); 2 of the 244 corpus files do that. The general reminder for a `pull_request_target` workflow with no
+  checkout at all is unchanged. On the 244 workflows in the local corpus that mention `pull_request_target`, the 71
+  plain-checkout warnings are gone and 11 warnings for checkouts of the pull request's code in 5 files are new
+  (each checked against its source file); the 163 general reminders stay.
+
+### Documentation
+
+- The write-up of `pipechecker why` now describes the shipped command: rule diagnostics plus a learned linear
+  model that reads the first failed step, not only the plain linear classifier of 0.7.0. On a fourth set of 120 failed
+  jobs it answered 88 correctly (73.3%) against a gate of 84 (70%). The labels are AI-assigned (see
+  [ml/results/why_hybrid_fourth.txt](ml/results/why_hybrid_fourth.txt)).
+
 ## [0.7.2] - 2026-12-20
 
 `pipechecker why` reads logs from `gh`, and the dashboard can explain a pasted log.
