@@ -243,7 +243,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 .dnode{border:2px solid var(--line);border-radius:var(--r);background:var(--code);padding:6px 10px;min-width:0;scroll-margin-bottom:8px}
 .dnode b{display:block}
 .dnode small{display:block;color:var(--muted)}
-.dbranch{font-weight:750;padding-bottom:5px}
+.dbranch{font-weight:750;padding-bottom:2px}
 .dline{position:relative;height:17px;--c:var(--muted)}
 .dline::before,.dline::after{content:'';position:absolute}
 .dline i{position:absolute;bottom:0;border:5px solid transparent;border-bottom:0;border-top:7px solid var(--c);transform:translateX(-50%)}
@@ -268,8 +268,8 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 #distill [data-stage]{transition:opacity .3s}
 #distill [data-stage]:not(.lit){opacity:.12}
 #distill .dnode.now{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
-.dnet{display:block;width:100%;max-width:240px;margin:4px auto 0;font:10px var(--font)}
-.dbars{list-style:none;padding:0;margin-top:5px;display:flex;flex-direction:column;gap:1px;text-align:left;font-size:.82em;line-height:1.3}
+.dnet{display:block;width:100%;max-width:220px;margin:2px auto 0;font:10px var(--font)}
+.dbars{list-style:none;padding:0;margin-top:5px;display:flex;flex-direction:column;text-align:left;font-size:.82em;line-height:1.15}
 .dbar{display:grid;grid-template-columns:6.4em minmax(0,1fr) 2.9em;gap:6px;align-items:center;padding:0 4px;border:1.5px solid transparent;border-radius:5px}
 .dbar i{display:block;height:.7em;border-radius:3px;background:var(--muted);opacity:.55}
 .dbar.best{font-weight:750}
@@ -637,7 +637,7 @@ function dBuild(d){const body=$('#distillBody'),s=d.student,t=d.teacher,T=s.temp
   const ctl=h('div','dctl');[['dReplay','▶ Replay'],['dStep','Step']].forEach(([id,text])=>{const x=h('button','btn ghost',text);x.id=id;ctl.append(x)});
   const say=h('p','muted');say.id='dSay';say.setAttribute('aria-live','polite');ctl.append(say);
   const key=h('div','dkey');[['','what a model reads and answers'],['t','training only']].forEach(([c,text])=>{const x=h('span','');x.append(h('i',c),text);key.append(x)});key.append(h('span','','Outlined row: the label'),h('span','',"The bars are the finished models' answers"));
-  const flows=sec('How the big model taught the small one',ctl,key,h('div','dflow'));
+  const flows=sec('How the big model taught the small one',ctl,h('div','dflow'),key);
   /* training */
   const code=d.code.map(c=>{const x=h('details',''),sum=h('summary','',c.title),src=h('div','code dsrc'),lines=c.text.split('\n');sum.append(h('span','',`${c.file}, lines ${c.start} to ${c.start+lines.length-1}`));src.tabIndex=0;src.setAttribute('aria-label',c.file);
     lines.forEach((text,i)=>{const row=h('div','ln');row.append(h('span','no',String(c.start+i)),h('code','',text));src.append(row)});x.append(sum,src);return x});
