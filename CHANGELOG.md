@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-23
+
+The dashboard shows a recorded teacher and student experiment that did not ship, and PC023 now warns about the dangerous
+checkout instead of the safe one.
+
+### Added
+
+- The dashboard (`pipechecker gui`) has an **Experiment: big model → small model** button. It opens a recorded research
+  run for `pipechecker why`: a CodeBERT teacher of about 125M parameters used to train a student of about 2.1M, with log
+  excerpts, both models' answers, the training loss, the training code and the test scores. Both models missed their
+  quality gates and neither ships; `pipechecker why` still uses rules and linear models. Nothing in the dialog runs
+  live. The student never reads the teacher's output: the teacher's probabilities entered the training loss only. This
+  big model never fed the secret detector (PC006).
+
 ### Fixed
 
 - PC023 (`pull_request_target`) had the check backwards. It warned about a plain `actions/checkout`, which gets the

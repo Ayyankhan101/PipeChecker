@@ -167,7 +167,7 @@ Round 1 numbers above (numpy, hashed features) are kept as the from-scratch base
 | Reusable-workflow calls (job-level `uses:`) flagged PC003, PC011, PC013 | 946 jobs; the MLP reproduced it at F1 0.99 | fixed |
 | Local actions (`uses: ./path`) flagged PC009 | 1574 of 1578 PC009 hits | fixed (90 hits remain) |
 | PC008 depended on job order; env declared in one job hid undeclared use in another | same linter run twice gave different labels on 20 jobs | fixed |
-| PC023 treats any `ref:` as safe, including `head.sha` | read from source, not found by ML | fixed after 0.7.2: a checkout of the pull request's code is flagged, a plain checkout (base branch) is not; a checkout inside a `run:` step is still not seen |
+| PC023 treats any `ref:` as safe, including `head.sha` | read from source, not found by ML | fixed in 0.7.3: a checkout of the pull request's code is flagged, a plain checkout (base branch) is not; a checkout inside a `run:` step is still not seen |
 
 ### Does a second opinion catch linter misses? (`audit.py`, `audit_judge.py`)
 
@@ -723,6 +723,8 @@ validation results. With the local data and weights, run `python3 -I ml/why/eval
 reference cases. `cargo test --locked rust_matches_python` checks the Rust excerpt, sparse feature indices and
 values, and all eight probabilities against Python within `1e-5`. The held-out scores measure the classifier.
 The CLI also marks weak evidence as unsure and leaves clearly successful excerpts unclassified.
+
+`python3 -I ml/why/export_distill.py`, run after `evaluate.py`, writes `src/gui/distill.json`: the recorded teacher and student run that the dashboard's **Experiment: big model → small model** dialog shows.
 
 ### Hybrid follow-up
 
