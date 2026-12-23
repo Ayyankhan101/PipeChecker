@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 from evaluate import counts, macro_f1  # noqa: E402
+from features import WIDTH  # noqa: E402
 from keywords import KINDS  # noqa: E402
 from teacher import MODEL  # noqa: E402
 from train_small import STUDENT, TEACHER, examples, matrix, predict_student  # noqa: E402
@@ -33,7 +34,10 @@ SOURCE = {
     "url": "https://zenodo.org/records/3632351",
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
-    "changes": "lines picked from each log, each cut to 200 characters; failure-kind label added by AI",
+    # Everything clean.py and the line picker do to a LogChunks log.
+    "changes": "Kept only the picked lines of each log and their neighbours, removed colour and other terminal control "
+               "codes, text overwritten by carriage returns, timestamps and Travis fold and timing markers, replaced "
+               f"invalid bytes, cut each line to {WIDTH} characters and added a failure-kind label assigned by AI.",
 }
 # An excerpt with an e-mail address or a token-shaped string is never shown.
 PRIVATE = re.compile(

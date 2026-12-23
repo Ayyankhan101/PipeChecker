@@ -24,7 +24,7 @@
   "url": "https://zenodo.org/records/3632351",
   "license": "CC BY 4.0",
   "license_url": "https://creativecommons.org/licenses/by/4.0/",
-  "changes": "lines picked from each log, each cut to 200 characters; failure-kind label added by AI"
+  "changes": "Kept only the picked lines of each log and their neighbours, removed colour and other terminal control codes, text overwritten by carriage returns, timestamps and Travis fold and timing markers, replaced invalid bytes, cut each line to 200 characters and added a failure-kind label assigned by AI."
  },
  "teacher": {
   "name": "CodeBERT base",
