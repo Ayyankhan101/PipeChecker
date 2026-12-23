@@ -124,6 +124,28 @@ group('experiment dialog', (t) => {
     }
   });
 
+  it('opens each excerpt at its end, counts the lines shown and explains `nl` lines', async () => {
+    await open(t.page);
+    const box = t.page.locator('#distill .dx');
+    const fromEnd = () => box.evaluate((x) => x.scrollHeight - x.clientHeight - x.scrollTop);
+    const atEnd = async (what) => assert.ok((await fromEnd()) <= 1, `${what}: the box is not at the end of the excerpt`);
+    await atEnd('on first open');
+    await box.evaluate((x) => (x.scrollTop = 0));
+    await t.page.keyboard.press('Escape');
+    await t.page.waitForSelector('#distill', { state: 'hidden' });
+    await open(t.page);
+    await atEnd('on opening again');
+    for (const e of doc.examples) {
+      await choose(t.page, e.id);
+      await atEnd(e.id);
+      const lines = e.excerpt.replace(/^\n+/, '').replace(/\n$/, '').split('\n');
+      assert.match(await t.page.textContent('#distill .dxh'), new RegExp(`\\(${lines.length} lines,`), e.id);
+      assert.equal(await t.page.isVisible('#distill .dnl'), lines.includes('nl'), e.id);
+    }
+    await choose(t.page, doc.examples.find((e) => e.excerpt.split('\n').includes('nl')).id);
+    assert.equal(await t.page.textContent('#distill .dnl'), 'nl lines are in the original log.');
+  });
+
   it('feeds the training signal back only for logs the student learned from', async () => {
     await open(t.page);
     const loss = t.page.locator('#distill .dloss');
@@ -133,10 +155,15 @@ group('experiment dialog', (t) => {
     assert.ok((await loss.textContent()).includes(`${doc.student.a} × match the label`));
     assert.ok(await back.isVisible());
     assert.ok((await back.textContent()).includes("adjusts the student's weights"));
+    assert.equal(await t.page.$eval('#distill .dadjust', (x) => x.parentElement.classList.contains('drail')), true);
+    const label = await back.boundingBox();
+    const node = await t.page.locator('#distill .dweights').boundingBox();
+    assert.ok(label.x >= node.x + node.width && label.height > 3 * label.width, `not a vertical label beside the network: ${JSON.stringify(label)}`);
     assert.equal(await t.page.$eval('#distill .dflow', (x) => x.classList.contains('broken')), false);
     await choose(t.page, unseen()[0].id);
     assert.ok((await loss.textContent()).includes('training is over: the student answers alone'));
-    assert.equal(await back.isVisible(), false);
+    assert.equal(await back.count(), 0);
+    assert.equal(await t.page.$eval('#distill .dweights', (x) => x.firstElementChild.tagName), 'B', 'an empty band above the title');
     assert.equal(await t.page.$eval('#distill .dflow', (x) => x.classList.contains('broken')), true);
     assert.equal(await t.page.$eval('#distill .dloss', (x) => getComputedStyle(x).borderTopStyle), 'dashed');
   });
@@ -204,9 +231,23 @@ group('experiment dialog', (t) => {
       doc.test.gain_interval[1].toFixed(3),
     ])
       assert.ok(text.includes(part), `the verdict lacks: ${part}`);
+    assert.ok((await t.page.textContent('#distillBody')).includes(
+      'the six kinds with at least 10 GitHub test logs, fixed before testing; timeout and permission are left out',
+    ));
     const note = await t.page.textContent('#distill .dseed');
     for (const part of [`seed ${doc.test.seed_shown}`, doc.test.seed_shown_github_macro_f1.toFixed(3), doc.test.seed_shown_logchunks_macro_f1.toFixed(3)])
       assert.ok(note.includes(part), note);
+  });
+
+  // The verdict and the banner are fixed sentences. If the run changes, these fail and the words must be rewritten.
+  it('serves numbers that bear out the fixed wording', () => {
+    const f1 = (model, set) => doc.results.find((r) => r.model === model)[set].macro_f1;
+    assert.ok(f1('teacher', 'github') < f1('linear classifier', 'github'), 'the teacher is not below the linear classifier on GitHub');
+    assert.ok(f1('teacher', 'logchunks') > f1('linear classifier', 'logchunks'), 'the teacher is not above the linear classifier on LogChunks');
+    const [low, high] = doc.test.gain_interval;
+    assert.ok(low < 0 && high > 0, 'the interval of the gain does not include zero');
+    assert.equal(doc.test.credited, 'yes');
+    assert.deepEqual(doc.gates, { teacher: 'FAIL', student: 'FAIL' });
   });
 
   it('credits LogChunks and says what was changed', async () => {
@@ -252,6 +293,13 @@ for (const colorScheme of ['light', 'dark']) {
         const body = document.querySelector('#distillBody');
         return body.scrollWidth <= body.clientWidth;
       }), 'an open code block widens the dialog');
+    });
+
+    it('keeps the arrow label clear of the network box', async () => {
+      await open(t.page);
+      const label = await t.page.locator('#distill .dadjust').boundingBox();
+      const node = await t.page.locator('#distill .dweights').boundingBox();
+      assert.ok(label.x >= node.x + node.width && label.x + label.width <= 390, JSON.stringify({ label, node }));
     });
 
     it('never hides the current step under the controls, also when the walk restarts', async () => {
