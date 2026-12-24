@@ -164,3 +164,12 @@ pull request without the user's yes. If nothing ships, record the result in `ml/
   Not scored yet.
 - Transfer set (`ml/data/secrets/transfer.jsonl`): 50,000 rows, SHA-256
   `2ff73e460886dc377b7fd56748034bb59b0a9993fd31e652f15c761fe0bfd4de`, built before any teacher had scored anything.
+- Teachers: `f0-lr2e-05-e2-s0` and `f1-lr2e-05-e2-s0`. Learning rate 2e-5 was chosen on fold 0 (development score
+  0.9958, against 0.9955 at 5e-5).
+- Development go/no-go for Big: **FAIL** (`ml/results/secret_distill_teacher.json`). The teacher catches 0.9337 of
+  held-out providers' secrets against the shipped detector's 0.9307 (needed: 0.02 more), with 6 providers better and
+  8 worse. So the Big arm is not run, and more work on it needs the user's yes.
+- Candidates, recorded before anything had scored F (all ten seeds of each arm are in
+  `ml/results/secret_distill_seeds_<arm>.json`):
+  - alone: seed 3, SHA-256 `1884ae48103eb47cab41739bd343bbe7323deb7f37faec97f879af04a3f78d80`
+  - self: seed 0, SHA-256 `69f4a04fe5b68fa09f7af55c2c1bcbb742f8c153eef112373635d8eca7a9e345`
