@@ -273,7 +273,8 @@ pub fn proof() -> Value {
     json!({ "evidence": evidence, "exam": exam(), "presets": presets })
 }
 
-/// The recorded teacher-to-student experiment for `pipechecker why`; neither model ships.
+/// The recorded teacher-to-student experiment for `pipechecker why`, which uses neither model. The teacher is not
+/// in the program; the student is, only for the dashboard's "Try it" tab (`why::student`).
 /// Written by `ml/why/export_distill.py`.
 pub fn distill() -> Value {
     serde_json::from_str(DISTILL).unwrap_or(Value::Null)

@@ -62,17 +62,17 @@ group('experiment dialog', (t) => {
     assert.equal(await t.page.textContent('#distillBtn'), 'Experiment: big model → small model');
     assert.equal(await t.page.evaluate(() => document.querySelector('#distillBtn').previousElementSibling.id), 'evBtn');
     await open(t.page);
-    // the title stays on screen at every scroll position, so it must say by itself that this is a recording
-    assert.equal(await t.page.textContent('#distillT'), 'Recorded experiment, not shipped: a big model teaching a small one');
+    // the title stays on screen at every scroll position, so it must say by itself that `why` does not use this
+    assert.equal(await t.page.textContent('#distillT'), 'Experiment, not used by pipechecker why: a big model teaching a small one');
     const banner = t.page.locator('#distillBody > :first-child');
     const text = await banner.textContent();
     for (const part of [
-      'Research experiment, not part of PipeChecker.',
-      `trained ${doc.recorded.trained}, scored ${doc.recorded.scored}`,
-      'nothing here runs live and neither model is inside this program.',
-      'Both missed their quality gates.',
-      'pipechecker why uses rules and linear models.',
-      'its own 64-neuron network and 200 trees and never used this big model.',
+      'Research experiment.',
+      'pipechecker why does not use it: it uses rules and linear models.',
+      `This explanation is a recorded run (trained ${doc.recorded.trained}, scored ${doc.recorded.scored}) and nothing in it runs live.`,
+      'Both models missed their quality gates.',
+      'The big model is not inside this program; the small one is, only so that the Try it tab can run it.',
+      'The secret check uses its own 64-neuron network and 200 trees and never used this big model.',
     ])
       assert.ok(text.includes(part), `the banner lacks: ${part}`);
     const box = await banner.boundingBox();

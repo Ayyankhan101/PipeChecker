@@ -387,7 +387,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 </div></dialog>
 
 <dialog id="distill" aria-labelledby="distillT"><div class="dlg">
-  <header><b id="distillT">Recorded experiment, not shipped: a big model teaching a small one</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
+  <header><b id="distillT">Experiment, not used by pipechecker why: a big model teaching a small one</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
   <div class="in" id="distillBody"></div>
 </div></dialog>
 
@@ -566,7 +566,7 @@ function ev(p){const e=p.evidence,x=p.exam,b=$('#evBody');b.replaceChildren();co
   if(e.tried)triedSection(e.tried,sec);
   }
 
-/* the experiment dialog: a recorded teacher and student run from /api/distill. Nothing here runs a model, and log text only ever goes in as text */
+/* the experiment dialog: a recorded teacher and student run from /api/distill. The explanation runs no model, and log text only ever goes in as text */
 const DSTEPS=6;
 let dAt=DSTEPS,dTimers=[];
 const dPct=v=>v<.005?'<1%':Math.round(v*100)+'%',dNum=v=>v.toLocaleString('en-US'),dSigned=v=>(v<0?'−':'+')+Math.abs(v).toFixed(3);
@@ -626,7 +626,7 @@ function dPick(d,i){const e=d.examples[i],learned=e.group==='training',steps=dSt
 function dBuild(d){const body=$('#distillBody'),s=d.student,t=d.teacher,T=s.temperature,b=+(1-s.a).toFixed(2),by=Object.fromEntries(d.results.map(r=>[r.model,r]));
   const sec=(title,...kids)=>{const x=h('section','dsec');x.append(h('h3','',title),...kids);return x};
   const para=(cls,...kids)=>{const x=h('p',cls);x.append(...kids);return x};
-  const banner=para('dbanner',h('b','','Research experiment, not part of PipeChecker.'),` A recorded run (trained ${d.recorded.trained}, scored ${d.recorded.scored}): nothing here runs live and neither model is inside this program. Both missed their quality gates. `,h('code','','pipechecker why'),' uses rules and linear models. The secret check uses its own 64-neuron network and 200 trees and never used this big model.');
+  const banner=para('dbanner',h('b','','Research experiment.'),' ',h('code','','pipechecker why'),` does not use it: it uses rules and linear models. This explanation is a recorded run (trained ${d.recorded.trained}, scored ${d.recorded.scored}) and nothing in it runs live. Both models missed their quality gates. The big model is not inside this program; the small one is, only so that the Try it tab can run it. The secret check uses its own 64-neuron network and 200 trees and never used this big model.`);
   /* pick a log */
   const picks=h('div','dpicks');
   [['training','Logs the student learned from'],['unseen','Logs neither had seen']].forEach(([group,title])=>{const col=h('div',''),list=h('div','dlist');col.setAttribute('role','group');col.setAttribute('aria-label',title);

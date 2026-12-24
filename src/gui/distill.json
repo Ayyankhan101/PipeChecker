@@ -30,6 +30,7 @@
   "name": "CodeBERT base",
   "parameters": 124651784,
   "seeds": 3,
+  "layers": 12,
   "validation_macro_f1": [
    0.384,
    0.279,
@@ -49,7 +50,8 @@
   "a": 0.8,
   "dropout": 0.0,
   "train_logs": 3710,
-  "unlabelled_logs": 3021
+  "unlabelled_logs": 3021,
+  "threshold": 0.388298
  },
  "results": [
   {
