@@ -220,8 +220,27 @@ group('try it tab', (t) => {
     await t.page.keyboard.type('x');
     assert.equal(await t.page.locator('#tryBody [data-bars=big]').count(), 0);
     assert.ok((await t.page.textContent('#tryBig')).includes(CANNOT));
+    // the small model has not read the edited text: nothing of its last answer may stay on screen
+    const unrun = async (what) => {
+      await assertCleared(t.page, what);
+      assert.equal(await say(t.page), '', what);
+      assert.equal(await t.page.textContent('#tryLit'), '– lit by this text', what);
+    };
+    await unrun('after an edit');
     await t.page.keyboard.press('Backspace');
     assert.deepEqual(await bars(t.page, 'big'), doc.examples[0].teacher.map(pct));
+    // a reply still on its way when the box is edited is not painted
+    await t.page.route('**/api/student', async (r) => {
+      await new Promise((done) => setTimeout(done, 600));
+      await r.continue();
+    });
+    const late = t.page.waitForResponse((r) => r.url().endsWith('/api/student'));
+    await chip(t.page, 0);
+    await t.page.focus('#tryText');
+    await t.page.keyboard.type('y');
+    await late;
+    await t.page.waitForTimeout(900);
+    await unrun('a late reply');
   });
 
   it('nothing to count, too long and server errors clear the drawing', async () => {

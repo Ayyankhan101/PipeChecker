@@ -764,7 +764,9 @@ function tBigNet(d){const n=d.kinds.length,svg=se('svg',{viewBox:'0 0 300 62',ro
 function tBuild(d){const s=d.student,t=d.teacher,[slots,units]=s.layers,n=d.kinds.length;
   const el=(tag,id,cls)=>{const x=h(tag,cls);x.id=id;return x};
   const text=el('textarea','tryText'),run=el('button','tryRun','btn');text.rows=3;text.spellcheck=false;text.placeholder='Type a log line, then press Enter';text.setAttribute('aria-label','Log text');run.textContent='Run';
-  text.oninput=()=>tBig(d);run.onclick=()=>tRun(d);
+  run.onclick=()=>tRun(d);
+  /* edited text has no answer until it is run: empty the small model and drop a reply still on its way */
+  text.oninput=()=>{tSeq++;tPaint(d,null,'','');$('#tryLit').textContent='– lit by this text';tBig(d)};
   text.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();tRun(d)}};
   const put=value=>{text.value=value;text.scrollTop=text.scrollHeight;tBig(d);tRun(d)};
   const input=h('div','tin');input.append(text,run);
