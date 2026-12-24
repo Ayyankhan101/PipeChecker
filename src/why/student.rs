@@ -64,7 +64,7 @@ pub(crate) fn predict(text: &str) -> Option<Prediction> {
         *unit = (*unit * scale + bias).max(0.0);
     }
     let mut scores = [0.0; CLASSES];
-    for (&unit, row) in hidden.iter().zip(q2.chunks_exact(CLASSES)) {
+    for (&unit, row) in hidden.iter().zip(q2.as_chunks::<CLASSES>().0) {
         add(&mut scores, row, unit);
     }
     for (score, (scale, bias)) in scores.iter_mut().zip(floats(s2).zip(floats(b2))) {
