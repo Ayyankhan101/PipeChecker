@@ -6,8 +6,10 @@ PipeChecker's hardcoded-secret rule (PC006) combines exact rules with a small ne
 
 1. **Exact rules** (`clearly_not_secret`) skip values that cannot be credentials: empty, `${{ ... }}` references,
    booleans and null words, numbers, versions (`v1.2.3-rc1`), relative paths, text with whitespace or a leading dash
-   (command-line flags, globs, regexes, config snippets; PEM keys and `Basic`/`Bearer` headers are exempt), and git or
-   checksum hashes under keys that name a hash (`COMMIT`, `SHA256`, `rev`, ...).
+   (command-line flags, globs, regexes, config snippets; PEM keys and `Basic`/`Bearer` headers are exempt), database
+   addresses whose password is only a variable (`mysql://app:$DB_PASSWORD@db/app`; a literal password, a long token as
+   the username, a literal secret parameter or a second address in the same value is still judged), and git or checksum
+   hashes under keys that name a hash (`COMMIT`, `SHA256`, `rev`, ...).
 2. **Network and forest** (`src/auditors/secret_model.rs`, `src/auditors/trees.rs`) score the remaining `(key, value)`
    pairs from `env:` blocks and `with:` action inputs; the score is the average of their two logits.
 3. **Policy:** flag when the original name-based heuristic is suspicious *and* the score is at least `confirm_threshold`

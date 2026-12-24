@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   terms ("learned numbers" for parameters, "mismatch score" for loss, "expected answer" for label). The proof of how
   the model was trained keeps its exact terms, and every number and limit is unchanged.
 
+### Fixed
+
+- With the learned detector on (the default), the secret check (PC006) no longer flags a database address whose
+  password is only a variable, such as `mysql://app:$DB_PASSWORD@db/app`. A variable is `${name}`, or `$NAME` in
+  capitals. A literal password, a long token as the username, a literal secret parameter (`?password=`, `;password=`)
+  or a second address in the same value is judged as before. On 4,064 real CI files this removed 5 of 11 false alarms
+  and kept all 10 real credentials. The rule was written after reading those files, so it has not been measured on new
+  ones. The learned models did not change.
+
 ## [0.7.3] - 2026-12-24
 
 The dashboard shows a recorded teacher and student experiment that did not ship, and PC023 now warns about the dangerous

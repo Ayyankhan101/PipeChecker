@@ -525,8 +525,9 @@ fn scan_yaml_for_secrets(
 
 /// Check if a key-value pair looks like it might be a hardcoded secret
 /// Values that cannot be a hardcoded credential, decided by exact rules: empty, a `${{ ... }}` reference,
-/// a boolean/null word, a number, a version such as `v1.2.3` or `20.11-rc1`, a relative path, or text that
-/// contains whitespace or starts with a dash (flags, globs, regexes, config snippets).
+/// a boolean/null word, a number, a version such as `v1.2.3` or `20.11-rc1`, a relative path, text that
+/// contains whitespace or starts with a dash (flags, globs, regexes, config snippets), or a database address whose
+/// password is only a variable.
 /// Applied before the learned scorer so the network only judges values that could really be secrets.
 pub fn clearly_not_secret(key: &str, value: &str) -> bool {
     exact_skip_reason(key, value).is_some()
@@ -534,7 +535,7 @@ pub fn clearly_not_secret(key: &str, value: &str) -> bool {
 
 /// Why the exact rules rule `value` out as a credential, as a short machine-readable code, or `None` when the value
 /// has to be judged by the learned scorer. Codes: `empty`, `reference`, `word`, `number`, `version`, `path`, `text`,
-/// `pattern`, `public`, `descriptive`, `fingerprint`.
+/// `pattern`, `variable`, `public`, `descriptive`, `fingerprint`.
 pub fn exact_skip_reason(key: &str, value: &str) -> Option<&'static str> {
     let v = value.trim();
     if v.is_empty() {
@@ -568,6 +569,9 @@ pub fn exact_skip_reason(key: &str, value: &str) -> Option<&'static str> {
     }
     if is_pattern(v) {
         return Some("pattern");
+    }
+    if is_database_address_with_variable_password(v) {
+        return Some("variable");
     }
     if is_public_by_form(key, v) {
         return Some("public");
@@ -606,6 +610,75 @@ fn is_pattern(v: &str) -> bool {
                     c,
                     '^' | '$' | '|' | '.' | '*' | '+' | '?' | '(' | ')' | '\\' | '_' | '-'
                 )
+        })
+}
+
+/// A database address whose password is only a variable (`mysql://app:$DB_PASSWORD@db/app`) has no password to leak.
+/// A literal password, a long token in the username place, a literal secret parameter (`?password=`, `;password=`) or
+/// a second address in the same value is judged as before. The path is not looked at. Found by reading false alarms on
+/// GitLab CI files.
+fn is_database_address_with_variable_password(v: &str) -> bool {
+    const DATABASES: [&str; 11] = [
+        "mysql",
+        "mariadb",
+        "postgres",
+        "postgresql",
+        "mongodb",
+        "redis",
+        "rediss",
+        "sqlserver",
+        "mssql",
+        "clickhouse",
+        "cockroachdb",
+    ];
+    let Some((scheme, rest)) = v.split_once("://") else {
+        return false;
+    };
+    // `jdbc:postgresql`, `postgresql+psycopg2` and `mongodb+srv` name the same databases
+    let scheme = scheme.to_ascii_lowercase();
+    let scheme = scheme.strip_prefix("jdbc:").unwrap_or(&scheme);
+    if !DATABASES.contains(&scheme.split('+').next().unwrap_or("")) {
+        return false;
+    }
+    // a second address in the same value could carry a literal password
+    if rest.contains("://") {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#', ';']).next().unwrap_or("");
+    let userinfo = authority
+        .rsplit_once('@')
+        .and_then(|(userinfo, _host)| userinfo.split_once(':'));
+    // the username must be a variable or a name: a long token there is still judged
+    if !userinfo.is_some_and(|(user, password)| {
+        is_variable(password) && (is_variable(user) || looks_like_a_name(user))
+    }) {
+        return false;
+    }
+    rest[authority.len()..]
+        .split(['/', '?', '&', ';', '#'])
+        .filter_map(|pair| pair.split_once('='))
+        .all(|(name, value)| {
+            let name = name.to_ascii_lowercase();
+            is_variable(value)
+                || !["pass", "pwd", "secret", "token", "key"]
+                    .iter()
+                    .any(|w| name.contains(w))
+        })
+}
+
+/// `$NAME` or `${name}` and nothing else; a name does not start with a digit. Without braces it must be in capitals, as
+/// CI variables are written, so that a password such as `$ecret99` is not taken for one.
+fn is_variable(s: &str) -> bool {
+    let braced = s.strip_prefix("${").and_then(|r| r.strip_suffix('}'));
+    let Some(name) = braced.or_else(|| s.strip_prefix('$')) else {
+        return false;
+    };
+    name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| {
+            c.is_ascii_digit()
+                || c == '_'
+                || c.is_ascii_uppercase()
+                || (braced.is_some() && c.is_ascii_lowercase())
         })
 }
 
@@ -993,6 +1066,50 @@ mod tests {
                 exact_skip_reason(key, value).is_none(),
                 "{key}: {:?}",
                 exact_skip_reason(key, value)
+            );
+        }
+    }
+
+    #[test]
+    fn a_database_address_with_a_variable_password_holds_no_credential() {
+        for (key, value) in [
+            ("DATABASE_URL", "mysql://app:$DB_PASSWORD@db:3306/app"),
+            (
+                "TESTS_DATABASE_URL",
+                "mysql://$DB_USER:$DB_PASSWORD@mysql/app?server_version=8.0",
+            ),
+            (
+                "DATABASE_URL",
+                "postgresql+psycopg2://app:${DB_PASSWORD}@db/app",
+            ),
+            (
+                "SPRING_DATASOURCE_URL",
+                "jdbc:postgresql://app:${db_password}@db:5432/app",
+            ),
+            ("REDIS_URL", "redis://:$REDIS_PASSWORD@redis:6379/0"),
+        ] {
+            assert_eq!(exact_skip_reason(key, value), Some("variable"), "{value}");
+            // nothing inside it raises the alarm either
+            let seen = explain_value(key, value, "env", true);
+            assert!(!seen.flagged, "{value}: {}", seen.path);
+        }
+        // anything literal is judged as before
+        for value in [
+            "mysql://app:Qw8Lm3Zx7Kp2Vr9T@db/app",
+            "mysql://app:$ecretPass99@db/app",
+            "mysql://app:${DB_PASSWORD:-Qw8Lm3Zx7Kp2}@db/app",
+            "mysql://app:$DB_PASSWORD-Qw8Lm3Zx7@db/app",
+            "mysql://app:$DB_PASSWORD@db/app?password=Qw8Lm3Zx7Kp2Vr9T",
+            "https://app:$TOKEN@example.com/hook/Qw8Lm3Zx7Kp2Vr9TnB4cHj6Y",
+            "jdbc:sqlserver://app:$DB_PASSWORD@db;password=Qw8Lm3Zx7Kp2Vr9T",
+            "mysql://app:$DB_PASSWORD@db,mysql://app:Qw8Lm3Zx7Kp2Vr9T@replica/app",
+            "mysql://app:$9QW8LM3ZX7KP2@db/app",
+            "redis://Qw8Lm3Zx7Kp2Vr9TnB4cHj6YzA1:$REDIS_PASSWORD@cache:6379/0",
+        ] {
+            assert_ne!(
+                exact_skip_reason("DATABASE_URL", value),
+                Some("variable"),
+                "{value}"
             );
         }
     }

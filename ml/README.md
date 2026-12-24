@@ -835,7 +835,11 @@ thresholds by one rule; each version is the best of ten seeds on development dat
 - Lowering the shipped thresholds to the rule's values takes real-file false alarms from 11 to 30. The generated
   look-alikes did not predict this.
 - 5 of the shipped detector's 11 false alarms on real files are database URLs whose password is a variable (`$VAR`).
-  An exact filter could remove them.
+  An exact filter now skips them (added after the experiment; no model changed). Same 4,064 files: 16 flags instead
+  of 21, all 10 real credentials kept, 6 false alarms instead of 11. The filter was written after reading these very
+  false alarms, so the 4,064 files show that it does what it was written to do, not how often it will help on new
+  files. On the 79,799 rows of `dataset.jsonl` and `fresh_test.jsonl` no verdict changed; no address there matches the
+  filter, so those rows only show that no labelled secret is newly skipped.
 
 Limits: the same AI wrote the exam, the practice strings and the training code; recall on generated formats is not the
 share of real leaks caught; the teacher's pretraining has probably seen vendor prefixes. One departure from the written
