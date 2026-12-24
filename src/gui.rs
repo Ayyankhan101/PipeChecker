@@ -21,6 +21,8 @@ const PAGE: &str = include_str!("gui/index.html");
 const SAMPLES: &str = include_str!("gui/samples.json");
 const MAX_HEADER: usize = 16 * 1024;
 const MAX_BODY: usize = 1024 * 1024;
+/// Characters `/api/student` reads.
+const MAX_STUDENT_TEXT: usize = 4000;
 
 pub struct Server {
     listener: TcpListener,
@@ -458,6 +460,27 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 Err(e) => Response::error(500, &e.to_string()),
             }
         }
+        // The experiment's small model on typed text; `why` never uses it. The text is neither stored nor logged.
+        ("POST", "/api/student") => {
+            let Some(text) =
+                json_body(&req.body).and_then(|v| v.get("text")?.as_str().map(str::to_string))
+            else {
+                return Response::error(400, "\"text\" must be a string");
+            };
+            if text.chars().count() > MAX_STUDENT_TEXT {
+                return Response::error(400, "\"text\" is longer than 4,000 characters");
+            }
+            let answer = crate::why::student::predict(&text);
+            Response::json(
+                200,
+                &serde_json::json!({
+                    "kinds": crate::why::student::kinds(),
+                    "probabilities": answer.as_ref().map(|a| a.probabilities),
+                    "hidden": answer.as_ref().map(|a| &a.hidden),
+                    "features": answer.as_ref().map_or(&[][..], |a| &a.features),
+                }),
+            )
+        }
         ("POST", "/api/lab") => {
             let Ok(v) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
                 return Response::error(400, "body must be JSON");
@@ -539,7 +562,8 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
             "/" | "/api/health" | "/api/samples" | "/api/files" | "/api/file" | "/api/audit"
             | "/api/proof" | "/api/lab" | "/api/brain" | "/api/library" | "/api/project"
             | "/api/open" | "/api/run" | "/api/config" | "/api/save" | "/api/lib" | "/api/browse"
-            | "/api/pick" | "/api/label" | "/api/labels" | "/api/why" | "/api/distill",
+            | "/api/pick" | "/api/label" | "/api/labels" | "/api/why" | "/api/distill"
+            | "/api/student",
         ) => Response::error(405, "method not allowed"),
         _ => Response::error(404, "not found"),
     }
@@ -735,6 +759,41 @@ mod tests {
         );
         assert!(post(r#"{"text":"x"}"#).starts_with("HTTP/1.1 400"));
         assert!(get(port, "/api/why", &host).starts_with("HTTP/1.1 405"));
+    }
+
+    #[test]
+    fn runs_the_small_model_on_typed_text() {
+        let port = start(project("student"));
+        let host = format!("127.0.0.1:{port}");
+        let post = |body: &str| {
+            raw(
+                port,
+                &format!("POST /api/student HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()),
+            )
+        };
+        let text = |t: String| serde_json::json!({ "text": t }).to_string();
+        let r = post(r#"{"text":"FAILED tests/x.py - assert 1 == 2"}"#);
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(
+            r.contains("\"probabilities\":[") && r.contains("\"hidden\":["),
+            "{r}"
+        );
+        assert!(r.contains("\"kinds\":[\"timeout\",\"network\""), "{r}");
+        let r = post(r#"{"text":"!"}"#);
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(
+            r.contains("\"probabilities\":null")
+                && r.contains("\"hidden\":null")
+                && r.contains("\"features\":[]"),
+            "{r}"
+        );
+        for bad in [r#"{"text":5}"#, r#"{"log":"x"}"#, "not json"] {
+            assert!(post(bad).starts_with("HTTP/1.1 400"), "{bad}");
+        }
+        // the limit counts characters, not bytes
+        assert!(post(&text("é".repeat(4000))).starts_with("HTTP/1.1 200"));
+        assert!(post(&text("a".repeat(4001))).starts_with("HTTP/1.1 400"));
+        assert!(get(port, "/api/student", &host).starts_with("HTTP/1.1 405"));
     }
 
     #[test]

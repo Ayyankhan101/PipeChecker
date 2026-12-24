@@ -221,7 +221,7 @@ function renderSource() {
 const WHERE = { 'env-workflow': 'env: (workflow)', 'env-job': 'env: (job)', 'env-step': 'env: (step)', with: 'with: (action input)' };
 const REASON = {
   pattern: 'a regular expression', public: 'a public value (address, plain link, path)', descriptive: 'a branch, repository, licence or algorithm name', reference: 'a reference to another setting', fingerprint: 'a hash or commit id', number: 'a number', version: 'a version',
-  path: 'a file path', text: 'plain text', empty: 'empty', word: 'a plain word',
+  path: 'a file path', text: 'plain text', empty: 'empty', word: 'a plain word', variable: 'a database address whose password is only a variable',
 };
 
 function renderValues() {

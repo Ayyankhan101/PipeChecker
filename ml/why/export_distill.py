@@ -1,4 +1,5 @@
-"""Write src/gui/distill.json: the recorded teacher and student run of `pipechecker why`, for the dashboard.
+"""Write src/gui/distill.json: the recorded teacher and student run of `pipechecker why`, for the dashboard, and
+src/ml/why_student.bin: the weights of the student shown, which src/why/student.rs runs.
 
 Run from the repository root with `python3 -I ml/why/export_distill.py` after evaluate.py. Trains nothing. Stops if the
 saved arrays no longer reproduce the scores of both test sets in ml/results/why_eval.txt.
@@ -22,6 +23,7 @@ from teacher import MODEL  # noqa: E402
 from train_small import STUDENT, TEACHER, examples, matrix, predict_student  # noqa: E402
 
 OUT = ROOT / "src" / "gui" / "distill.json"
+STUDENT_BIN = ROOT / "src" / "ml" / "why_student.bin"
 # Names in the dashboard, names in why_eval.txt.
 MODELS = [("keyword table", "keyword table"), ("linear classifier", "word counts + linear"),
           ("teacher", "teacher (CodeBERT)"), ("distilled student", "student"),
@@ -84,7 +86,8 @@ def main():
         seeds = f["probs"][:, [at[r["id"]] for r in ex]]
     teacher = seeds.mean(0)  # what the student was taught from
     with np.load(STUDENT) as f:
-        shown = int(f["shipped"])  # "chosen on validation"; neither model is in the product
+        shown = int(f["shipped"])  # "chosen on validation"; the dashboard runs it, `pipechecker why` does not
+        threshold = float(f["threshold"])
         m = {k: f[f"{k}_{shown}"] for k in ("q1", "s1", "b1", "q2", "s2", "b2")}
     student = predict_student(matrix(ex), m)
 
@@ -171,6 +174,7 @@ def main():
             "name": "CodeBERT base",
             "parameters": sum(p.numel() for p in big.parameters()),
             "seeds": len(seeds),
+            "layers": big.config.num_hidden_layers,
             "validation_macro_f1": [float(v) for v in
                                     found(r"best validation macro-F1 per seed (.+)$", log)[0].split()],
             "labelled_train_logs": labelled,
@@ -184,6 +188,7 @@ def main():
             "dropout": float(dropout),
             "train_logs": labelled + unlabelled,
             "unlabelled_logs": unlabelled,
+            "threshold": round(threshold, 6),  # below it the student is unsure; chosen on validation
         },
         "results": table,
         "test": {**sizes, "gain_interval": [float(low), float(high)], "gain": float(gain),
@@ -204,6 +209,10 @@ def main():
         ],
     }
     OUT.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    # The arrays scored above, in the order of `m`: int8 weights and little-endian float32.
+    STUDENT_BIN.write_bytes(b"".join(
+        np.ascontiguousarray(x).astype("int8" if k[0] == "q" else "<f4").tobytes() for k, x in m.items()))
+    print(f"wrote {STUDENT_BIN.relative_to(ROOT)}: {STUDENT_BIN.stat().st_size:,} bytes")
     for e in shown_examples:
         print(f"{e['group']}, {e['case']}: {e['id']} label {e['label']}")
     print(f"wrote {OUT.relative_to(ROOT)}: teacher {doc['teacher']['parameters']:,} parameters, "

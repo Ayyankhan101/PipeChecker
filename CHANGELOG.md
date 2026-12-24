@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard's experiment dialog has a second tab, **Try it**, with two modes. It is not in 0.7.3.
+  - **Run it** runs the experiment's small model on a line you type, through `POST /api/student` (at most 4,000
+    characters; the text is not stored), and draws its hashed features, its 128 hidden units and its eight answers.
+    Limits: both models missed their quality gates, an answer under the confidence bar from validation is marked unsure,
+    and the big model cannot read new text (its fine-tuned weights were not saved), so its recorded answer appears only
+    for the five recorded log excerpts.
+  - **Teach it** shows how distillation works. A big-model answer, recorded or set with sliders, is softened by a
+    temperature, and a toy learns it step by step, together with a label. Limits: the toy is 8 adjustable scores, not
+    the small model; its loss is the training loss without the class weights; nothing it learns changes any model. It
+    runs in the page.
+
+### Changed
+
+- The small model's int8 weights are now in the binary (they add 2.1 MB), only for the **Try it** tab. `pipechecker why`
+  does not use them. The big model is still not in the program.
+- The dashboard has a calmer look: a neutral background, white cards with soft shadows, an indigo accent, underlined
+  tabs and more space, in light and in dark. The experiment dialog also uses plain words in place of machine-learning
+  terms ("learned numbers" for parameters, "mismatch score" for loss, "expected answer" for label). The proof of how
+  the model was trained keeps its exact terms, and every number and limit is unchanged.
+
+### Fixed
+
+- With the learned detector on (the default), the secret check (PC006) no longer flags a database address whose
+  password is only a variable, such as `mysql://app:$DB_PASSWORD@db/app`. A variable is `${name}`, or `$NAME` in
+  capitals. A literal password, a long token as the username, a literal secret parameter (`?password=`, `;password=`)
+  or a second address in the same value is judged as before. On 4,064 real CI files this removed 5 of 11 false alarms
+  and kept all 10 real credentials. The rule was written after reading those files, so it has not been measured on new
+  ones. The learned models did not change.
+
 ## [0.7.3] - 2026-12-24
 
 The dashboard shows a recorded teacher and student experiment that did not ship, and PC023 now warns about the dangerous

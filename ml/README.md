@@ -725,6 +725,9 @@ values, and all eight probabilities against Python within `1e-5`. The held-out s
 The CLI also marks weak evidence as unsure and leaves clearly successful excerpts unclassified.
 
 `python3 -I ml/why/export_distill.py`, run after `evaluate.py`, writes `src/gui/distill.json`: the recorded teacher and student run that the dashboard's **Experiment: big model → small model** dialog shows.
+It also writes `src/ml/why_student.bin`, the int8 weights of the student shown. Builds newer than 0.7.3 have them in the
+program, only for the dialog's **Try it** tab; `pipechecker why` does not use them. The file holds no CodeBERT weights: the student has its
+own, learned from CodeBERT's probabilities and the labels.
 
 ### Hybrid follow-up
 
@@ -797,3 +800,53 @@ at least 70% accuracy (84 correct out of 120). The learned hybrid meets that gat
 against the frozen, source-checked AI labels. [Fourth benchmark report](results/why_hybrid_fourth.txt)
 and [frozen reference](why/hybrid_fourth_reference.csv).
 
+
+## Does learning from a large model improve the secret detector? (`secrets/teacher.py`, `secrets/distill.py`, 2026-12-24)
+
+No version passed, so the shipped detector is unchanged. The rules were written and committed before any training:
+`docs/superpowers/plans/2026-12-24-secret-distillation.md`.
+
+A teacher (ModernBERT-base, two copies, each trained on half of the training values; it never ships) was meant to teach
+the shipped 64-unit network. Three versions were planned: the network retrained alone, taught by the shipped detector
+(a control), and taught by the teacher. The third was not run: on development data the teacher caught 0.934 of
+held-out providers' secrets against the shipped detector's 0.931 (6 providers better, 8 worse; it misses every
+OpenShift token), short of the required 0.02.
+
+The exam is a fresh set, scored once: 1,160 secrets in formats no model saw, 500 in known formats, 4,012 non-secrets,
+and every value the Secret check reads in 4,064 GitLab and CircleCI files. New weights are compared after choosing
+thresholds by one rule; each version is the best of ten seeds on development data.
+
+| Version | Unseen formats caught | Known formats caught | New non-secrets flagged (of 1,012) | Known non-secrets flagged (of 3,000) | Real files: secrets / false alarms |
+| --- | --- | --- | --- | --- | --- |
+| Shipped, as it is (0.2 / 0.5) | 0.978 | 0.946 | 233 | 65 | 10 / 11 |
+| Shipped, at the threshold rule (0.21 / 0.27) | 0.977 | 0.950 | 236 | 61 | 11 / 30 |
+| Retrained alone | 0.973 | 0.946 | 235 | 62 | 10 / 9 |
+| Taught by the shipped detector | 0.979 | 0.952 | 249 | 71 | 9 / 27 |
+| Teacher alone (cannot ship) | 0.985 | 0.950 | 195 | 76 | not run |
+
+- Retrained alone: fewer unseen-format secrets caught (1 format better, 4 worse). On real files it raises 2 fewer false
+  alarms and finds one new token, but it loses a database URL with a password that the shipped detector flags.
+- Taught by the shipped detector: 11 % fewer misses (33 % was required), more false alarms, and the same URL lost. The
+  gain over retraining alone (+0.004 over ten seeds, 9 of 10 better) is below the 0.01 margin, so distillation gets no
+  credit.
+- The exam was much easier for the shipped detector than the development data (0.978 against 0.931), which left little
+  to gain. The teacher's better score on it was seen after the fact and changes nothing: the set is now used, and another
+  attempt needs a new one.
+- Lowering the shipped thresholds to the rule's values takes real-file false alarms from 11 to 30. The generated
+  look-alikes did not predict this.
+- 5 of the shipped detector's 11 false alarms on real files are database URLs whose password is a variable (`$VAR`).
+  An exact filter now skips them (added after the experiment; no model changed). Same 4,064 files: 16 flags instead
+  of 21, all 10 real credentials kept, 6 false alarms instead of 11. The filter was written after reading these very
+  false alarms, so the 4,064 files show that it does what it was written to do, not how often it will help on new
+  files. On the 79,799 rows of `dataset.jsonl` and `fresh_test.jsonl` no verdict changed; no address there matches the
+  filter, so those rows only show that no labelled secret is newly skipped.
+
+Limits: the same AI wrote the exam, the practice strings and the training code; recall on generated formats is not the
+share of real leaks caught; the teacher's pretraining has probably seen vendor prefixes. One departure from the written
+rules: the teacher's longest rows (160 tokens) were trained in batches of 4, not 8, to fit in memory. No network ever
+learned from the teacher, so whether that would help is still untested.
+
+Results: `ml/results/secret_distill*.json`. Reproduce with `secrets/fresh_test.py`, `secrets/distill.py`,
+`secrets/teacher.py` and `secrets/score_fresh.py` (each prints its commands with `--help` or in its first lines). The
+real-file check needs two local label files under `ml/data/other/` that are not committed, because they point at
+credentials in public repositories.

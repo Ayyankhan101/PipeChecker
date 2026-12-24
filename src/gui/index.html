@@ -6,22 +6,22 @@
 <title>PipeChecker</title>
 <link rel="icon" href="data:,">
 <style>
-:root{--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI","Avenir Next",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--r:12px;
---bg:#f4f7fb;--panel:#fff;--ink:#0e1a2b;--muted:#516178;--line:#d3dbe7;--accent:#1d5cff;--on:#fff;--bad:#c8261b;--bad-bg:#fdecea;--ok:#0f7a55;--ok-bg:#e5f6ef;--warn:#9a5b00;--warn-bg:#fdf1de;--code:#f0f4fa}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#12161d;--panel:#1a2029;--ink:#e9eef6;--muted:#93a1b5;--line:#2c3644;--accent:#4fd1e8;--on:#06222a;--bad:#ff7a7a;--bad-bg:#33191b;--ok:#4fdba4;--ok-bg:#12302a;--warn:#f2b552;--warn-bg:#33290f;--code:#10141a}}
-:root[data-theme=dark]{--bg:#12161d;--panel:#1a2029;--ink:#e9eef6;--muted:#93a1b5;--line:#2c3644;--accent:#4fd1e8;--on:#06222a;--bad:#ff7a7a;--bad-bg:#33191b;--ok:#4fdba4;--ok-bg:#12302a;--warn:#f2b552;--warn-bg:#33290f;--code:#10141a}
+:root{--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI","Avenir Next",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--r:14px;
+--bg:#f6f7f9;--panel:#ffffff;--ink:#111827;--muted:#4b5563;--line:#e3e6eb;--accent:#4338ca;--on:#ffffff;--bad:#b91c1c;--bad-bg:#fef2f2;--ok:#047857;--ok-bg:#ecfdf5;--warn:#92400e;--warn-bg:#fffbeb;--code:#f1f3f6}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1115;--panel:#171a21;--ink:#e8eaef;--muted:#a2a9b8;--line:#2a2f3a;--accent:#a5b4fc;--on:#1e1b4b;--bad:#fca5a5;--bad-bg:#3b1719;--ok:#6ee7b7;--ok-bg:#0f2e24;--warn:#fcd34d;--warn-bg:#33260b;--code:#11141a}}
+:root[data-theme=dark]{--bg:#0f1115;--panel:#171a21;--ink:#e8eaef;--muted:#a2a9b8;--line:#2a2f3a;--accent:#a5b4fc;--on:#1e1b4b;--bad:#fca5a5;--bad-bg:#3b1719;--ok:#6ee7b7;--ok-bg:#0f2e24;--warn:#fcd34d;--warn-bg:#33260b;--code:#11141a}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:clamp(13px,1.05vw,16px);line-height:1.4;--termH:clamp(170px,30vh,420px);display:grid;grid-template-rows:auto auto minmax(0,1fr) var(--termH);gap:10px;padding:0 clamp(12px,2vw,28px) clamp(10px,1.5vw,20px);overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:clamp(14px,1.12vw,16px);line-height:1.55;--termH:clamp(170px,30vh,420px);display:grid;grid-template-rows:auto auto minmax(0,1fr) var(--termH);gap:14px;padding:0 clamp(12px,2vw,28px) clamp(10px,1.5vw,20px);overflow:hidden}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 svg.ic{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.18em;flex:none}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
-.btn{display:inline-flex;align-items:center;gap:.5em;background:var(--accent);color:var(--on);border:1px solid var(--accent);border-radius:var(--r);padding:.4em .9em;font-weight:650;cursor:pointer;white-space:nowrap}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 16px rgba(16,24,40,.06)}
+.btn{display:inline-flex;align-items:center;gap:.5em;background:var(--accent);color:var(--on);border:1px solid var(--accent);border-radius:10px;padding:.5em 1.1em;font-weight:600;cursor:pointer;white-space:nowrap}
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn.ghost:hover{border-color:var(--accent)}
-.icon{display:grid;place-items:center;width:2.3em;height:2.3em;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.icon{display:grid;place-items:center;width:2.3em;height:2.3em;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
 .muted{color:var(--muted)}
 /* top */
 .top{display:flex;align-items:center;gap:10px;padding-top:10px;position:relative}
@@ -53,11 +53,11 @@ svg.ic{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;str
 /* work */
 .work{display:grid;grid-template-columns:minmax(220px,19vw) minmax(0,1fr) minmax(300px,28vw);gap:10px;min-height:0}
 .work>.panel{display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.sh{padding:8px 10px;display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line)}
+.sh{padding:12px 14px;display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line)}
 .sh input{flex:1;min-width:0;background:var(--code);border:1px solid var(--line);border-radius:calc(var(--r) - 4px);padding:.35em .6em}
 .chipbtn{background:none;border:1px solid var(--line);border-radius:999px;padding:.2em .7em;cursor:pointer;white-space:nowrap;color:var(--muted)}
 .flist{flex:1;overflow:auto}
-.frow{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;padding:7px 10px;cursor:pointer}
+.frow{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;padding:11px 14px;cursor:pointer}
 .frow:hover,.frow[aria-current=true]{background:var(--code)}
 .frow[aria-current=true]{border-left-color:var(--accent)}
 .frow .nm{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -84,8 +84,8 @@ svg.ic{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;str
 .ln.info{border-left-color:var(--muted)}
 .ln.focus{outline:2px solid var(--accent);outline-offset:-2px}
 .tabs{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
-.tabs button{background:none;border:1px solid var(--line);border-radius:999px;padding:.2em .75em;cursor:pointer;white-space:nowrap;font-size:.95em}
-.tabs button[aria-selected=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:700}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:.2em;margin-right:14px;cursor:pointer;white-space:nowrap;font-size:1em}
+.tabs button[aria-selected=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:700}
 .rp{flex:1;overflow:auto}
 .fr{display:flex;gap:8px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;padding:8px 10px;cursor:pointer}
 .fr:hover,.fr[aria-current=true]{background:var(--code)}
@@ -99,7 +99,7 @@ svg.ic{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;str
 .empty.ok{color:var(--ok)}
 .empty svg{width:2.2em;height:2.2em}
 .note{padding:10px 12px;color:var(--muted);border-bottom:1px solid var(--line);font-size:.92em}
-.vr{padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.vr{padding:13px 16px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;flex-direction:column;gap:7px}
 .vr:hover,.vr[aria-current=true]{background:var(--code)}
 .vr .k{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .vr .k b{font-family:var(--mono);overflow-wrap:anywhere}
@@ -110,12 +110,12 @@ svg.ic{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;str
 .v i.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg);font-weight:700}
 .v i.ok{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
 /* dialogs */
-dialog{margin:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--ink);padding:0;width:min(880px,94vw);max-height:90vh}
+dialog{margin:auto;border:1px solid var(--line);border-radius:18px;box-shadow:0 30px 60px rgba(0,0,0,.28);background:var(--panel);color:var(--ink);padding:0;width:min(880px,94vw);max-height:90vh}
 dialog::backdrop{background:rgba(5,10,20,.55)}
 .dlg{display:flex;flex-direction:column;max-height:90vh}
-.dlg header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+.dlg header{display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid var(--line)}
 .dlg header b{font-size:1.15em}
-.dlg .in{padding:12px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.dlg .in{padding:14px 22px;overflow:auto;display:flex;flex-direction:column;gap:12px}
 .presets{display:flex;gap:6px;flex-wrap:wrap}
 .presets button{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:.2em .8em;cursor:pointer}
 .presets button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
@@ -219,7 +219,8 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 .fn.warning .bd circle{stroke:var(--warn)}.fn.error .bd circle{stroke:var(--bad)}
 .fn .bd text{font-size:11px;font-weight:800;fill:var(--ink)}
 /* experiment dialog. In the drawing, grey lines are what a model reads and answers; amber is training only */
-#distill{width:min(960px,96vw);max-height:94vh}
+#distill{width:min(960px,96vw);max-height:94vh;font-size:clamp(13px,1.05vw,16px);line-height:1.4}
+#distill .dlg header,#distill .dlg .in{padding:12px 16px}
 #distill .dlg{max-height:94vh}
 #distill .in>*{flex:none}
 .dbanner code{font-family:var(--mono);font-size:.92em}
@@ -240,7 +241,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 .dkey i{display:inline-block;width:18px;border-top:3px solid var(--muted);vertical-align:middle;margin-right:5px}
 .dkey i.t{border-color:var(--warn)}
 .dflow{--g:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 22px;column-gap:var(--g);text-align:center}
-.dnode{border:2px solid var(--line);border-radius:var(--r);background:var(--code);padding:6px 10px;min-width:0;scroll-margin-bottom:8px}
+.dnode{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);box-shadow:0 1px 3px rgba(16,24,40,.10);padding:6px 10px;min-width:0;scroll-margin-bottom:8px}
 .dnode b{display:block}
 .dnode small{display:block;color:var(--muted)}
 .dbranch{font-weight:750;padding-bottom:2px}
@@ -270,7 +271,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 .dnet{display:block;width:100%;max-width:220px;margin:2px auto 0;font:10px var(--font)}
 .dbars{list-style:none;padding:0;margin-top:5px;display:flex;flex-direction:column;text-align:left;font-size:.82em;line-height:1.15}
 .dbar{display:grid;grid-template-columns:6.4em minmax(0,1fr) 2.9em;gap:6px;align-items:center;padding:0 4px;border:1.5px solid transparent;border-radius:5px}
-.dbar i{display:block;height:.7em;border-radius:3px;background:var(--muted);opacity:.55}
+.dbar i{display:block;height:.7em;border-radius:999px;background:var(--muted);opacity:.55}
 .dbar.best{font-weight:750}
 .dbar.best i{background:var(--accent);opacity:1}
 .dbar.is-label{border-color:var(--ink)}
@@ -290,8 +291,83 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 #distill summary{cursor:pointer;padding:7px 10px;font-weight:650}
 #distill summary span{color:var(--muted);font-weight:500;font-family:var(--mono);font-size:.82em;margin-left:8px;overflow-wrap:anywhere}
 .dsrc{max-height:22em;border-top:1px solid var(--line)}
-.dsource{border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:.85em;overflow-wrap:anywhere}
-.dsource a{color:var(--accent)}
+.dsource,.tsource{border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:.85em;overflow-wrap:anywhere}
+.dsource a,.tsource a{color:var(--accent)}
+/* Try it: the small model on typed text, in the explanation's boxes and bars. No amber: nothing here trains */
+#distill .dlg{height:calc(94vh - 2px)}
+#distill .in{flex:1}
+#dTabs{flex:none}
+#distill #tryBody{gap:5px}
+#tryNote,.tsmall small,#tryBig small{color:var(--muted)}
+#tryMode{align-self:flex-start}
+#useView,#teachView{display:flex;flex-direction:column;gap:5px}
+.tin{display:flex;gap:8px;align-items:stretch}
+#tryText{flex:1;min-width:0;resize:vertical;background:var(--code);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;font:.9em/1.35 var(--mono)}
+#tryBody .presets{align-items:center}
+#tryBody .presets button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9em}
+#tryBody #tryChips button{flex:1 1 12em;min-width:0;font:.8em var(--mono)}
+#tryNl{margin-top:-4px;line-height:1.1}#tryNl:empty{display:none}
+.tlane{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,.7fr) 24px minmax(0,1.5fr);grid-template-areas:'slots a units b answer';text-align:center}
+.tlane .dnode{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#trySlots{width:min(100%,160px)}
+#tryHidden{height:160px}
+#trySlots rect.lit{fill:var(--accent)}
+#tryAnswer{grid-area:answer;align-items:stretch}
+#tryAnswer .dbars{font-size:.95em;line-height:1.3}
+#tryBody .dbar{grid-template-columns:7em minmax(0,1fr) 3em;gap:6px}
+.tlink{align-self:center;justify-self:center;width:24px;height:10px;overflow:visible;fill:var(--muted)}
+#tryBody .tlink .edge{animation:none}
+#tryBody .tlink.now .edge{stroke:var(--accent);opacity:1;animation:flowdash .35s linear infinite}
+#tryBody [data-reveal]{transition:opacity .3s}
+#tryBody [data-reveal]:not(.lit){opacity:.12}
+#trySay{text-align:center;font-weight:750;font-size:1.2em;min-height:1.4em}
+#trySay.dim{color:var(--muted)}#trySay.bad{color:var(--bad)}
+#tryBig{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);padding-top:8px}
+.tdraw{grid-column:1/4}
+.tdraw svg{width:100%;max-width:380px;font:10px var(--font)}
+#tryOut{grid-column:5;align-items:stretch}
+#tryOut .dbars{font-size:.8em;margin-top:0}
+#tryBig.off .tdraw>*{opacity:.35}
+#tryBig.off .tdraw,#tryBig.off #tryOut{border-style:dashed}
+.tsource{margin-top:auto}
+/* Teach it: the big model's answer, softened, and the toy that learns it. Amber is training: the arrows and the loss */
+:root[data-theme=dark] #teachView{color-scheme:dark}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) #teachView{color-scheme:dark}}
+.trow{display:grid;grid-template-columns:6.4em minmax(0,1.35fr) 36px minmax(0,1fr) 36px minmax(0,1fr);gap:0 8px;align-items:center;padding:2px 6px;border:1.5px solid transparent;border-radius:8px}
+.trow.is-label{border-color:var(--ink)}
+.trow.is-label [role=rowheader]{font-weight:750}
+.trow [role=columnheader]{align-self:start}
+.trow [role=columnheader] small{display:block;line-height:1.2}
+#tSource{grid-column:2/-1;color:var(--muted);font-size:.85em;line-height:1.25;overflow-wrap:anywhere}
+.tkind{grid-column:1}.tsay{grid-column:2}.tsoft{grid-column:4}.ttoy{grid-column:6}
+.trow .tlink.say{grid-column:3}
+.trow .tlink.learn{grid-column:5}
+.trow .tlink{align-self:start;margin-top:.15em}
+#tryBody .tlink.amb{width:36px;max-width:100%;height:15px;fill:var(--warn)}
+#tryBody .tlink.amb .edge{stroke:var(--warn);stroke-dasharray:none;opacity:1}
+#tryBody .tlink.off{opacity:.25}
+#tryBody .tlink.off .edge{stroke-dasharray:4 3}
+#tryBody #teachView.teaching .tlink.learn:not(.off) .edge{stroke-dasharray:5 6;animation:flowdash .35s linear infinite}
+.tcell{display:grid;grid-template-columns:minmax(0,1fr) 2.9em;gap:6px;align-items:center;min-width:0;min-height:2.1em}
+.tcell input{width:100%;min-width:0;accent-color:var(--accent)}
+.tv{text-align:right;font-variant-numeric:tabular-nums}
+.ttrack i{display:block;height:1.3em;border-radius:3px;background:var(--muted);opacity:.55}
+.tcell.best{font-weight:750}
+.tcell.best i{background:var(--accent);opacity:1}
+#teachView.teaching .ttoy i{transition:width 60ms linear}
+.tctl{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+.tctl label{display:flex;flex-direction:column;gap:2px;color:var(--muted);font-size:.85em}
+#tLabel{background:var(--code);color:var(--ink);border:1.5px solid var(--ink);border-radius:8px;padding:.2em .4em}
+.tdial{display:flex;flex:1 1 17em;gap:6px;align-items:center;font-size:.85em}
+.tdial b{min-width:2.4em;font-variant-numeric:tabular-nums}
+.tdial input{flex:1;min-width:min(100px,22vw);accent-color:var(--accent)}
+.tact{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tloss{border:2px solid var(--warn);background:var(--warn-bg);border-radius:var(--r);padding:.2em .9em}
+.tloss b{display:inline-block;min-width:3.4em;text-align:right;font-variant-numeric:tabular-nums}
+#tNothing{flex:1 1 16em;font-weight:650}
+.tcap{color:var(--muted);font-size:.9em}
+@media(max-width:600px){.trow{grid-template-columns:minmax(0,1.25fr) 20px minmax(0,1fr) 20px minmax(0,1fr);gap:0 3px;padding:1px 3px}.trow .tkind{grid-column:1/-1}.trow .tkind:empty{display:none}.trow [role=columnheader]{font-size:.9em}#tSource{grid-column:1/-1}.tsay{grid-column:1}.tsoft{grid-column:3}.ttoy{grid-column:5}.trow .tlink.say{grid-column:2}.trow .tlink.learn{grid-column:4}.tcell{grid-template-columns:minmax(0,1fr) 2.7em;gap:3px;min-height:1.75em}}
+@media(max-width:600px){.tlane{grid-template-columns:minmax(0,1fr) 20px auto;grid-template-areas:'slots a units' 'b b b' 'answer answer answer'}.tlink.b{transform:rotate(90deg);margin:8px 0}#trySlots{width:min(100%,150px)}#tryHidden{height:150px}.tdraw,#tryOut{grid-column:1/-1}#tryOut{margin-top:6px}}
 @media(max-width:900px){.work{grid-template-columns:1fr;overflow:auto}.lab,.inputs,.heads{grid-template-columns:1fr}body{grid-template-columns:minmax(0,1fr)}.top{flex-wrap:wrap}}
 @media(max-width:600px){#distill .dlg .in{padding:10px}.dpicks{grid-template-columns:1fr}.dflow{--g:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 12px;font-size:.92em}.dnode{padding:6px 4px}.dbar{grid-template-columns:6em minmax(0,1fr) 2.7em;gap:3px;padding:0 1px}.dtable th,.dtable td{padding:4px 3px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -387,8 +463,16 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 </div></dialog>
 
 <dialog id="distill" aria-labelledby="distillT"><div class="dlg">
-  <header><b id="distillT">Recorded experiment, not shipped: a big model teaching a small one</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
-  <div class="in" id="distillBody"></div>
+  <header><b id="distillT">Experiment, not used by pipechecker why: a big model teaching a small one</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
+  <div class="tabs" role="tablist" id="dTabs" aria-label="Experiment"><button role="tab" id="dTabExplain" aria-controls="distillBody" aria-selected="true">Explanation</button><button role="tab" id="dTabTry" aria-controls="tryBody" aria-selected="false" tabindex="-1">Try it</button></div>
+  <div class="in" id="distillBody" role="tabpanel" aria-labelledby="dTabExplain"></div>
+  <div class="in" id="tryBody" role="tabpanel" aria-labelledby="dTabTry" hidden>
+    <p id="tryNote">Research experiment: neither model passed its quality check. <code>pipechecker why</code> uses neither.</p>
+    <div class="seg2" role="tablist" id="tryMode" aria-label="Mode"><button role="tab" id="tryUse" aria-controls="useView" aria-selected="true">Run it</button><button role="tab" id="tryTeach" aria-controls="teachView" aria-selected="false" tabindex="-1">Teach it</button></div>
+    <div id="useView" role="tabpanel" aria-labelledby="tryUse"></div>
+    <div id="teachView" role="tabpanel" aria-labelledby="tryTeach" hidden></div>
+    <p class="tsource" id="trySource"></p>
+  </div>
 </div></dialog>
 
 <script>
@@ -470,7 +554,7 @@ function right(){const r=S.res[S.sel],box=$('#rp');box.replaceChildren();
     const vv=h('div','v'),old=h('i',v.place==='with'?'':v.heuristic?'bad':'ok');old.innerHTML=(v.place==='with'?'':ic(v.heuristic?'x':'check')+' ')+'Old rule: '+(v.place==='with'?'does not check this':v.heuristic?'alarm':'quiet');
     const br=h('i',v.flagged?'bad':'ok');br.innerHTML=ic(v.flagged?'x':'check')+' Brain: '+(v.flagged?'alarm':'quiet')+(v.score!=null?' '+Math.round(v.score*100)+'%':'');vv.append(old,br);row.append(vv);
     const why=reason(v);if(why)row.append(h('small','',why));row.append(fbRow(v));row.onclick=()=>{S.vi=k;right();focus(find(v));hot(v.job||'__start')};box.append(row)})}
-const SKIP={pattern:'a regular expression',public:'a public value (address, plain link, path)',descriptive:'a branch, repository, licence or algorithm name',reference:'a reference to another setting',number:'a plain number',version:'a version number',path:'a file path',fingerprint:'a hash or commit id',empty:'empty',word:'a plain word',text:'ordinary text or a command-line option'};
+const SKIP={pattern:'a regular expression',public:'a public value (address, plain link, path)',descriptive:'a branch, repository, licence or algorithm name',reference:'a reference to another setting',variable:'a database address whose password is only a variable',number:'a plain number',version:'a version number',path:'a file path',fingerprint:'a hash or commit id',empty:'empty',word:'a plain word',text:'ordinary text or a command-line option'};
 function reason(v){if(v.path==='skipped')return 'Skipped: it is '+(SKIP[v.skip_reason]||v.skip_reason)+', never a password.';
   if(v.path==='confirmed')return 'The name sounds secret, so the brain only needs '+Math.round((S.proof?S.proof.evidence.thresholds.confirm:.2)*100)+'% to raise the alarm.';
   if(v.path==='sure')return 'The name looks harmless, but the value looks like a key: the brain is sure on its own.';
@@ -566,16 +650,16 @@ function ev(p){const e=p.evidence,x=p.exam,b=$('#evBody');b.replaceChildren();co
   if(e.tried)triedSection(e.tried,sec);
   }
 
-/* the experiment dialog: a recorded teacher and student run from /api/distill. Nothing here runs a model, and log text only ever goes in as text */
-const DSTEPS=6;
+/* the experiment dialog: a recorded teacher and student run from /api/distill. The explanation runs no model, and log text only ever goes in as text */
+const DSTEPS=6,dAll=`All ${DSTEPS} steps are shown. Replay or Step walks through them.`;
 let dAt=DSTEPS,dTimers=[];
 const dPct=v=>v<.005?'<1%':Math.round(v*100)+'%',dNum=v=>v.toLocaleString('en-US'),dSigned=v=>(v<0?'−':'+')+Math.abs(v).toFixed(3);
 const dTop=p=>p.indexOf(Math.max(...p));
 function dBars(d,p,label,name){const ul=h('ul','dbars');ul.dataset.bars=name;
   d.kinds.forEach((k,i)=>{const li=h('li','dbar'+(i===dTop(p)?' best':'')+(k===label?' is-label':'')),track=h('span',''),fill=h('i','');fill.style.width=p[i]*100+'%';track.setAttribute('aria-hidden','true');track.append(fill);li.append(h('span','',k),track,h('span','dbv',dPct(p[i])));ul.append(li)});return ul}
 function dMatch(d,p,label,who){const top=d.kinds[dTop(p)],right=top===label,x=h('div','dmatch '+(right?'ok':'bad'));x.dataset.verdict=who;x.innerHTML=ic(right?'check':'x');x.append(` Top answer ${top} ${right?'matches':'does not match'} the label`);return x}
-function dNet(d,top){const [features,hidden]=d.student.layers,n=d.kinds.length,svg=se('svg',{viewBox:'0 0 220 112',class:'dnet',role:'img','aria-label':`Drawing of the small network: ${dNum(features)} inputs, ${hidden} hidden units, ${n} outputs, fully connected. Only a few inputs and hidden units are drawn.`});
-  const cols=[[36,[6,20,34,62,76],`${dNum(features)} inputs`],[110,[13,27,41,55,69],`${hidden} hidden`],[184,d.kinds.map((k,i)=>6+i*11.5),`${n} outputs`]];
+function dNet(d,top){const [features,hidden]=d.student.layers,n=d.kinds.length,svg=se('svg',{viewBox:'-8 0 228 112',class:'dnet',role:'img','aria-label':`Drawing of the small network: ${dNum(features)} clue slots, ${hidden} inner units, ${n} answers, all connected. Only a few of the slots and units are drawn.`});
+  const cols=[[36,[6,20,34,62,76],`${dNum(features)} clue slots`],[110,[13,27,41,55,69],`${hidden} inside`],[184,d.kinds.map((k,i)=>6+i*11.5),`${n} answers`]];
   cols.slice(1).forEach(([x2,to],i)=>{const [x1,from]=cols[i];from.forEach(y1=>to.forEach(y2=>svg.append(se('line',{x1,y1,x2,y2,stroke:'var(--muted)','stroke-opacity':.3}))))});
   cols.forEach(([cx,ys,text],i)=>{ys.forEach((cy,k)=>svg.append(se('circle',{cx,cy,r:4,fill:i===2&&k===top?'var(--accent)':'var(--panel)',stroke:'var(--muted)','stroke-width':1.5})));svg.append(se('text',{x:cx,y:108,'text-anchor':'middle',fill:'var(--muted)'},text))});
   svg.append(se('text',{x:36,y:52,'text-anchor':'middle',fill:'var(--muted)'},'⋮'));return svg}
@@ -584,39 +668,39 @@ function dFlow(d,e){const s=d.student,t=d.teacher,n=d.kinds.length,[features,hid
   const line=(area,cls,stage)=>{const x=put(area,'dline '+cls,stage,...(cls==='dfork'?[h('i',''),h('i','')]:[h('i','')]));x.setAttribute('aria-hidden','true')};
   put('1/1/2/3','dnode',1,h('b','',`Log excerpt from ${e.project} (the text shown above)`));
   line('2/1/3/3','dfork',2);
-  put('3/1','dbranch',0,'Big model (teacher)');put('3/2','dbranch',0,'Small model (student)');
-  put('4/1','dnode dmodel',2,h('b','',t.name),h('small','',`about ${Math.round(t.parameters/1e6)}M parameters (${dNum(t.parameters)})`),h('small','',`reads the text itself, all of it (limit ${t.max_tokens} tokens)`));
-  put('4/2','dnode dinput',2,h('b','',`${dNum(features)} hashed word and character features`),h('small','','counted from the same excerpt. This is all the student reads.'));
+  put('3/1','dbranch',0,'Big model, the teacher');put('3/2','dbranch',0,'Small model, the student');
+  put('4/1','dnode dmodel',2,h('b','',t.name),h('small','',`about ${Math.round(t.parameters/1e6)} million learned numbers (${dNum(t.parameters)})`),h('small','',`reads the whole text (up to ${t.max_tokens} word pieces)`));
+  put('4/2','dnode dinput',2,h('b','',`${dNum(features)} clue slots`),h('small','','counted from the words and letters of the same text. The small model sees only these counts.'));
   line('5/1','ddown',3);line('5/2','ddown',3);
-  put('6/1','dnode dprobs',3,h('b','',`${n} probabilities`),h('small','',`mean of ${t.seeds} training runs`),dBars(d,e.teacher,e.label,'teacher'),dMatch(d,e.teacher,e.label,'teacher'));
-  put('6/2','dnode dweights',3,h('b','',`Small neural network, ${hidden} → ${n}`),h('small','',`about ${(s.parameters/1e6).toFixed(1)}M parameters (${dNum(s.parameters)})`),dNet(d,dTop(e.student)));
+  put('6/1','dnode dprobs',3,h('b','',`${n} chances, one per kind`),h('small','',`average of ${t.seeds} training runs`),dBars(d,e.teacher,e.label,'teacher'),dMatch(d,e.teacher,e.label,'teacher'));
+  put('6/2','dnode dweights',3,h('b','',`Small neural network, ${hidden} → ${n}`),h('small','',`about ${(s.parameters/1e6).toFixed(1)} million learned numbers (${dNum(s.parameters)})`),dNet(d,dTop(e.student)));
   line('7/1','ddown',4);line('7/2','ddown',4);
-  put('8/1','dnode dsoft',4,h('b','',`Softened, T = ${s.temperature}`),h('small','',learned?'what the student is taught to match':'not used: neither model trained on this log'),dBars(d,e.soft,e.label,'soft'));
+  put('8/1','dnode dsoft',4,h('b','',`Made less certain (softness ${s.temperature})`),h('small','',learned?'what the small model learns to copy':'not used: neither model trained on this log'),dBars(d,e.soft,e.label,'soft'));
   const pred=h('div',''),label=h('div','dlabel');
-  pred.append(h('b','',"The student's answer"),h('small','',`seed ${d.test.seed_shown}, the one picked on validation`),dBars(d,e.student,e.label,'student'),dMatch(d,e.student,e.label,'student'));
-  label.append(h('b','','Label: '+e.label),h('small','','AI-assigned, from a different excerpt of this log, so the lines behind it may not be in the text above.'));
+  pred.append(h('b','',"The small model's answer"),h('small','',`one training run (seed ${d.test.seed_shown}), picked on separate check logs`),dBars(d,e.student,e.label,'student'),dMatch(d,e.student,e.label,'student'));
+  label.append(h('b','','Expected answer (label): '+e.label),h('small','','Chosen by an AI from a different part of this log, so the lines behind it may not be in the text above.'));
   put('8/2','dnode danswer',4,pred,label);
   line('9/1/10/3','dmerge',5);
   const b=+(1-s.a).toFixed(2);
-  put('10/1/11/3','dnode dloss',5,...(learned?[h('b','','Loss, training only'),h('span','',`${s.a} × match the label + ${b} × ${s.temperature**2} × match the softened teacher`)]:[h('b','','training is over: the student answers alone'),h('small','','No loss is computed and nothing is adjusted.')]));
+  put('10/1/11/3','dnode dloss',5,...(learned?[h('b','','Mismatch score, used only in training'),h('span','',`${s.a} × match the label + ${b} × ${s.temperature**2} × match the big model's softened answer`)]:[h('b','','training is over: the small model answers alone'),h('small','','No mismatch score, and nothing is changed.')]));
   const rail=put('6/3/11/4','drail',DSTEPS);
-  if(learned)rail.append(h('span','dadjust',"adjusts the student's weights"));else rail.setAttribute('aria-hidden','true');
+  if(learned)rail.append(h('span','dadjust',"changes the small model's numbers"));else rail.setAttribute('aria-hidden','true');
   return g}
-function dSteps(d,e){const n=d.kinds.length,learned=e.group==='training';return['One log excerpt is the input to both models.',
-  'The big model reads the text itself. The small model reads only hashed word and character features of it.',
-  `The big model gives ${n} probabilities. The small model's features go into its ${d.student.layers[1]} → ${n} network.`,
-  "The big model's probabilities are softened. The small model gives its own answer.",
-  learned?"Training only: the loss compares the student's answer with the label and with the softened teacher.":'Neither model trained on this log, so no loss is computed.',
-  learned?"The loss adjusts the student's weights. The teacher's answers are never part of the student's input.":'The student answers alone. Nothing is adjusted.']}
+function dSteps(d,e){const n=d.kinds.length,learned=e.group==='training';return['Both models get the same piece of a log.',
+  'The big model reads the text itself. The small model only sees clue counts taken from it.',
+  `The big model gives ${n} chances, one per kind. The small model feeds its clues into its own network.`,
+  "The big model's answer is made less certain. The small model gives its own answer.",
+  learned?"While training only: the mismatch score compares the small model's answer with the expected answer and with the big model's softer one.":'Neither model trained on this log, so there is no mismatch score.',
+  learned?"The mismatch score changes the small model's numbers. The big model's answers are never part of the small model's input.":'The small model answers alone. Nothing is changed.']}
 const dEnd=()=>{const x=$('#distill .dx');x.scrollTop=x.scrollHeight};
 function dPick(d,i){const e=d.examples[i],learned=e.group==='training',steps=dSteps(d,e),say=$('#dSay');
   dTimers.forEach(clearTimeout);dAt=DSTEPS;
   $$('#distill .dex').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ex===e.id)));
-  $('#distill .dnote').textContent=learned?'Training log: the teacher was fine-tuned on this very log, so it looks better here than on new logs.':'New to both models: neither of them trained on this log.';
+  $('#distill .dnote').textContent=learned?'Training log: the big model learned from this very log, so it looks better here than on new logs.':'New to both models: neither of them trained on this log.';
   const shown=e.excerpt.replace(/^\n+/,''),lines=shown.replace(/\n$/,'').split('\n');$('#distill .dx').textContent=shown;dEnd();$('#distill .dnl').hidden=!lines.includes('nl');
   $('#distill .dxh').textContent=`The excerpt the models read in the recorded run (${lines.length} lines, scroll to see them all)`;
   const flow=dFlow(d,e);$('#distill .dflow').replaceWith(flow);
-  say.textContent=`All ${DSTEPS} steps are shown. Replay or Step walks through them.`;
+  say.textContent=dAll;
   const show=k=>{dAt=k;$$('[data-stage]',flow).forEach(x=>{x.classList.toggle('lit',+x.dataset.stage<=k);x.classList.toggle('now',+x.dataset.stage===k)});say.textContent=`Step ${k} of ${DSTEPS}: ${steps[k-1]}`;
     const at=$(`.dnode[data-stage="${k}"]`,flow)||$('.dweights',flow);at.style.scrollMarginTop=$('#distill .dctl').offsetHeight+'px';at.scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'})};
   $('#dReplay').onclick=()=>{dTimers.forEach(clearTimeout);
@@ -626,18 +710,18 @@ function dPick(d,i){const e=d.examples[i],learned=e.group==='training',steps=dSt
 function dBuild(d){const body=$('#distillBody'),s=d.student,t=d.teacher,T=s.temperature,b=+(1-s.a).toFixed(2),by=Object.fromEntries(d.results.map(r=>[r.model,r]));
   const sec=(title,...kids)=>{const x=h('section','dsec');x.append(h('h3','',title),...kids);return x};
   const para=(cls,...kids)=>{const x=h('p',cls);x.append(...kids);return x};
-  const banner=para('dbanner',h('b','','Research experiment, not part of PipeChecker.'),` A recorded run (trained ${d.recorded.trained}, scored ${d.recorded.scored}): nothing here runs live and neither model is inside this program. Both missed their quality gates. `,h('code','','pipechecker why'),' uses rules and linear models. The secret check uses its own 64-neuron network and 200 trees and never used this big model.');
+  const banner=para('dbanner',h('b','','Research experiment.'),' ',h('code','','pipechecker why'),` does not use it: it uses fixed rules and simpler models. This explanation is a recorded run (trained ${d.recorded.trained}, scored ${d.recorded.scored}) and nothing in it runs live. Neither model passed its quality check. The big model is not inside this program; the small one is, only so that the Try it tab can run it. The secret check uses its own 64-neuron network and 200 decision trees and never used this big model.`);
   /* pick a log */
   const picks=h('div','dpicks');
-  [['training','Logs the student learned from'],['unseen','Logs neither had seen']].forEach(([group,title])=>{const col=h('div',''),list=h('div','dlist');col.setAttribute('role','group');col.setAttribute('aria-label',title);
+  [['training','Logs the small model learned from'],['unseen','Logs neither had seen']].forEach(([group,title])=>{const col=h('div',''),list=h('div','dlist');col.setAttribute('role','group');col.setAttribute('aria-label',title);
     d.examples.forEach((e,i)=>{if(e.group!==group)return;const btn=h('button','dex');btn.dataset.ex=e.id;btn.append(h('b','',e.case[0].toUpperCase()+e.case.slice(1)),h('span','',e.project));btn.onclick=()=>dPick(d,i);list.append(btn)});
-    col.append(h('b','',title),list);if(group==='training')col.append(h('p','muted',`The ${dNum(s.unlabelled_logs)} unlabelled logs, the part only the teacher could teach, are not shown.`));picks.append(col)});
+    col.append(h('b','',title),list);if(group==='training')col.append(h('p','muted',`${dNum(s.unlabelled_logs)} more logs had no expected answer, so only the big model could teach them. They are not shown.`));picks.append(col)});
   const box=h('div','dx');box.tabIndex=0;box.setAttribute('role','region');box.setAttribute('aria-label','Log excerpt');
   const logs=sec('Pick a log',picks,h('p','dnote'),h('b','dxh'),para('muted dnl',h('code','','nl'),' lines are in the original log.'),box);
   /* the flow */
   const ctl=h('div','dctl');[['dReplay','▶ Replay'],['dStep','Step']].forEach(([id,text])=>{const x=h('button','btn ghost',text);x.id=id;ctl.append(x)});
   const say=h('p','muted');say.id='dSay';say.setAttribute('aria-live','polite');ctl.append(say);
-  const key=h('div','dkey');[['','what a model reads and answers'],['t','training only']].forEach(([c,text])=>{const x=h('span','');x.append(h('i',c),text);key.append(x)});key.append(h('span','','Outlined row: the label'),h('span','',"The bars are the finished models' answers"));
+  const key=h('div','dkey');[['','what a model reads and answers'],['t','training only']].forEach(([c,text])=>{const x=h('span','');x.append(h('i',c),text);key.append(x)});key.append(h('span','','Outlined row: the expected answer (label)'),h('span','',"The bars are the finished models' answers"));
   const flows=sec('How the big model taught the small one',ctl,h('div','dflow'),key);
   /* training */
   const code=d.code.map(c=>{const x=h('details',''),sum=h('summary','',c.title),src=h('div','code dsrc'),lines=c.text.split('\n');sum.append(h('span','',`${c.file}, lines ${c.start} to ${c.start+lines.length-1}`));src.tabIndex=0;src.setAttribute('aria-label',c.file);
@@ -661,16 +745,177 @@ function dBuild(d){const body=$('#distillBody'),s=d.student,t=d.teacher,T=s.temp
    `Held-out LogChunks logs: the teacher scored above the linear classifier (${f1('teacher','logchunks')} against ${f1('linear classifier','logchunks')}).`,
    `Distillation was credited under the rule fixed before testing: on the main test the distilled student beat the student without teacher by ${dSigned(d.test.gain)}. But the 95% interval of that gain (${dSigned(d.test.gain_interval[0])} to ${dSigned(d.test.gain_interval[1])}) includes zero, and the weight a = ${s.a} sat at the edge of the values tried (the smallest teacher weight), so the gain is uncertain.`,
    `The student without teacher also trained without the ${dNum(s.unlabelled_logs)} unlabelled logs, so the gain belongs to the whole recipe, not to the teacher's answers alone.`].forEach(x=>verdict.append(h('li','',x)));
-  const result=sec('Did it work?',table,
+  const result=sec('Did it work?',para('',"In short: the big model's help may have made the small model a little better, but that is not certain. Neither model passed its quality check, so pipechecker why uses neither."),table,
     h('p','muted',"Macro-F1 averages the score over the six kinds with at least 10 GitHub test logs, fixed before testing; timeout and permission are left out. 1 is perfect. Bold: the best macro-F1 on that test. The test labels are AI-assigned too, and how well a person would agree was not measured."),
     h('p','dseed',`For the teacher and both students the table shows the average of ${t.seeds} training runs' scores. The student drawn above is one run, seed ${d.test.seed_shown}: macro-F1 ${d.test.seed_shown_github_macro_f1.toFixed(3)} on GitHub and ${d.test.seed_shown_logchunks_macro_f1.toFixed(3)} on LogChunks.`),
     verdict);
-  /* credit */
-  const src=d.source,link=(href,text)=>{const a=h('a','',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a};
-  const credit=para('dsource',`Log excerpts: ${src.title} by ${src.creators.join(', ')}. `,link(src.url,'DOI '+src.doi),'. Licence ',link(src.license_url,src.license),`. Changes: ${src.changes}`);
+  const credit=para('dsource',...dCredit(d));
   body.replaceChildren(banner,logs,flows,trained,result,credit);
   dPick(d,0)}
-$('#distillBtn').onclick=async()=>{try{if(!S.distill){S.distill=await api('/api/distill');dBuild(S.distill)}$('#distill').showModal();$('#distillBody').scrollTop=0;dEnd()}catch(e){alert(e.message)}};
+/* the LogChunks credit, under both tabs */
+function dCredit(d){const src=d.source,link=(href,text)=>{const a=h('a','',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a};
+  return[`Log excerpts: ${src.title} by ${src.creators.join(', ')}. `,link(src.url,'DOI '+src.doi),'. Licence ',link(src.license_url,src.license),`. Changes: ${src.changes}`]}
+
+/* Try it: the small model runs on typed text (/api/student). The big model never runs here: only its recorded
+   answers for the five excerpts are shown */
+const TRY_LINES=['FAILED tests/test_login.py::test_bad_password - assert 200 == 401\n1 failed, 41 passed','error[E0308]: mismatched types\nerror: could not compile `app` due to previous error','npm ERR! 404 Not Found - GET https://registry.npmjs.org/left-pad-x','hello, how are you?'];
+let tSeq=0,tTimers=[],tSaid='';
+const tStop=()=>{tTimers.forEach(clearTimeout);tTimers=[]};
+/* lights the small model up to stage k (1 slots, 2 hidden units, 3 answers); the connector leaving stage k moves */
+function tStage(k){$$('#useView [data-reveal]').forEach(x=>{const at=+x.dataset.reveal;x.classList.toggle('lit',at<=k);x.classList.toggle('now',at===k&&k<3)});
+  if(k===3)$('#trySay').textContent=tSaid}
+/* fills the drawing from a reply of /api/student, or empties it when r is null. n is the number of lit slots, or null
+   for text that was never counted */
+function tDraw(d,r,n=r?r.features.length:null){const lit=r?r.features:[],p=r&&r.probabilities,shown=n==null?'':dNum(n);
+  $$('#trySlots rect.lit').forEach(x=>x.remove());
+  $('#trySlots').append(...lit.map(i=>se('rect',{class:'lit',x:i%128,y:Math.floor(i/128),width:3,height:3})));
+  $('#trySlots').setAttribute('aria-label',n==null?'No clues counted yet':`${shown} of ${dNum(d.student.layers[0])} clue slots filled`);
+  $('#tryLit').textContent=n==null?'none counted yet':`${shown} found in your text`;
+  $$('#tryHidden circle').forEach((c,i)=>c.setAttribute('fill-opacity',r?Math.min(1,r.hidden[i]/.8):0));
+  const bars=dBars(d,p||d.kinds.map(()=>0),null,'live');
+  if(!p){$$('.best',bars).forEach(x=>x.classList.remove('best'));$$('.dbv',bars).forEach(x=>x.textContent='–')}
+  $('#tryAnswer .dbars').replaceWith(bars)}
+function tPaint(d,r,said,cls,n){tStop();tDraw(d,r,n);tSaid=said;$('#trySay').className=cls;
+  if(reduce||!r||!$('#distill').open){tStage(3);return}
+  tStage(1);tTimers=[2,3].map(k=>setTimeout(()=>tStage(k),(k-1)*350))}
+async function tRun(d){const text=$('#tryText').value,my=++tSeq;tStop();$('#trySay').textContent='';
+  if([...text].length>4000){tPaint(d,null,'More than 4,000 characters. Shorten the text.','bad');return}
+  let r;try{r=await api('/api/student',{text})}catch(e){if(my===tSeq)tPaint(d,null,e.message,'bad');return}
+  if(my!==tSeq)return;
+  const p=r.probabilities;
+  if(!p){tPaint(d,null,'No clues found in that text.','dim',text?0:null);return}
+  const top=dTop(p),guess=`${d.kinds[top]}, ${dPct(p[top])}`,bar=d.student.threshold;
+  if(p[top]<bar)tPaint(d,r,`Not sure. Best guess: ${guess}. It answers only at ${dPct(bar)} or more.`,'dim');
+  else tPaint(d,r,`Answer: ${guess}. This is the experiment, not pipechecker why.`,'')}
+/* the big model's side: its recorded answer while the text is exactly a recorded excerpt, otherwise nothing */
+function tBig(d){const text=$('#tryText').value,e=d.examples.find(x=>x.excerpt===text);
+  $$('#tryRecorded [data-rec]').forEach(b=>b.setAttribute('aria-pressed',String(!!e&&b.dataset.rec===e.id)));
+  $('#tryBig').classList.toggle('off',!e);
+  $('#tryTrained').textContent=!e?'':e.group==='training'?'Both models were trained on this log.':'Neither model was trained on this log.';
+  $('#tryNl').replaceChildren(...e&&e.excerpt.split('\n').includes('nl')?[h('code','','nl'),' lines are in the original log.']:[]);
+  $('#tryOut').replaceChildren(...e?[h('b','',`Recorded answer, average of ${d.teacher.seeds} runs`),dBars(d,e.teacher,null,'big')]
+    :[h('span','','Cannot read new text here: its learned numbers were not saved.')])}
+function tBigNet(d){const n=d.kinds.length,svg=se('svg',{viewBox:'0 0 300 62',role:'img','aria-label':`Drawing of the big model: the text goes through ${d.teacher.layers} layers to ${n} scores`});
+  const word=(x,text)=>se('text',{x,y:59,'text-anchor':'middle',fill:'var(--muted)'},text),arrow=x=>se('path',{d:`M${x} 25h18m-5-4l5 4-5 4`,fill:'none',stroke:'var(--muted)','stroke-width':1.5});
+  svg.append(se('rect',{x:6,y:6,width:30,height:38,rx:3,fill:'var(--panel)',stroke:'var(--muted)'}),se('path',{d:'M11 15h20M11 22h16M11 29h20M11 36h12',stroke:'var(--muted)'}),word(21,'text'),arrow(48));
+  for(let i=0;i<d.teacher.layers;i++)svg.append(se('rect',{x:78+i*11,y:4,width:7,height:42,rx:2,fill:'var(--muted)','fill-opacity':.55}));
+  svg.append(word(143,`${d.teacher.layers} layers`),arrow(220));
+  d.kinds.forEach((k,i)=>svg.append(se('circle',{cx:260+(i>>2)*12,cy:10+(i%4)*10,r:3.5,fill:'var(--panel)',stroke:'var(--muted)','stroke-width':1.5})));
+  svg.append(word(266,`${n} scores`));return svg}
+function tBuild(d){const s=d.student,t=d.teacher,[slots,units]=s.layers,n=d.kinds.length;
+  const el=(tag,id,cls)=>{const x=h(tag,cls);x.id=id;return x};
+  const text=el('textarea','tryText'),run=el('button','tryRun','btn');text.rows=3;text.spellcheck=false;text.placeholder='Type a log line, then press Enter';text.setAttribute('aria-label','Log text');run.textContent='Run';
+  run.onclick=()=>tRun(d);
+  /* edited text has no answer until it is run: empty the small model and drop a reply still on its way */
+  text.oninput=()=>{tSeq++;tPaint(d,null,'','');tBig(d)};
+  text.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();tRun(d)}};
+  const put=value=>{text.value=value;text.scrollTop=text.scrollHeight;tBig(d);tRun(d)};
+  const input=h('div','tin');input.append(text,run);
+  const chips=el('div','tryChips','presets');chips.setAttribute('role','group');chips.setAttribute('aria-label','Example lines');
+  TRY_LINES.forEach(line=>{const b=h('button','',line);b.title=line;b.onclick=()=>put(line);chips.append(b)});
+  const recorded=el('div','tryRecorded','presets');recorded.setAttribute('role','group');recorded.setAttribute('aria-label','Recorded logs');recorded.append(h('b','','Recorded logs'));
+  d.examples.forEach(e=>{const b=h('button','',e.project);b.dataset.rec=e.id;b.onclick=()=>put(e.excerpt);recorded.append(b)});
+  recorded.append(el('small','tryNl','muted'));
+  const lane=h('div','tlane');
+  const box=(area,stage,title,...kids)=>{const x=h('div','dnode lit');x.style.gridArea=area;x.dataset.reveal=stage;x.append(h('b','',title),...kids);lane.append(x);return x};
+  const link=(area,stage)=>{const x=se('svg',{viewBox:'0 0 24 10',class:`tlink ${area} lit`,'data-reveal':stage,'aria-hidden':'true'});x.style.gridArea=area;x.append(se('path',{class:'edge',d:'M0 5H18'}),se('path',{d:'M17 1l7 4-7 4z'}));lane.append(x)};
+  const grid=se('svg',{id:'trySlots',viewBox:'-2 -2 134 134',role:'img'});grid.append(se('title',{},'every word, word pair and 3-character piece counts'),se('rect',{x:-2,y:-2,width:134,height:134,rx:4,fill:'var(--panel)',stroke:'var(--line)'}));
+  const net=se('svg',{id:'tryHidden',viewBox:'0 0 80 160',role:'img','aria-label':`${units} inner units: the brighter, the busier`});
+  for(let i=0;i<units;i++)net.append(se('circle',{cx:5+(i%8)*10,cy:5+Math.floor(i/8)*10,r:3.8,fill:'var(--accent)','fill-opacity':0,stroke:'var(--muted)','stroke-width':.6}));
+  box('slots',1,'Clues from your text',grid,el('small','tryLit'));link('a',1);
+  box('units',2,'Its thinking',net);link('b',2);
+  box('answer',3,'Its answer',h('ul','dbars')).id='tryAnswer';
+  const say=el('p','trySay');say.setAttribute('aria-live','polite');
+  const big=el('div','tryBig'),top=h('div',''),row=h('div','tlane'),draw=h('div','dnode tdraw');
+  top.append(h('b','','Big model, the teacher'),' ',h('small','',`about ${Math.round(t.parameters/1e6)} million learned numbers`));
+  draw.append(tBigNet(d),el('b','tryTrained'));row.append(draw,el('div','tryOut','dnode'));big.append(top,row);
+  const small=h('div','tsmall');small.append(h('b','','Small model, on your computer'),' ',h('small','',`about ${(s.parameters/1e6).toFixed(1)} million learned numbers`));
+  $('#useView').replaceChildren(input,chips,recorded,small,lane,say,big);
+  $('#trySource').replaceChildren(...dCredit(d));
+  tDraw(d,null);tBig(d)}
+/* Teach it: a toy of the distillation step. p is the big model's answer (a recorded one, or the user's sliders), q is p
+   softened by T, and 8 scores z stand in for the small model. The loss is training's, without its class weights */
+const tS={p:[],z:[],timer:0};
+function tProbs(sliders){const sum=sliders.reduce((a,v)=>a+v,0);return sliders.map(v=>Math.max(sum?v/sum:1/sliders.length,1e-9))}
+function tSoft(p,T){const r=p.map(v=>v**(1/T)),sum=r.reduce((a,v)=>a+v,0);return r.map(v=>v/sum)}
+const tMax=z=>{const top=Math.max(...z),e=z.map(v=>Math.exp(v-top)),sum=e.reduce((a,v)=>a+v,0);return e.map(v=>v/sum)};
+function tLoss(z,p,{label,a,T}){const pT=tMax(z.map(v=>v/T));
+  return(label!=null?-a*Math.log(tMax(z)[label]):0)+(1-a)*T*T*tSoft(p,T).reduce((sum,q,i)=>sum+(q?q*Math.log(q/pT[i]):0),0)}
+function tStep(z,p,{label,a,T,lr}){const q=tSoft(p,T),p1=tMax(z),pT=tMax(z.map(v=>v/T));
+  return z.map((v,i)=>v-lr*((label!=null?a*(p1[i]-(i===label)):0)+(1-a)*T*(pT[i]-q[i])))}
+const tOpts=()=>{const v=$('#tLabel').value;return{label:v===''?null:+v,a:+$('#tA').value,T:+$('#tT').value}};
+/* the index of the largest share, or -1 when several tie: a flat model has no answer to highlight */
+const tWin=p=>{const top=Math.max(...p);return p.filter(v=>v===top).length>1?-1:p.indexOf(top)};
+function tShow(){const o=tOpts(),q=tSoft(tS.p,o.T),p1=tMax(tS.z),soft=tWin(q),toy=tWin(p1);
+  const fill=(cell,v,win)=>{$('i',cell).style.width=v*100+'%';$('.tv',cell).textContent=dPct(v);cell.classList.toggle('best',win)};
+  $$('#teachView [data-kind]').forEach((row,i)=>{row.classList.toggle('is-label',i===o.label);
+    $('.tsay .tv',row).textContent=dPct(tS.p[i]);$('input',row).setAttribute('aria-valuetext',dPct(tS.p[i]));
+    fill($('.tsoft',row),q[i],i===soft);fill($('.ttoy',row),p1[i],i===toy)});
+  $('#tAv').textContent=o.a;$('#tTv').textContent=o.T;
+  $('#teachView [role=columnheader].ttoy small').textContent=o.a===1?'only the expected answer counts now':'compared with 2, softened the same way';
+  $('#tLoss').textContent=Math.max(0,tLoss(tS.z,tS.p,o)).toFixed(3);
+  $('#tNothing').textContent=o.label===null&&o.a===1?'The big model counts for nothing and there is no expected answer: nothing to learn.':'';
+  $('#teachView .tlink.learn').classList.toggle('off',o.a===1)}
+const tHalt=()=>{clearTimeout(tS.timer);$('#teachView').classList.remove('teaching')};
+function tFlat(){tHalt();tS.z=tS.p.map(()=>0);tShow()}
+/* one step of gradient descent. Returns how far the toy's answer moved */
+function tOne(){const o=tOpts(),before=tMax(tS.z);
+  tS.z=tStep(tS.z,tS.p,{...o,lr:o.label!==null?1.5:1.5/Math.max(1-o.a,.05)});
+  return Math.max(...tMax(tS.z).map((v,i)=>Math.abs(v-before[i])))}
+/* steps until the answer settles, one every 60 ms so it can be watched */
+function tLearn(){tHalt();let n=0;const done=()=>tOne()<2e-4||++n>=200;
+  if(reduce){while(!done());tShow();return}
+  $('#teachView').classList.add('teaching');
+  const tick=()=>{const end=done();tShow();if(end)tHalt();else tS.timer=setTimeout(tick,60)};
+  tick()}
+function tLoad(d,e){tS.p=e.teacher;
+  $$('#teachView [data-kind] input').forEach((x,i)=>x.value=e.teacher[i]*100);
+  $('#tLabel').value=d.kinds.indexOf(e.label);
+  $$('#tPresets button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.preset===e.id)));
+  $('#tSource').textContent=`recorded answer of the big model: ${e.project}`;tFlat()}
+function tTeachBuild(d){
+  const role=(x,name)=>{x.setAttribute('role',name);return x};
+  const presets=role(h('div','presets'),'group');presets.id='tPresets';presets.setAttribute('aria-label','Recorded answers');presets.append(h('b','','Recorded answers'));
+  d.examples.forEach(e=>{const b=h('button','',e.project);b.dataset.preset=e.id;b.onclick=()=>tLoad(d,e);presets.append(b)});
+  const table=role(h('div','ttable'),'table');table.setAttribute('aria-label',"The big model's answer, made less certain, and the practice model's answer");
+  const row=(...cells)=>{const x=role(h('div','trow'),'row');x.append(...cells);table.append(x);return x};
+  const head=(cls,text)=>{const x=role(h('span',cls),'columnheader');if(text)x.append(h('b','',text));return x};
+  const arrow=cls=>{const x=se('svg',{viewBox:'0 0 24 10',class:'tlink amb '+cls,'aria-hidden':'true'});x.append(se('path',{class:'edge',d:'M0 5H18'}),se('path',{d:'M17 1l7 4-7 4z'}));return x};
+  const toy=head('ttoy','3 Practice model');toy.append(h('small','muted','compared with 2, softened the same way'));
+  row(head('tkind'),head('tsay',"1 Big model's answer"),arrow('say'),head('tsoft','2 Made less certain'),arrow('learn'),toy);
+  /* whose numbers column 1 holds, on a line of its own so that it can be long */
+  const source=role(h('span'),'cell');source.id='tSource';row(source);
+  const cell=(cls,what)=>{const x=role(h('span','tcell '+cls),'cell');x.append(what,h('span','tv'));return x};
+  const track=()=>{const x=h('span','ttrack');x.setAttribute('aria-hidden','true');x.append(h('i',''));return x};
+  d.kinds.forEach(k=>{const range=h('input');Object.assign(range,{type:'range',min:0,max:100,step:'any'});range.setAttribute('aria-label',k);
+    /* from the first slider move the numbers are the user's */
+    range.oninput=()=>{tS.p=tProbs($$('#teachView [data-kind] input').map(x=>+x.value));
+      $$('#tPresets button').forEach(b=>b.setAttribute('aria-pressed','false'));$('#tSource').textContent='your numbers';tFlat()};
+    row(role(h('span','tkind',k),'rowheader'),cell('tsay',range),cell('tsoft',track()),cell('ttoy',track())).dataset.kind=k});
+  const label=h('select');label.id='tLabel';d.kinds.forEach((k,i)=>label.append(new Option(k,i)));label.append(new Option('none (a log with no expected answer)',''));label.oninput=tFlat;
+  const field=h('label');field.append(h('span','','Expected answer (chosen by an AI in the examples)'),label);
+  const dial=(id,shown,name,[min,max,step,value],low,high)=>{const box=h('span','tdial'),out=h('b',''),x=h('input');out.id=shown;
+    Object.assign(x,{id,type:'range',min,max,step,value});x.setAttribute('aria-label',name);x.oninput=tFlat;
+    box.append(out,h('span','muted',low),x,h('span','muted',high));return box};
+  const ctl=h('div','tctl');ctl.append(field,dial('tA','tAv','Label weight: how much the expected answer counts against the big model',[0,1,.05,d.student.a],'big model','expected answer'),
+    dial('tT','tTv','Softness: how much the answer is made less certain',[1,5,.5,d.student.temperature],'sharp','soft'));
+  const act=h('div','tact');
+  [['tTeach','Teach','btn',tLearn],['tStepBtn','Step','btn ghost',()=>{tHalt();tOne();tShow()}],['tReset','Reset','btn ghost',tFlat]].forEach(([id,text,cls,run])=>{const b=h('button',cls,text);b.id=id;b.onclick=run;act.append(b)});
+  const loss=h('span','tloss','mismatch score '),value=h('b',''),nothing=h('p','');value.id='tLoss';loss.append(value);nothing.id='tNothing';nothing.setAttribute('role','status');act.append(loss,nothing);
+  $('#teachView').replaceChildren(presets,table,ctl,act,h('p','tcap','Training is the only time the big model passes anything to the small one. This is a toy: 8 numbers you can watch stand in for the small model. The mismatch score is the one used in training, without extra weight for rare kinds. First slider: how much the expected answer counts. Second slider: how much the big model\'s answer is made less certain.'));
+  tLoad(d,d.examples[0])}
+/* tabs: arrows, Home and End move the selection and the focus. Returns the function that selects one */
+function ariaTabs(list,after){const all=$$('[role=tab]',list);
+  const pick=k=>{all.forEach((x,i)=>{x.setAttribute('aria-selected',String(i===k));x.tabIndex=i===k?0:-1;$('#'+x.getAttribute('aria-controls')).hidden=i!==k});after()};
+  all.forEach((x,i)=>{x.onclick=()=>pick(i);x.onkeydown=e=>{const to={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:all.length-1}[e.key];if(to===undefined)return;
+    e.preventDefault();const k=(to+all.length)%all.length;pick(k);all[k].focus()}});
+  return pick}
+const dTab=ariaTabs($('#dTabs'),tHalt);ariaTabs($('#tryMode'),tHalt);
+$('#distill').addEventListener('close',()=>{dTimers.forEach(clearTimeout);tStop();tStage(3);tHalt()});
+$('#distillBtn').onclick=async()=>{try{if(!S.distill){const d=await api('/api/distill');dBuild(d);tBuild(d);tTeachBuild(d);S.distill=d}dTab(0);
+  /* a close in the middle of a replay leaves that step on screen: reopen with every step shown */
+  if(dAt<DSTEPS){dAt=DSTEPS;$$('#distill [data-stage]').forEach(x=>{x.classList.add('lit');x.classList.remove('now')});$('#dSay').textContent=dAll}
+  $('#distill').showModal();$('#distillBody').scrollTop=0;dEnd()}catch(e){alert(e.message)}};
 
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]')){if(e.key==='Escape'&&e.target.id==='q')e.target.blur();return}
   if(e.key==='/'){e.preventDefault();fill('/')}

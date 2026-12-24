@@ -19,7 +19,7 @@ after(async () => {
 });
 
 const pct = (v) => (v < 0.005 ? '<1%' : `${Math.round(v * 100)}%`);
-const TRAINING_NOTE = 'the teacher was fine-tuned on this very log, so it looks better here than on new logs';
+const TRAINING_NOTE = 'the big model learned from this very log, so it looks better here than on new logs';
 const unseen = () => doc.examples.filter((e) => e.group === 'unseen');
 const training = () => doc.examples.filter((e) => e.group === 'training');
 
@@ -62,17 +62,17 @@ group('experiment dialog', (t) => {
     assert.equal(await t.page.textContent('#distillBtn'), 'Experiment: big model → small model');
     assert.equal(await t.page.evaluate(() => document.querySelector('#distillBtn').previousElementSibling.id), 'evBtn');
     await open(t.page);
-    // the title stays on screen at every scroll position, so it must say by itself that this is a recording
-    assert.equal(await t.page.textContent('#distillT'), 'Recorded experiment, not shipped: a big model teaching a small one');
+    // the title stays on screen at every scroll position, so it must say by itself that `why` does not use this
+    assert.equal(await t.page.textContent('#distillT'), 'Experiment, not used by pipechecker why: a big model teaching a small one');
     const banner = t.page.locator('#distillBody > :first-child');
     const text = await banner.textContent();
     for (const part of [
-      'Research experiment, not part of PipeChecker.',
-      `trained ${doc.recorded.trained}, scored ${doc.recorded.scored}`,
-      'nothing here runs live and neither model is inside this program.',
-      'Both missed their quality gates.',
-      'pipechecker why uses rules and linear models.',
-      'its own 64-neuron network and 200 trees and never used this big model.',
+      'Research experiment.',
+      'pipechecker why does not use it: it uses fixed rules and simpler models.',
+      `This explanation is a recorded run (trained ${doc.recorded.trained}, scored ${doc.recorded.scored}) and nothing in it runs live.`,
+      'Neither model passed its quality check.',
+      'The big model is not inside this program; the small one is, only so that the Try it tab can run it.',
+      'The secret check uses its own 64-neuron network and 200 decision trees and never used this big model.',
     ])
       assert.ok(text.includes(part), `the banner lacks: ${part}`);
     const box = await banner.boundingBox();
@@ -93,7 +93,7 @@ group('experiment dialog', (t) => {
 
   it('lists every example in two labelled groups and counts the logs it cannot show', async () => {
     await open(t.page);
-    for (const [label, list] of [['Logs the student learned from', training()], ['Logs neither had seen', unseen()]]) {
+    for (const [label, list] of [['Logs the small model learned from', training()], ['Logs neither had seen', unseen()]]) {
       const ids = await t.page
         .getByRole('group', { name: label })
         .locator('[data-ex]')
@@ -101,7 +101,7 @@ group('experiment dialog', (t) => {
       assert.deepEqual(ids, list.map((e) => e.id), label);
     }
     const text = await t.page.textContent('#distillBody');
-    assert.ok(text.includes(`${doc.student.unlabelled_logs.toLocaleString('en-US')} unlabelled logs, the part only the teacher could teach, are not shown`));
+    assert.ok(text.includes(`${doc.student.unlabelled_logs.toLocaleString('en-US')} more logs had no expected answer, so only the big model could teach them. They are not shown.`));
   });
 
   it("draws the chosen log's recorded numbers, label and excerpt", async () => {
@@ -115,7 +115,7 @@ group('experiment dialog', (t) => {
       assert.equal(await box.evaluate((x) => x.childElementCount), 0, 'log text must be plain text');
       assert.equal(await box.textContent(), e.excerpt.replace(/^\n+/, ''));
       const label = await t.page.textContent('#distill .dlabel');
-      for (const part of [e.label, 'AI-assigned', 'a different excerpt of this log'])
+      for (const part of [`Expected answer (label): ${e.label}`, 'Chosen by an AI', 'a different part of this log'])
         assert.ok(label.includes(part), `the label box lacks: ${part}`);
       const note = await t.page.textContent('#distill .dnote');
       assert.equal(note.includes(TRAINING_NOTE), e.group === 'training', e.id);
@@ -153,17 +153,18 @@ group('experiment dialog', (t) => {
     const loss = t.page.locator('#distill .dloss');
     const back = t.page.locator('#distill .dadjust');
     await choose(t.page, training()[0].id);
-    assert.ok((await loss.textContent()).includes('Loss, training only'));
+    assert.ok((await loss.textContent()).includes('Mismatch score, used only in training'));
     assert.ok((await loss.textContent()).includes(`${doc.student.a} × match the label`));
+    assert.ok((await loss.textContent()).includes("× match the big model's softened answer"));
     assert.ok(await back.isVisible());
-    assert.ok((await back.textContent()).includes("adjusts the student's weights"));
+    assert.ok((await back.textContent()).includes("changes the small model's numbers"));
     assert.equal(await t.page.$eval('#distill .dadjust', (x) => x.parentElement.classList.contains('drail')), true);
     const label = await back.boundingBox();
     const node = await t.page.locator('#distill .dweights').boundingBox();
     assert.ok(label.x >= node.x + node.width && label.height > 3 * label.width, `not a vertical label beside the network: ${JSON.stringify(label)}`);
     assert.equal(await t.page.$eval('#distill .dflow', (x) => x.classList.contains('broken')), false);
     await choose(t.page, unseen()[0].id);
-    assert.ok((await loss.textContent()).includes('training is over: the student answers alone'));
+    assert.ok((await loss.textContent()).includes('training is over: the small model answers alone'));
     assert.equal(await back.count(), 0);
     assert.equal(await t.page.$eval('#distill .dweights', (x) => x.firstElementChild.tagName), 'B', 'an empty band above the title');
     assert.equal(await t.page.$eval('#distill .dflow', (x) => x.classList.contains('broken')), true);
@@ -194,6 +195,31 @@ group('experiment dialog', (t) => {
     }
   });
 
+  it('walks through the six steps in plain words, for a training log and for a new one', async () => {
+    await open(t.page);
+    const n = doc.kinds.length;
+    const common = [
+      'Both models get the same piece of a log.',
+      'The big model reads the text itself. The small model only sees clue counts taken from it.',
+      `The big model gives ${n} chances, one per kind. The small model feeds its clues into its own network.`,
+      "The big model's answer is made less certain. The small model gives its own answer.",
+    ];
+    const last = {
+      training: [
+        "While training only: the mismatch score compares the small model's answer with the expected answer and with the big model's softer one.",
+        "The mismatch score changes the small model's numbers. The big model's answers are never part of the small model's input.",
+      ],
+      unseen: ['Neither model trained on this log, so there is no mismatch score.', 'The small model answers alone. Nothing is changed.'],
+    };
+    for (const [group, e] of [['training', training()[0]], ['unseen', unseen()[0]]]) {
+      await choose(t.page, e.id);
+      for (const [i, want] of [...common, ...last[group]].entries()) {
+        await t.page.click('#dStep');
+        assert.equal(await t.page.textContent('#dSay'), `Step ${i + 1} of 6: ${want}`, `${group}, step ${i + 1}`);
+      }
+    }
+  });
+
   it('shows the training code with its line numbers, and the commands', async () => {
     await open(t.page);
     const blocks = t.page.locator('#distill details');
@@ -210,6 +236,15 @@ group('experiment dialog', (t) => {
     const commands = await t.page.textContent('#distill .dcmd');
     for (const c of ['train_small.py linear', 'teacher.py', 'train_small.py student', 'train_small.py ablation', 'evaluate.py --ai-audit'])
       assert.ok(commands.includes(`python3 -I ml/why/${c}`), c);
+  });
+
+  it('says "learned numbers" and still shows both exact parameter counts', async () => {
+    await open(t.page);
+    const text = await t.page.textContent('#distillBody');
+    const exact = (n) => n.toLocaleString('en-US');
+    const big = `about ${Math.round(doc.teacher.parameters / 1e6)} million learned numbers (${exact(doc.teacher.parameters)})`;
+    const small = `about ${(doc.student.parameters / 1e6).toFixed(1)} million learned numbers (${exact(doc.student.parameters)})`;
+    for (const part of [big, small]) assert.ok(text.includes(part), `the explanation lacks: ${part}`);
   });
 
   it('reports the five results on both test sets and the whole verdict', async () => {
@@ -236,6 +271,12 @@ group('experiment dialog', (t) => {
     assert.ok((await t.page.textContent('#distillBody')).includes(
       'the six kinds with at least 10 GitHub test logs, fixed before testing; timeout and permission are left out',
     ));
+    const short = await t.page.locator('#distill table').evaluate((x) => x.previousElementSibling.textContent);
+    assert.equal(
+      short,
+      'In short: the big model\'s help may have made the small model a little better, but that is not certain. Neither model passed its quality check, so pipechecker why uses neither.',
+      'the plain summary comes first under "Did it work?"',
+    );
     const note = await t.page.textContent('#distill .dseed');
     for (const part of [`seed ${doc.test.seed_shown}`, doc.test.seed_shown_github_macro_f1.toFixed(3), doc.test.seed_shown_logchunks_macro_f1.toFixed(3)])
       assert.ok(note.includes(part), note);
