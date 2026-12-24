@@ -1,0 +1,347 @@
+{
+ "kinds": [
+  "timeout",
+  "network",
+  "permission",
+  "dependency",
+  "build",
+  "test",
+  "lint",
+  "other"
+ ],
+ "recorded": {
+  "trained": "2026-12-18",
+  "scored": "2026-12-20"
+ },
+ "source": {
+  "title": "LogChunks",
+  "creators": [
+   "Carolin Brandt",
+   "Annibale Panichella",
+   "Moritz Beller"
+  ],
+  "doi": "10.5281/zenodo.3632351",
+  "url": "https://zenodo.org/records/3632351",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "changes": "Kept only the picked lines of each log and their neighbours, removed colour and other terminal control codes, text overwritten by carriage returns, timestamps and Travis fold and timing markers, replaced invalid bytes, cut each line to 200 characters and added a failure-kind label assigned by AI."
+ },
+ "teacher": {
+  "name": "CodeBERT base",
+  "parameters": 124651784,
+  "seeds": 3,
+  "validation_macro_f1": [
+   0.384,
+   0.279,
+   0.299
+  ],
+  "labelled_train_logs": 689,
+  "max_tokens": 512
+ },
+ "student": {
+  "layers": [
+   16384,
+   128,
+   8
+  ],
+  "parameters": 2098312,
+  "temperature": 2,
+  "a": 0.8,
+  "dropout": 0.0,
+  "train_logs": 3710,
+  "unlabelled_logs": 3021
+ },
+ "results": [
+  {
+   "model": "keyword table",
+   "github": {
+    "macro_f1": 0.345,
+    "accuracy": 0.363
+   },
+   "logchunks": {
+    "macro_f1": 0.323,
+    "accuracy": 0.528
+   }
+  },
+  {
+   "model": "linear classifier",
+   "github": {
+    "macro_f1": 0.438,
+    "accuracy": 0.488
+   },
+   "logchunks": {
+    "macro_f1": 0.32,
+    "accuracy": 0.459
+   }
+  },
+  {
+   "model": "teacher",
+   "github": {
+    "macro_f1": 0.378,
+    "accuracy": 0.418
+   },
+   "logchunks": {
+    "macro_f1": 0.427,
+    "accuracy": 0.472
+   }
+  },
+  {
+   "model": "distilled student",
+   "github": {
+    "macro_f1": 0.42,
+    "accuracy": 0.482
+   },
+   "logchunks": {
+    "macro_f1": 0.325,
+    "accuracy": 0.453
+   }
+  },
+  {
+   "model": "student without teacher",
+   "github": {
+    "macro_f1": 0.408,
+    "accuracy": 0.456
+   },
+   "logchunks": {
+    "macro_f1": 0.287,
+    "accuracy": 0.426
+   }
+  }
+ ],
+ "test": {
+  "github": {
+   "logs": 256,
+   "repositories": 165
+  },
+  "logchunks": {
+   "logs": 159,
+   "projects": 16
+  },
+  "gain_interval": [
+   -0.047,
+   0.072
+  ],
+  "gain": 0.012,
+  "credited": "yes",
+  "seed_shown": 0,
+  "seed_shown_github_macro_f1": 0.404,
+  "seed_shown_logchunks_macro_f1": 0.294
+ },
+ "gates": {
+  "teacher": "FAIL",
+  "student": "FAIL"
+ },
+ "ships": "word counts + linear",
+ "examples": [
+  {
+   "id": "lc:Alamofire/Alamofire:9",
+   "group": "training",
+   "case": "teacher confident and right",
+   "project": "Alamofire/Alamofire",
+   "excerpt": "\n\n\n\n\n$ set -o pipefail\n\n\nThe command \"set -o pipefail\" exited with 0.\nnl\nnl\nnl\nnl\n$ xcodebuild -version\n\n▸ Processing Info.plist\nnl\nnl\nnl\nnl❌  /Users/travis/build/Alamofire/Alamofire/Source/ParameterEncoding.swift:269:57: thrown expression type 'AFError.ParameterEncoderFailureReason' does not conform to 'Error'\nnl\nnl\nnl\nnl            throw AFError.ParameterEncoderFailureReason.missingRequiredComponent(.httpMethod(rawValue: \"POST\"))\n\n                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nnl\nnl\nnl\nnl\nnl\nnl\nnl\nnl❌  /Users/travis/build/Alamofire/Alamofire/Source/ParameterEncoding.swift:302:57: thrown expression type 'AFError.ParameterEncoderFailureReason' does not conform to 'Error'\nnl\nnl\nnl\nnl            throw AFError.ParameterEncoderFailureReason.missingRequiredComponent(.httpMethod(rawValue: \"POST\"))\n\n                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nnl\nnl\nnl\nnl\n\n** BUILD FAILED **\nnl\nnl\nnl\nnl\n\nThe following build commands failed:\n\n\tCompileSwift normal i386\n\n\tCompileSwiftSources normal i386 com.apple.xcode.tools.swift.compiler\n\n(2 failures)\n\n\nThe command \"if [ $RUN_TESTS == \"YES\" ]; then xcodebuild -workspace \"$WORKSPACE\" -scheme \"$SCHEME\" -destination \"$DESTINATION\" -configuration Release ONLY_ACTIVE_ARCH=NO ENABLE_TESTABILITY=YES test | \nnl\nnl",
+   "label": "build",
+   "teacher": [
+    0.014921,
+    0.005673,
+    0.004636,
+    0.008739,
+    0.888893,
+    0.041606,
+    0.028035,
+    0.007497
+   ],
+   "soft": [
+    0.06941,
+    0.042798,
+    0.03869,
+    0.053118,
+    0.535734,
+    0.115905,
+    0.095143,
+    0.049202
+   ],
+   "student": [
+    0.082868,
+    0.012494,
+    0.017959,
+    0.029867,
+    0.728286,
+    0.079652,
+    0.024684,
+    0.02419
+   ]
+  },
+  {
+   "id": "lc:FreeCodeCamp/freecodecamp:8",
+   "group": "training",
+   "case": "teacher unsure",
+   "project": "FreeCodeCamp/freecodecamp",
+   "excerpt": "    at Object.filter (/home/travis/build/freeCodeCamp/freeCodeCamp/node_modules/readdirp-walk/readdirp.js:72:15)\n    at processFilter (/home/travis/build/freeCodeCamp/freeCodeCamp/node_modules/walk-filtered/index.js:23:91)\n    at /home/travis/build/freeCodeCamp/freeCodeCamp/node_modules/walk-filtered/index.js:34:5\n    at FSReqWrap.oncomplete (fs.js:154:5)\nnpm ERR! code ELIFECYCLE\nnpm ERR! errno 1\nnpm ERR! @freecodecamp/freecodecamp@0.0.1 test:guide-formatting: `node ./tools/scripts/ci/ensure-guide-formatting.js`\nnpm ERR! Exit status 1\nnpm ERR! \nnpm ERR! Failed at the @freecodecamp/freecodecamp@0.0.1 test:guide-formatting script.\nnpm ERR! This is probably not a problem with npm. There is likely additional logging output above.\n\nnpm ERR! A complete log of this run can be found in:\nnpm ERR!     /home/travis/.npm/_logs/2019-07-29T03_31_54_814Z-debug.log\nERROR: \"test:guide-formatting\" exited with 1.\nnpm ERR! Test failed.  See above for more details.\nThe command \"npm test\" exited with 1.\n\nstore build cache\nchanges detected (content changed, file is created, or file is deleted):\\n/home/travis/.npm/_logs/2019-07-29T03_31_54_814Z-debug.log\\n\nchanges detected, packing new archive",
+   "label": "lint",
+   "teacher": [
+    0.032947,
+    0.020848,
+    0.006533,
+    0.009885,
+    0.196303,
+    0.227078,
+    0.49423,
+    0.012176
+   ],
+   "soft": [
+    0.081065,
+    0.064485,
+    0.036098,
+    0.044403,
+    0.197874,
+    0.212821,
+    0.313972,
+    0.049282
+   ],
+   "student": [
+    0.137727,
+    0.015023,
+    0.013308,
+    0.023383,
+    0.154274,
+    0.30811,
+    0.313802,
+    0.034372
+   ]
+  },
+  {
+   "id": "lc:NancyFx/Nancy:1",
+   "group": "unseen",
+   "case": "both right",
+   "project": "NancyFx/Nancy",
+   "excerpt": "      Expected: 1\n      Actual:   0\n      Stack Trace:\n        /Users/travis/build/NancyFx/Nancy/test/Nancy.Testing.Tests/BrowserFixture.cs(445,0): at Nancy.Testing.Tests.BrowserFixture.<Should_return_JSON_serialized_form>d__24.MoveNext()\n        --- End of stack trace from previous location where exception was thrown ---\n           at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()\n           at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)\n        --- End of stack trace from previous location where exception was thrown ---\n           at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()\n           at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)\n        --- End of stack trace from previous location where exception was thrown ---\n           at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()\n           at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)\n  Finished:    Nancy.Testing.Tests\n=== TEST EXECUTION SUMMARY ===\n   Nancy.Testing.Tests  Total: 151, Errors: 0, Failed: 1, Skipped: 0, Time: 4.247s\n=An error occurred when executing task 'Test'.\nError: One or more errors occurred.\n\tOne or more tests failed during execution of: Nancy.Testing.Tests.csproj\n>\n\nThe command \"./build.sh --verbosity=minimal\" exited with 1.\n\nDone. Your build exited with 1.\n/Users/travis/.travis/job_stages: line 166: shell_session_update: command not found",
+   "label": "test",
+   "teacher": [
+    0.151138,
+    0.011656,
+    0.014504,
+    0.021833,
+    0.042088,
+    0.735749,
+    0.013346,
+    0.009686
+   ],
+   "soft": [
+    0.190405,
+    0.052876,
+    0.058985,
+    0.072368,
+    0.100478,
+    0.420104,
+    0.056581,
+    0.048202
+   ],
+   "student": [
+    0.253456,
+    0.018077,
+    0.027368,
+    0.02811,
+    0.037063,
+    0.58346,
+    0.01883,
+    0.033637
+   ]
+  },
+  {
+   "id": "lc:Realm/realm-cocoa:2",
+   "group": "unseen",
+   "case": "only the teacher right",
+   "project": "Realm/realm-cocoa",
+   "excerpt": "Removing: /Users/travis/Library/Logs/Homebrew/libassuan... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/cgal... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/cairo... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/webp... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/sqlite... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/libgpg-error... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/xerces-c... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/eigen... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/zlib... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/xz... (64B)\nRemoving: /Users/travis/Library/Logs/Homebrew/unixodbc... (64B)\nLinting 'SwiftPermissionsAPITests.swift' (5/48)\nLinting 'RealmConfiguration.swift' (6/48)\nLinting 'Realm.swift' (7/48)\nLinting 'Aliases.swift' (8/48)\nLinting 'Property.swift' (9/48)\nLinting 'Error.swift' (10/48)\nLinting 'RealmCollection.swift' (11/48)\nLinting 'Sync.swift' (12/48)\nLinting 'LinkingObjects.swift' (13/48)\nLinting 'SortDescriptor.swift' (14/48)\nLinting 'ThreadSafeReferenceTests.swift' (15/48)",
+   "label": "lint",
+   "teacher": [
+    0.0261,
+    0.020338,
+    0.008196,
+    0.013207,
+    0.403374,
+    0.087557,
+    0.42899,
+    0.012237
+   ],
+   "soft": [
+    0.073227,
+    0.064641,
+    0.041035,
+    0.052089,
+    0.287874,
+    0.13412,
+    0.296874,
+    0.05014
+   ],
+   "student": [
+    0.075814,
+    0.049624,
+    0.036508,
+    0.078932,
+    0.341063,
+    0.15521,
+    0.187866,
+    0.074982
+   ]
+  },
+  {
+   "id": "lc:jwilm/alacritty:3",
+   "group": "unseen",
+   "case": "both wrong",
+   "project": "jwilm/alacritty",
+   "excerpt": "\n   Compiling fnv v1.0.6\n\n   Compiling dtoa v0.4.4\n\n   Compiling quick-error v1.2.2\n\n   Compiling utf8-ranges v1.0.3\n\n   Compiling unicode-width v0.1.5\n\n\n   Compiling harfbuzz_rs v1.0.0\n\n   Compiling font v0.1.0 (/Users/travis/build/jwilm/alacritty/font)\n\nerror[E0463]: can't find crate for `fontconfig`\n\n  --> font/src/lib.rs:28:1\n\n   |\n\n\n   | ^^^^^^^^^^^^^^^^^^^^^^^^ can't find crate\nnl\nnl\nnl\nnlerror: aborting due to previous error\n\nerror[E0463]: can't find crate for `fontconfig`\n\n  --> font/src/lib.rs:28:1\n\n   |\n\nnl\nnl\nnl\nnl\n\nFor more information about this error, try `rustc --explain E0463`.\n\nerror: aborting due to previous error\nnl\nnl\nnl\nnlFor more information about this error, try `rustc --explain E0463`.\n\nerror: Could not compile `font`.\n\nwarning: build failed, waiting for other jobs to finish...\n\nerror: Could not compile `font`.\nnl\nnl\nnl\nnlTo learn more, run the command again with --verbose.\n",
+   "label": "dependency",
+   "teacher": [
+    0.021371,
+    0.008682,
+    0.006715,
+    0.018654,
+    0.768114,
+    0.034207,
+    0.130199,
+    0.012058
+   ],
+   "soft": [
+    0.073464,
+    0.046825,
+    0.041181,
+    0.068636,
+    0.440434,
+    0.092944,
+    0.181331,
+    0.055184
+   ],
+   "student": [
+    0.044343,
+    0.018294,
+    0.021969,
+    0.09873,
+    0.580915,
+    0.056428,
+    0.094811,
+    0.08451
+   ]
+  }
+ ],
+ "code": [
+  {
+   "title": "Fine-tuning the big model (teacher)",
+   "file": "ml/why/teacher.py",
+   "start": 57,
+   "text": "    for seed in range(3):\n        torch.manual_seed(seed)\n        model = AutoModelForSequenceClassification.from_pretrained(\n            MODEL, num_labels=len(KINDS), local_files_only=True).to(device)\n        model.gradient_checkpointing_enable()\n        optimiser = torch.optim.AdamW(model.parameters(), lr=2e-5, weight_decay=0.01)\n        best = None\n        for epoch in range(epochs):\n            model.train()\n            started, total = time.time(), 0.0\n            parts = torch.randperm(len(train)).split(BATCH)\n            optimiser.zero_grad()\n            for step, part in enumerate(parts, 1):\n                rows = [train[n] for n in part.tolist()]\n                z = model(**pad(rows)).logits\n                loss = torch.nn.functional.cross_entropy(\n                    z, torch.tensor([y[i] for i in rows], device=device), weight=weight)\n                (loss / ACCUMULATE).backward()\n                total += loss.item()\n                if step % ACCUMULATE == 0 or step == len(parts):\n                    optimiser.step()\n                    optimiser.zero_grad()\n                if step % 25 == 0:\n                    print(f\"  step {step} of {len(parts)}, {(time.time() - started) / step:.1f} s a batch\", flush=True)\n            score = macro_f1(classes([ex[i] for i in val]), predict(model, val))\n            print(f\"seed {seed} epoch {epoch + 1}: loss {total / len(parts):.3f}, validation macro-F1 {score:.3f}, \"\n                  f\"{(time.time() - started) / 60:.1f} min\", flush=True)\n            if best is None or score > best[0]:\n                best = score, {k: v.cpu().clone() for k, v in model.state_dict().items()}\n        model.load_state_dict(best[1])\n        probs.append(predict(model, list(range(len(texts)))))\n        scores.append(best[0])"
+  },
+  {
+   "title": "Softening its answers for the small model",
+   "file": "ml/why/train_small.py",
+   "start": 188,
+   "text": "    with np.load(TEACHER) as f:\n        teacher = dict(zip(f[\"ids\"].tolist(), f[\"probs\"].mean(0)))\n    train = [r for r in ex if r[\"split\"] in (\"train\", \"unlabelled\")]\n    val = [r for r in ex if r[\"split\"] == \"val\"]\n    x, xv, yv = matrix(train), matrix(val), classes(val)\n    y = torch.tensor([KINDS.index(r[\"kind\"]) if r[\"kind\"] else -1 for r in train])\n    # T = 2: the teacher's probabilities, softened.\n    soft = np.sqrt(np.array([teacher[r[\"id\"]] for r in train], np.float32))\n    soft = torch.from_numpy(soft / soft.sum(1, keepdims=True))"
+  },
+  {
+   "title": "The small model (student) and its loss",
+   "file": "ml/why/train_small.py",
+   "start": 154,
+   "text": "    torch.manual_seed(seed)\n    net = nn.Sequential(nn.Linear(N, 128), nn.ReLU(), nn.Dropout(dropout), nn.Linear(128, len(KINDS)))\n    optimiser = torch.optim.Adam(net.parameters(), lr=1e-3, weight_decay=1e-4)\n    weight = torch.tensor(weight, dtype=torch.float32)\n    best = None\n    for _ in range(30):\n        net.train()\n        for batch in torch.randperm(len(y)).split(64):\n            z = net(torch.from_numpy(x[batch.numpy()].toarray()))\n            target = y[batch]\n            hard = nn.functional.cross_entropy(z, target.clamp_min(0), weight=weight, reduction=\"none\")\n            if soft is None:\n                loss = hard.mean()\n            else:\n                probs = soft[batch]\n                kl = (probs * (probs.clamp_min(1e-9).log() - torch.log_softmax(z / 2, 1))).sum(1) * 4\n                loss = torch.where(target >= 0, a * hard + (1 - a) * kl, (1 - a) * kl).mean()\n            optimiser.zero_grad()\n            loss.backward()\n            optimiser.step()"
+  }
+ ]
+}

@@ -218,7 +218,82 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 .fn .bd circle{fill:var(--panel);stroke:var(--muted);stroke-width:2}
 .fn.warning .bd circle{stroke:var(--warn)}.fn.error .bd circle{stroke:var(--bad)}
 .fn .bd text{font-size:11px;font-weight:800;fill:var(--ink)}
-@media(max-width:900px){.work{grid-template-columns:1fr;overflow:auto}.lab,.inputs,.heads{grid-template-columns:1fr}}
+/* experiment dialog. In the drawing, grey lines are what a model reads and answers; amber is training only */
+#distill{width:min(960px,96vw);max-height:94vh}
+#distill .dlg{max-height:94vh}
+#distill .in>*{flex:none}
+.dbanner code{font-family:var(--mono);font-size:.92em}
+#distill h3{font-size:1.1em;margin-top:6px}
+.dbanner{border:1px solid var(--warn);background:var(--warn-bg);border-radius:var(--r);padding:10px 12px}
+.dsec{display:flex;flex-direction:column;gap:8px}
+.dpicks{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;align-items:start}
+.dpicks>div{display:flex;flex-direction:column;gap:6px}
+.dlist{display:flex;gap:6px;flex-wrap:wrap}
+.dex{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:.3em .7em;cursor:pointer;text-align:left}
+.dex b{display:block}
+.dex span{color:var(--muted);font-size:.85em}
+.dex[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.dx{background:var(--code);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;font-family:var(--mono);font-size:.82em;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-height:20em;overflow:auto}
+.dctl{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;position:sticky;top:-12px;z-index:2;background:var(--panel);padding:6px 0}
+.dctl p{flex:1 1 16em}
+.dkey{display:flex;gap:4px 16px;flex-wrap:wrap;color:var(--muted);font-size:.85em}
+.dkey i{display:inline-block;width:18px;border-top:3px solid var(--muted);vertical-align:middle;margin-right:5px}
+.dkey i.t{border-color:var(--warn)}
+.dflow{--g:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 22px;column-gap:var(--g);text-align:center}
+.dnode{border:2px solid var(--line);border-radius:var(--r);background:var(--code);padding:6px 10px;min-width:0;scroll-margin-bottom:8px}
+.dnode b{display:block}
+.dnode small{display:block;color:var(--muted)}
+.dbranch{font-weight:750;padding-bottom:2px}
+.dline{position:relative;height:17px;--c:var(--muted)}
+.dline::before,.dline::after{content:'';position:absolute}
+.dline i{position:absolute;bottom:0;border:5px solid transparent;border-bottom:0;border-top:7px solid var(--c);transform:translateX(-50%)}
+.ddown::before{left:calc(50% - 1px);top:0;bottom:5px;border-left:2px solid var(--c)}
+.ddown i{left:50%}
+.dfork::before{left:calc(50% - 1px);top:0;height:7px;border-left:2px solid var(--c)}
+.dfork::after{left:calc(25% - var(--g) / 4 - 1px);right:calc(25% - var(--g) / 4 - 1px);top:7px;bottom:5px;border:2px solid var(--c);border-bottom:0}
+.dfork i{left:calc(25% - var(--g) / 4)}
+.dfork i+i{left:calc(75% + var(--g) / 4)}
+.dmerge{--c:var(--warn)}
+.dmerge::before{left:calc(25% - var(--g) / 4 - 1px);right:calc(25% - var(--g) / 4 - 1px);top:0;height:8px;border:2px solid var(--c);border-top:0}
+.dmerge::after{left:calc(50% - 1px);top:8px;bottom:5px;border-left:2px solid var(--c)}
+.dmerge i{left:50%}
+.drail{position:relative;margin:17px 0 24px calc(-1 * var(--g));border:2px solid var(--warn);border-left:0;border-radius:0 8px 8px 0}
+.drail::before{content:'';position:absolute;left:0;top:-7px;border:6px solid transparent;border-left:0;border-right:8px solid var(--warn)}
+.dloss{border-color:var(--warn);background:var(--warn-bg)}
+.dadjust{position:absolute;top:50%;right:-1px;transform:translate(50%,-50%);writing-mode:vertical-rl;white-space:nowrap;background:var(--panel);padding:6px 0;color:var(--warn);font-weight:750;font-size:.85em;line-height:1.2}
+.broken .dmerge::before,.broken .dmerge::after,.broken .drail,.broken .dloss{border-style:dashed}
+.broken .dloss{background:transparent}
+.broken .dmerge,.broken .drail{opacity:.55}
+#distill [data-stage]{transition:opacity .3s}
+#distill [data-stage]:not(.lit){opacity:.12}
+#distill .dnode.now{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
+.dnet{display:block;width:100%;max-width:220px;margin:2px auto 0;font:10px var(--font)}
+.dbars{list-style:none;padding:0;margin-top:5px;display:flex;flex-direction:column;text-align:left;font-size:.82em;line-height:1.15}
+.dbar{display:grid;grid-template-columns:6.4em minmax(0,1fr) 2.9em;gap:6px;align-items:center;padding:0 4px;border:1.5px solid transparent;border-radius:5px}
+.dbar i{display:block;height:.7em;border-radius:3px;background:var(--muted);opacity:.55}
+.dbar.best{font-weight:750}
+.dbar.best i{background:var(--accent);opacity:1}
+.dbar.is-label{border-color:var(--ink)}
+.dbv{text-align:right;font-variant-numeric:tabular-nums}
+.dmatch{font-size:.85em;font-weight:700;margin-top:4px}
+.dmatch.ok{color:var(--ok)}.dmatch.bad{color:var(--bad)}
+.danswer{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.danswer>div{flex:1 1 13em;min-width:0}
+.danswer>.dlabel{flex:1 1 9em;border:1.5px solid var(--ink);border-radius:8px;padding:6px 8px;background:var(--panel);text-align:left;font-size:.9em}
+.dtable th,.dtable td{padding:4px 6px}
+.dtable td+td,.dtable thead tr+tr th{text-align:right}
+.dtable thead tr:first-child th+th{text-align:center}
+.dtable .dhi{font-weight:800}
+.dverdict{padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+.dformula,.dcmd{background:var(--code);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;font-family:var(--mono);font-size:.82em;white-space:pre-wrap;overflow-wrap:anywhere}
+#distill details{border:1px solid var(--line);border-radius:var(--r)}
+#distill summary{cursor:pointer;padding:7px 10px;font-weight:650}
+#distill summary span{color:var(--muted);font-weight:500;font-family:var(--mono);font-size:.82em;margin-left:8px;overflow-wrap:anywhere}
+.dsrc{max-height:22em;border-top:1px solid var(--line)}
+.dsource{border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:.85em;overflow-wrap:anywhere}
+.dsource a{color:var(--accent)}
+@media(max-width:900px){.work{grid-template-columns:1fr;overflow:auto}.lab,.inputs,.heads{grid-template-columns:1fr}body{grid-template-columns:minmax(0,1fr)}.top{flex-wrap:wrap}}
+@media(max-width:600px){#distill .dlg .in{padding:10px}.dpicks{grid-template-columns:1fr}.dflow{--g:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 12px;font-size:.92em}.dnode{padding:6px 4px}.dbar{grid-template-columns:6em minmax(0,1fr) 2.7em;gap:3px;padding:0 1px}.dtable th,.dtable td{padding:4px 3px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -231,6 +306,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
   <button class="btn ghost" id="logBtn" title="Paste a failed CI log and see why it failed (pipechecker why)">Explain a log</button>
   <button class="btn ghost" id="labBtn">Test a value</button>
   <button class="btn ghost" id="evBtn">Evidence</button>
+  <button class="btn ghost" id="distillBtn">Experiment: big model → small model</button>
   <button class="icon" id="themeBtn" aria-label="Switch between light and dark" data-ic="half"></button>
   <div class="pop panel" id="pop" hidden>
     <button class="btn" id="sysBtn" hidden>Choose in a system window…</button>
@@ -310,6 +386,11 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
   <div class="in" id="evBody"></div>
 </div></dialog>
 
+<dialog id="distill" aria-labelledby="distillT"><div class="dlg">
+  <header><b id="distillT">Recorded experiment, not shipped: a big model teaching a small one</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
+  <div class="in" id="distillBody"></div>
+</div></dialog>
+
 <script>
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const P={x:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',check:'<polyline points="20 6 9 17 4 12"/>',alert:'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',info:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',folder:'<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',half:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>',key:'<circle cx="8" cy="15" r="4"/><line x1="11" y1="12" x2="20" y2="3"/><line x1="16" y1="7" x2="19" y2="10"/>'};
@@ -318,7 +399,7 @@ $$('[data-ic]').forEach(e=>e.insertAdjacentHTML('afterbegin',ic(e.dataset.ic)));
 const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const SICO={error:'x',warning:'alert',info:'info'},SORD={error:0,warning:1,info:2};
 const CAP=400;
-const S={base:'',files:[],res:{},src:{},sel:null,tab:'problems',sort:'worst',q:'',gen:0,done:0,total:0,fi:-1,vi:-1,proof:null,shown:false,view:'flow',job:null,hl:null,labels:{},nlab:null};
+const S={base:'',files:[],res:{},src:{},sel:null,tab:'problems',sort:'worst',q:'',gen:0,done:0,total:0,fi:-1,vi:-1,proof:null,distill:null,shown:false,view:'flow',job:null,hl:null,labels:{},nlab:null};
 
 async function api(path,body){
   const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
@@ -400,7 +481,7 @@ function find(v){const re=new RegExp('^\\s*(?:-\\s*)?'+v.key.replace(/[.*+?^${}(
 
 /* folder */
 const pop=$('#pop');
-function popOpen(v){pop.hidden=!v;$('#folderBtn').setAttribute('aria-expanded',String(v));if(v){$('#popMsg').textContent='';$('#pathIn').value=S.base;$('#pathIn').focus();$('#pathIn').select()}}
+function popOpen(v){pop.hidden=!v;$('#folderBtn').setAttribute('aria-expanded',String(v));if(v){const b=$('#folderBtn');pop.style.top=b.offsetTop+b.offsetHeight+'px';$('#popMsg').textContent='';$('#pathIn').value=S.base;$('#pathIn').focus();$('#pathIn').select()}}
 $('#folderBtn').onclick=e=>{e.stopPropagation();popOpen(pop.hidden)};addEventListener('click',e=>{if(!e.target.closest('#pop,#folderBtn'))popOpen(false)});
 async function openPath(path){try{const pr=await api('/api/open',{path});popOpen(false);load(pr)}catch(e){$('#popMsg').textContent=e.message}}
 $('#pathIn').onkeydown=e=>{if(e.key==='Escape'){popOpen(false);$('#folderBtn').focus()}};
@@ -484,6 +565,112 @@ function ev(p){const e=p.evidence,x=p.exam,b=$('#evBody');b.replaceChildren();co
   sec('Tested on repositories and key formats it never trained on',t2,h('p','muted','One training run, one random seed. F1 is 1.0 for a perfect detector.'));
   if(e.tried)triedSection(e.tried,sec);
   }
+
+/* the experiment dialog: a recorded teacher and student run from /api/distill. Nothing here runs a model, and log text only ever goes in as text */
+const DSTEPS=6;
+let dAt=DSTEPS,dTimers=[];
+const dPct=v=>v<.005?'<1%':Math.round(v*100)+'%',dNum=v=>v.toLocaleString('en-US'),dSigned=v=>(v<0?'−':'+')+Math.abs(v).toFixed(3);
+const dTop=p=>p.indexOf(Math.max(...p));
+function dBars(d,p,label,name){const ul=h('ul','dbars');ul.dataset.bars=name;
+  d.kinds.forEach((k,i)=>{const li=h('li','dbar'+(i===dTop(p)?' best':'')+(k===label?' is-label':'')),track=h('span',''),fill=h('i','');fill.style.width=p[i]*100+'%';track.setAttribute('aria-hidden','true');track.append(fill);li.append(h('span','',k),track,h('span','dbv',dPct(p[i])));ul.append(li)});return ul}
+function dMatch(d,p,label,who){const top=d.kinds[dTop(p)],right=top===label,x=h('div','dmatch '+(right?'ok':'bad'));x.dataset.verdict=who;x.innerHTML=ic(right?'check':'x');x.append(` Top answer ${top} ${right?'matches':'does not match'} the label`);return x}
+function dNet(d,top){const [features,hidden]=d.student.layers,n=d.kinds.length,svg=se('svg',{viewBox:'0 0 220 112',class:'dnet',role:'img','aria-label':`Drawing of the small network: ${dNum(features)} inputs, ${hidden} hidden units, ${n} outputs, fully connected. Only a few inputs and hidden units are drawn.`});
+  const cols=[[36,[6,20,34,62,76],`${dNum(features)} inputs`],[110,[13,27,41,55,69],`${hidden} hidden`],[184,d.kinds.map((k,i)=>6+i*11.5),`${n} outputs`]];
+  cols.slice(1).forEach(([x2,to],i)=>{const [x1,from]=cols[i];from.forEach(y1=>to.forEach(y2=>svg.append(se('line',{x1,y1,x2,y2,stroke:'var(--muted)','stroke-opacity':.3}))))});
+  cols.forEach(([cx,ys,text],i)=>{ys.forEach((cy,k)=>svg.append(se('circle',{cx,cy,r:4,fill:i===2&&k===top?'var(--accent)':'var(--panel)',stroke:'var(--muted)','stroke-width':1.5})));svg.append(se('text',{x:cx,y:108,'text-anchor':'middle',fill:'var(--muted)'},text))});
+  svg.append(se('text',{x:36,y:52,'text-anchor':'middle',fill:'var(--muted)'},'⋮'));return svg}
+function dFlow(d,e){const s=d.student,t=d.teacher,n=d.kinds.length,[features,hidden]=s.layers,learned=e.group==='training',g=h('div','dflow'+(learned?'':' broken'));
+  const put=(area,cls,stage,...kids)=>{const x=h('div',cls);x.style.gridArea=area;if(stage){x.dataset.stage=stage;x.classList.add('lit')}x.append(...kids);g.append(x);return x};
+  const line=(area,cls,stage)=>{const x=put(area,'dline '+cls,stage,...(cls==='dfork'?[h('i',''),h('i','')]:[h('i','')]));x.setAttribute('aria-hidden','true')};
+  put('1/1/2/3','dnode',1,h('b','',`Log excerpt from ${e.project} (the text shown above)`));
+  line('2/1/3/3','dfork',2);
+  put('3/1','dbranch',0,'Big model (teacher)');put('3/2','dbranch',0,'Small model (student)');
+  put('4/1','dnode dmodel',2,h('b','',t.name),h('small','',`about ${Math.round(t.parameters/1e6)}M parameters (${dNum(t.parameters)})`),h('small','',`reads the text itself, all of it (limit ${t.max_tokens} tokens)`));
+  put('4/2','dnode dinput',2,h('b','',`${dNum(features)} hashed word and character features`),h('small','','counted from the same excerpt. This is all the student reads.'));
+  line('5/1','ddown',3);line('5/2','ddown',3);
+  put('6/1','dnode dprobs',3,h('b','',`${n} probabilities`),h('small','',`mean of ${t.seeds} training runs`),dBars(d,e.teacher,e.label,'teacher'),dMatch(d,e.teacher,e.label,'teacher'));
+  put('6/2','dnode dweights',3,h('b','',`Small neural network, ${hidden} → ${n}`),h('small','',`about ${(s.parameters/1e6).toFixed(1)}M parameters (${dNum(s.parameters)})`),dNet(d,dTop(e.student)));
+  line('7/1','ddown',4);line('7/2','ddown',4);
+  put('8/1','dnode dsoft',4,h('b','',`Softened, T = ${s.temperature}`),h('small','',learned?'what the student is taught to match':'not used: neither model trained on this log'),dBars(d,e.soft,e.label,'soft'));
+  const pred=h('div',''),label=h('div','dlabel');
+  pred.append(h('b','',"The student's answer"),h('small','',`seed ${d.test.seed_shown}, the one picked on validation`),dBars(d,e.student,e.label,'student'),dMatch(d,e.student,e.label,'student'));
+  label.append(h('b','','Label: '+e.label),h('small','','AI-assigned, from a different excerpt of this log, so the lines behind it may not be in the text above.'));
+  put('8/2','dnode danswer',4,pred,label);
+  line('9/1/10/3','dmerge',5);
+  const b=+(1-s.a).toFixed(2);
+  put('10/1/11/3','dnode dloss',5,...(learned?[h('b','','Loss, training only'),h('span','',`${s.a} × match the label + ${b} × ${s.temperature**2} × match the softened teacher`)]:[h('b','','training is over: the student answers alone'),h('small','','No loss is computed and nothing is adjusted.')]));
+  const rail=put('6/3/11/4','drail',DSTEPS);
+  if(learned)rail.append(h('span','dadjust',"adjusts the student's weights"));else rail.setAttribute('aria-hidden','true');
+  return g}
+function dSteps(d,e){const n=d.kinds.length,learned=e.group==='training';return['One log excerpt is the input to both models.',
+  'The big model reads the text itself. The small model reads only hashed word and character features of it.',
+  `The big model gives ${n} probabilities. The small model's features go into its ${d.student.layers[1]} → ${n} network.`,
+  "The big model's probabilities are softened. The small model gives its own answer.",
+  learned?"Training only: the loss compares the student's answer with the label and with the softened teacher.":'Neither model trained on this log, so no loss is computed.',
+  learned?"The loss adjusts the student's weights. The teacher's answers are never part of the student's input.":'The student answers alone. Nothing is adjusted.']}
+const dEnd=()=>{const x=$('#distill .dx');x.scrollTop=x.scrollHeight};
+function dPick(d,i){const e=d.examples[i],learned=e.group==='training',steps=dSteps(d,e),say=$('#dSay');
+  dTimers.forEach(clearTimeout);dAt=DSTEPS;
+  $$('#distill .dex').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ex===e.id)));
+  $('#distill .dnote').textContent=learned?'Training log: the teacher was fine-tuned on this very log, so it looks better here than on new logs.':'New to both models: neither of them trained on this log.';
+  const shown=e.excerpt.replace(/^\n+/,''),lines=shown.replace(/\n$/,'').split('\n');$('#distill .dx').textContent=shown;dEnd();$('#distill .dnl').hidden=!lines.includes('nl');
+  $('#distill .dxh').textContent=`The excerpt the models read in the recorded run (${lines.length} lines, scroll to see them all)`;
+  const flow=dFlow(d,e);$('#distill .dflow').replaceWith(flow);
+  say.textContent=`All ${DSTEPS} steps are shown. Replay or Step walks through them.`;
+  const show=k=>{dAt=k;$$('[data-stage]',flow).forEach(x=>{x.classList.toggle('lit',+x.dataset.stage<=k);x.classList.toggle('now',+x.dataset.stage===k)});say.textContent=`Step ${k} of ${DSTEPS}: ${steps[k-1]}`;
+    const at=$(`.dnode[data-stage="${k}"]`,flow)||$('.dweights',flow);at.style.scrollMarginTop=$('#distill .dctl').offsetHeight+'px';at.scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'})};
+  $('#dReplay').onclick=()=>{dTimers.forEach(clearTimeout);
+    if(reduce){dAt=DSTEPS;$$('[data-stage]',flow).forEach(x=>{x.classList.add('lit');x.classList.remove('now')});say.textContent=`All ${DSTEPS} steps are shown.`;return}
+    show(1);for(let k=2;k<=DSTEPS;k++)dTimers.push(setTimeout(()=>show(k),(k-1)*1100))};
+  $('#dStep').onclick=()=>{dTimers.forEach(clearTimeout);show(dAt>=DSTEPS?1:dAt+1)}}
+function dBuild(d){const body=$('#distillBody'),s=d.student,t=d.teacher,T=s.temperature,b=+(1-s.a).toFixed(2),by=Object.fromEntries(d.results.map(r=>[r.model,r]));
+  const sec=(title,...kids)=>{const x=h('section','dsec');x.append(h('h3','',title),...kids);return x};
+  const para=(cls,...kids)=>{const x=h('p',cls);x.append(...kids);return x};
+  const banner=para('dbanner',h('b','','Research experiment, not part of PipeChecker.'),` A recorded run (trained ${d.recorded.trained}, scored ${d.recorded.scored}): nothing here runs live and neither model is inside this program. Both missed their quality gates. `,h('code','','pipechecker why'),' uses rules and linear models. The secret check uses its own 64-neuron network and 200 trees and never used this big model.');
+  /* pick a log */
+  const picks=h('div','dpicks');
+  [['training','Logs the student learned from'],['unseen','Logs neither had seen']].forEach(([group,title])=>{const col=h('div',''),list=h('div','dlist');col.setAttribute('role','group');col.setAttribute('aria-label',title);
+    d.examples.forEach((e,i)=>{if(e.group!==group)return;const btn=h('button','dex');btn.dataset.ex=e.id;btn.append(h('b','',e.case[0].toUpperCase()+e.case.slice(1)),h('span','',e.project));btn.onclick=()=>dPick(d,i);list.append(btn)});
+    col.append(h('b','',title),list);if(group==='training')col.append(h('p','muted',`The ${dNum(s.unlabelled_logs)} unlabelled logs, the part only the teacher could teach, are not shown.`));picks.append(col)});
+  const box=h('div','dx');box.tabIndex=0;box.setAttribute('role','region');box.setAttribute('aria-label','Log excerpt');
+  const logs=sec('Pick a log',picks,h('p','dnote'),h('b','dxh'),para('muted dnl',h('code','','nl'),' lines are in the original log.'),box);
+  /* the flow */
+  const ctl=h('div','dctl');[['dReplay','▶ Replay'],['dStep','Step']].forEach(([id,text])=>{const x=h('button','btn ghost',text);x.id=id;ctl.append(x)});
+  const say=h('p','muted');say.id='dSay';say.setAttribute('aria-live','polite');ctl.append(say);
+  const key=h('div','dkey');[['','what a model reads and answers'],['t','training only']].forEach(([c,text])=>{const x=h('span','');x.append(h('i',c),text);key.append(x)});key.append(h('span','','Outlined row: the label'),h('span','',"The bars are the finished models' answers"));
+  const flows=sec('How the big model taught the small one',ctl,h('div','dflow'),key);
+  /* training */
+  const code=d.code.map(c=>{const x=h('details',''),sum=h('summary','',c.title),src=h('div','code dsrc'),lines=c.text.split('\n');sum.append(h('span','',`${c.file}, lines ${c.start} to ${c.start+lines.length-1}`));src.tabIndex=0;src.setAttribute('aria-label',c.file);
+    lines.forEach((text,i)=>{const row=h('div','ln');row.append(h('span','no',String(c.start+i)),h('code','',text));src.append(row)});x.append(sum,src);return x});
+  const trained=sec('How it was trained',
+    h('p','',`First the big model was fine-tuned on the ${dNum(t.labelled_train_logs)} labelled logs, in ${t.seeds} separate training runs. Then the small model was trained with this loss on each log:`),
+    h('div','dformula',`labelled log\n  a × match the label + (1 − a) × T² × match the softened teacher\n  = ${s.a} × match the label + ${b} × ${T**2} × match the softened teacher\nunlabelled log (only the teacher term)\n  ${b} × ${T**2} × match the softened teacher`),
+    h('p','muted',`Here a = ${s.a} and T = ${T}. Matching the label is cross-entropy, with rarer kinds counting for more. Matching the softened teacher is the KL divergence between the teacher's softened probabilities and the student's answer, softened the same way.`),
+    h('p','',`The student trained on ${dNum(s.train_logs)} logs: the ${dNum(t.labelled_train_logs)} labelled ones and ${dNum(s.unlabelled_logs)} unlabelled ones. Dropout ${s.dropout}. The weight a was chosen on validation logs.`),
+    ...code,h('b','','The commands that were run'),
+    h('div','dcmd','# the linear baseline, before the teacher\npython3 -I ml/why/train_small.py linear\n# fine-tune the big model\npython3 -I ml/why/teacher.py\n# train the small model from it\npython3 -I ml/why/train_small.py student\n# the same small model without the teacher\npython3 -I ml/why/train_small.py ablation\n# score every model on the test logs\npython3 -I ml/why/evaluate.py --ai-audit'));
+  /* did it work */
+  const table=h('table','dtable'),head=h('thead',''),top=h('tr',''),sub=h('tr',''),rows=h('tbody',''),sets=['github','logchunks'];
+  const th=(text,rowSpan=1,colSpan=1)=>{const x=h('th','',text);x.rowSpan=rowSpan;x.colSpan=colSpan;return x};
+  top.append(th('Model',2),th(`GitHub logs, the main test (${d.test.github.logs} logs, ${d.test.github.repositories} repositories)`,1,2),th(`LogChunks, held out (${d.test.logchunks.logs} logs, ${d.test.logchunks.projects} projects)`,1,2));
+  sets.forEach(()=>sub.append(th('macro-F1'),th('accuracy')));head.append(top,sub);
+  d.results.forEach(r=>{const row=h('tr','');row.append(h('td','',r.model));sets.forEach(k=>row.append(h('td',r[k].macro_f1===Math.max(...d.results.map(x=>x[k].macro_f1))?'dhi':'',r[k].macro_f1.toFixed(3)),h('td','',r[k].accuracy.toFixed(3))));rows.append(row)});
+  table.append(head,rows);
+  const f1=(m,k)=>by[m][k].macro_f1.toFixed(3),verdict=h('ul','dverdict');
+  [`Main test (GitHub logs): the teacher scored below the linear classifier (${f1('teacher','github')} against ${f1('linear classifier','github')}), and neither model passed its gate.`,
+   `Held-out LogChunks logs: the teacher scored above the linear classifier (${f1('teacher','logchunks')} against ${f1('linear classifier','logchunks')}).`,
+   `Distillation was credited under the rule fixed before testing: on the main test the distilled student beat the student without teacher by ${dSigned(d.test.gain)}. But the 95% interval of that gain (${dSigned(d.test.gain_interval[0])} to ${dSigned(d.test.gain_interval[1])}) includes zero, and the weight a = ${s.a} sat at the edge of the values tried (the smallest teacher weight), so the gain is uncertain.`,
+   `The student without teacher also trained without the ${dNum(s.unlabelled_logs)} unlabelled logs, so the gain belongs to the whole recipe, not to the teacher's answers alone.`].forEach(x=>verdict.append(h('li','',x)));
+  const result=sec('Did it work?',table,
+    h('p','muted',"Macro-F1 averages the score over the six kinds with at least 10 GitHub test logs, fixed before testing; timeout and permission are left out. 1 is perfect. Bold: the best macro-F1 on that test. The test labels are AI-assigned too, and how well a person would agree was not measured."),
+    h('p','dseed',`For the teacher and both students the table shows the average of ${t.seeds} training runs' scores. The student drawn above is one run, seed ${d.test.seed_shown}: macro-F1 ${d.test.seed_shown_github_macro_f1.toFixed(3)} on GitHub and ${d.test.seed_shown_logchunks_macro_f1.toFixed(3)} on LogChunks.`),
+    verdict);
+  /* credit */
+  const src=d.source,link=(href,text)=>{const a=h('a','',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a};
+  const credit=para('dsource',`Log excerpts: ${src.title} by ${src.creators.join(', ')}. `,link(src.url,'DOI '+src.doi),'. Licence ',link(src.license_url,src.license),`. Changes: ${src.changes}`);
+  body.replaceChildren(banner,logs,flows,trained,result,credit);
+  dPick(d,0)}
+$('#distillBtn').onclick=async()=>{try{if(!S.distill){S.distill=await api('/api/distill');dBuild(S.distill)}$('#distill').showModal();$('#distillBody').scrollTop=0;dEnd()}catch(e){alert(e.message)}};
 
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]')){if(e.key==='Escape'&&e.target.id==='q')e.target.blur();return}
   if(e.key==='/'){e.preventDefault();fill('/')}
