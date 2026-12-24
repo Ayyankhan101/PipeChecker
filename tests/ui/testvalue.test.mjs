@@ -24,8 +24,8 @@ const LINES = [
   'npm ERR! 404 Not Found - GET https://registry.npmjs.org/left-pad-x',
   'hello, how are you?',
 ];
-const NOTE = 'Research experiment: both models missed their quality gates. pipechecker why uses neither.';
-const CANNOT = 'Cannot read new text here: its fine-tuned weights were not saved.';
+const NOTE = 'Research experiment: neither model passed its quality check. pipechecker why uses neither.';
+const CANNOT = 'Cannot read new text here: its learned numbers were not saved.';
 
 const pct = (v) => (v < 0.005 ? '<1%' : `${Math.round(v * 100)}%`);
 const student = async (text) =>
@@ -36,10 +36,10 @@ const student = async (text) =>
   })).json();
 function sayFor({ probabilities: p }) {
   const top = p.indexOf(Math.max(...p));
-  const guess = `${doc.kinds[top]} ${pct(p[top])}`;
+  const guess = `${doc.kinds[top]}, ${pct(p[top])}`;
   return p[top] < doc.student.threshold
-    ? `Unsure. Best guess ${guess}, under its ${pct(doc.student.threshold)} bar from validation.`
-    : `${guess}: the experiment's answer, not pipechecker why's.`;
+    ? `Not sure. Best guess: ${guess}. It answers only at ${pct(doc.student.threshold)} or more.`
+    : `Answer: ${guess}. This is the experiment, not pipechecker why.`;
 }
 
 // One fresh page per test. `errors` collects page errors and console errors; `asked` the /api/student requests.
@@ -94,11 +94,12 @@ const dots = (page) =>
   page.$$eval('#trySlots rect.lit', (e) => e.map((x) => [Number(x.getAttribute('x')), Number(x.getAttribute('y'))]));
 const units = (page) => page.$$eval('#tryHidden circle', (e) => e.map((x) => Number(x.getAttribute('fill-opacity'))));
 const say = (page) => page.textContent('#trySay');
-// what the slot drawing says it shows: a number only for text that was counted
+// what the slot drawing says it shows: a number only for text that was counted, words for text that was not (n is '–')
 const counted = async (page, n, what) => {
-  assert.equal(await page.textContent('#tryLit'), `${n} lit by this text`, what);
   const slots = doc.student.layers[0].toLocaleString('en-US');
-  assert.equal(await page.getAttribute('#trySlots', 'aria-label'), `${n} of ${slots} slots lit`, what);
+  const [line, label] = n === '–' ? ['none counted yet', 'No clues counted yet'] : [`${n} found in your text`, `${n} of ${slots} clue slots filled`];
+  assert.equal(await page.textContent('#tryLit'), line, what);
+  assert.equal(await page.getAttribute('#trySlots', 'aria-label'), label, what);
 };
 const attr =(page, selector, name) => page.getAttribute(selector, name);
 const focused = (page) => page.evaluate(() => document.activeElement.id);
@@ -149,6 +150,23 @@ group('try it tab', (t) => {
     await check();
   });
 
+  it('with no text counted, neither the screen nor a screen reader shows a bare dash for the clue count', async () => {
+    await openTry(t.page);
+    const check = async (what) => {
+      assert.equal(await t.page.textContent('#tryLit'), 'none counted yet', what);
+      assert.equal(await attr(t.page, '#trySlots', 'aria-label'), 'No clues counted yet', what);
+      assert.ok(!(await t.page.$eval('#trySlots', (x) => x.closest('.dnode').textContent)).includes('–'), `${what}: a dash on the screen`);
+    };
+    await check('before a run');
+    await run(t.page, LINES[0]);
+    assert.notEqual(await t.page.textContent('#tryLit'), 'none counted yet', 'a counted text must show its count');
+    await t.page.focus('#tryText');
+    await t.page.keyboard.type('x');
+    await check('after an edit');
+    // what counts as a clue is the drawing's tooltip: as a line under the count it pushed the big model below the fold
+    assert.equal(await t.page.textContent('#trySlots > title'), 'every word, word pair and 3-character piece counts');
+  });
+
   it('a typed line runs the small model', async () => {
     await openTry(t.page);
     await run(t.page, LINES[0]);
@@ -159,7 +177,7 @@ group('try it tab', (t) => {
     assert.equal(shown.length, 128);
     shown.forEach((o, i) => assert.ok(Math.abs(o - Math.min(1, r.hidden[i] / 0.8)) < 1e-6, `unit ${i}: ${o}`));
     assert.equal(await say(t.page), sayFor(r));
-    assert.ok((await t.page.textContent('#useView')).includes(`${r.features.length} lit`));
+    assert.ok((await t.page.textContent('#useView')).includes(`${r.features.length} found in your text`));
     assert.equal(await attr(t.page, '#trySay', 'aria-live'), 'polite');
     const dot = await t.page.locator('#trySlots rect.lit').first().boundingBox();
     assert.ok(dot.width >= 3 && dot.height >= 3, `dots too small to see: ${JSON.stringify(dot)}`);
@@ -179,7 +197,7 @@ group('try it tab', (t) => {
     const never = async () => {
       assert.equal(await t.page.locator('#tryBody [data-bars=big]').count(), 0);
       const text = await t.page.textContent('#tryBig');
-      for (const part of [CANNOT, `${doc.teacher.layers} layers`, doc.teacher.parameters.toLocaleString('en-US')])
+      for (const part of [CANNOT, `${doc.teacher.layers} layers`, `about ${Math.round(doc.teacher.parameters / 1e6)} million learned numbers`])
         assert.ok(text.includes(part), `the big model part lacks: ${part}`);
       assert.ok(await t.page.$eval('#tryBig svg', (x) => Number(getComputedStyle(x).opacity) < 0.6), 'not dimmed');
       assert.ok(await t.page.isVisible('#tryNote'));
@@ -212,7 +230,7 @@ group('try it tab', (t) => {
       assert.deepEqual(await bars(t.page, 'live'), r.probabilities.map(pct), e.id);
       assert.deepEqual(await bars(t.page, 'big'), e.teacher.map(pct), e.id);
       const big = await t.page.textContent('#tryBig');
-      assert.ok(big.includes(`Recorded answer, mean of ${doc.teacher.seeds} runs`), big);
+      assert.ok(big.includes(`Recorded answer, average of ${doc.teacher.seeds} runs`), big);
       assert.equal(
         await t.page.textContent('#tryTrained'),
         e.group === 'training' ? 'Both models were trained on this log.' : 'Neither model was trained on this log.',
@@ -277,7 +295,7 @@ group('try it tab', (t) => {
     await run(t.page, LINES[0]);
     // one character gives the model neither a word nor a three-character group
     await run(t.page, '!');
-    assert.equal(await say(t.page), 'Nothing to count in that text.');
+    assert.equal(await say(t.page), 'No clues found in that text.');
     await assertCleared(t.page, 'nothing to count');
     await counted(t.page, 0, 'nothing to count');
 
@@ -379,7 +397,7 @@ group('try it tab', (t) => {
     const r = await student(LINES[3]);
     assert.ok(Math.max(...r.probabilities) < doc.student.threshold, 'this line no longer scores low: pick another');
     assert.equal(await say(t.page), sayFor(r));
-    assert.match(await say(t.page), /^Unsure\. Best guess /);
+    assert.match(await say(t.page), /^Not sure\. Best guess: /);
   });
 
   it('closing the dialog stops the timers', async () => {
@@ -521,9 +539,10 @@ group('try it tab, sizes', (t) => {
 // "Teach it": a toy of the distillation step, all arithmetic in the page. Numbers on screen are either a recorded
 // teacher answer from /api/distill or the user's own sliders.
 const CAPTION =
-  'Training is the only time the big model passes anything to the small one. This is a toy: 8 adjustable scores ' +
-  'stand in for the small model. The loss is the one used in training, without its class weights.';
-const NOTHING = 'The teacher counts for nothing and there is no label: nothing to learn.';
+  'Training is the only time the big model passes anything to the small one. This is a toy: 8 numbers you can watch ' +
+  'stand in for the small model. The mismatch score is the one used in training, without extra weight for rare kinds. ' +
+  "First slider: how much the expected answer counts. Second slider: how much the big model's answer is made less certain.";
+const NOTHING = 'The big model counts for nothing and there is no expected answer: nothing to learn.';
 const ROW = '#teachView [data-kind]';
 const FLAT = Array(8).fill(0.125);
 
@@ -563,9 +582,9 @@ group('teach it', (t) => {
   it('the view shows the three columns, the controls and the caption', async () => {
     await openTeach(t.page);
     const all = (selector) => t.page.locator(selector).allTextContents();
-    assert.deepEqual(await all('#teachView [role=columnheader] b'), ['1 Big model says', '2 Softened, T', '3 Toy small model']);
-    // the toy does not learn column 2 as it stands: its own answer is softened the same way before the loss compares them
-    assert.deepEqual(await all('#teachView [role=columnheader].ttoy small'), ['compared with 2 after the same softening']);
+    assert.deepEqual(await all('#teachView [role=columnheader] b'), ["1 Big model's answer", '2 Made less certain', '3 Practice model']);
+    // the practice model does not learn column 2 as it stands: its own answer is softened the same way before the mismatch score compares them
+    assert.deepEqual(await all('#teachView [role=columnheader].ttoy small'), ['compared with 2, softened the same way']);
     const arrows = await t.page.$$eval('#teachView .tlink', (e) => e.map((x) => getComputedStyle(x).fill));
     const amber = await t.page.$eval('#teachView', (x) => {
       const probe = x.appendChild(document.createElement('i'));
@@ -579,8 +598,8 @@ group('teach it', (t) => {
     const sliders = await t.page.$$eval(`${ROW} input`, (e) => e.map((x) => [x.type, x.min, x.max, x.step, x.getAttribute('aria-label')]));
     assert.deepEqual(sliders, doc.kinds.map((k) => ['range', '0', '100', 'any', k]));
     assert.equal(await t.page.textContent('#teachView .tcap'), CAPTION);
-    assert.ok((await t.page.textContent('#teachView .tctl')).includes('Label (AI-assigned in the presets)'));
-    assert.deepEqual(await all('#tLabel option'), [...doc.kinds, 'no label (unlabelled log)']);
+    assert.ok((await t.page.textContent('#teachView .tctl')).includes('Expected answer (chosen by an AI in the examples)'));
+    assert.deepEqual(await all('#tLabel option'), [...doc.kinds, 'none (a log with no expected answer)']);
     const range = (id) => t.page.$eval(id, (x) => [x.min, x.max, x.step, Number(x.value)]);
     assert.deepEqual(await range('#tA'), ['0', '1', '0.05', doc.student.a]);
     assert.deepEqual(await range('#tT'), ['1', '5', '0.5', doc.student.temperature]);
@@ -591,6 +610,38 @@ group('teach it', (t) => {
     await slider(t.page, 0).press('ArrowRight');
     assert.ok(Number(await slider(t.page, 0).inputValue()) > Number(before));
     assert.equal(await t.page.textContent('#tSource'), 'your numbers');
+  });
+
+  it('the practice model column says what it is compared with, and changes at label weight 1', async () => {
+    await openTeach(t.page);
+    const sub = () => t.page.textContent('#teachView [role=columnheader].ttoy small');
+    assert.equal(await sub(), 'compared with 2, softened the same way');
+    await t.page.press('#tA', 'ArrowLeft');
+    assert.equal(await sub(), 'compared with 2, softened the same way', 'below 1');
+    await t.page.press('#tA', 'End');
+    assert.equal(await sub(), 'only the expected answer counts now', 'at 1');
+    await t.page.press('#tA', 'ArrowLeft');
+    assert.equal(await sub(), 'compared with 2, softened the same way', 'back below 1');
+    await t.page.press('#tA', 'End');
+    await t.page.click('#tReset');
+    assert.equal(await sub(), 'only the expected answer counts now', 'Reset keeps the setting');
+  });
+
+  it('the label weight slider keeps its width while it is dragged, and shows the number alone', async () => {
+    await t.page.setViewportSize({ width: 1440, height: 900 });
+    await openTeach(t.page);
+    const width = async () => (await t.page.locator('#tA').boundingBox()).width;
+    await setValue(t.page.locator('#tA'), 0.85);
+    assert.equal(await t.page.textContent('#tAv'), '0.85');
+    const at85 = await width();
+    await setValue(t.page.locator('#tA'), 0.9);
+    assert.equal(await t.page.textContent('#tAv'), '0.9');
+    const at90 = await width();
+    assert.ok(at85 >= 100, `the slider is only ${at85} px wide`);
+    assert.equal(at90, at85, 'the slider changed width when its number did');
+    await setValue(t.page.locator('#tT'), 4.5);
+    assert.equal(await t.page.textContent('#tTv'), '4.5');
+    assert.ok((await t.page.locator('#tT').boundingBox()).width >= 100, 'the softness slider is too narrow');
   });
 
   it('softened bars follow p^(1/T)', async () => {
@@ -732,7 +783,7 @@ group('teach it', (t) => {
     const source = () => t.page.textContent('#tSource');
     const recorded = async (e) => {
       assert.deepEqual(await pressed(), [e.id]);
-      assert.equal(await source(), `recorded teacher answer: ${e.project}`);
+      assert.equal(await source(), `recorded answer of the big model: ${e.project}`);
       assert.equal(await t.page.inputValue('#tLabel'), String(doc.kinds.indexOf(e.label)));
       assert.equal(await t.page.textContent(`${ROW}.is-label [role=rowheader]`), e.label);
       const values = await t.page.$$eval(`${ROW} input`, (x) => x.map((y) => Number(y.value)));
@@ -769,7 +820,7 @@ group('teach it', (t) => {
       assert.notDeepEqual(await shares(t.page, 'ttoy'), FLAT);
       await change();
       assert.deepEqual(await shares(t.page, 'ttoy'), FLAT);
-      assert.equal(await source(), `recorded teacher answer: ${e.project}`);
+      assert.equal(await source(), `recorded answer of the big model: ${e.project}`);
     }
   });
 

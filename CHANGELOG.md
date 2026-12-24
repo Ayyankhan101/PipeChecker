@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The small model's int8 weights are now in the binary (they add 2.1 MB), only for the **Try it** tab. `pipechecker why`
   does not use them. The big model is still not in the program.
+- The dashboard has a calmer look: a neutral background, white cards with soft shadows, an indigo accent, underlined
+  tabs and more space, in light and in dark. The experiment dialog also uses plain words in place of machine-learning
+  terms ("learned numbers" for parameters, "mismatch score" for loss, "expected answer" for label). The proof of how
+  the model was trained keeps its exact terms, and every number and limit is unchanged.
 
 ## [0.7.3] - 2026-12-24
 
