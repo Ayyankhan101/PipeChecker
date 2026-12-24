@@ -290,8 +290,45 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 #distill summary{cursor:pointer;padding:7px 10px;font-weight:650}
 #distill summary span{color:var(--muted);font-weight:500;font-family:var(--mono);font-size:.82em;margin-left:8px;overflow-wrap:anywhere}
 .dsrc{max-height:22em;border-top:1px solid var(--line)}
-.dsource{border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:.85em;overflow-wrap:anywhere}
-.dsource a{color:var(--accent)}
+.dsource,.tsource{border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:.85em;overflow-wrap:anywhere}
+.dsource a,.tsource a{color:var(--accent)}
+/* Try it: the small model on typed text, in the explanation's boxes and bars. No amber: nothing here trains */
+#distill .dlg{height:calc(94vh - 2px)}
+#distill .in{flex:1}
+#dTabs{flex:none}
+#distill #tryBody{gap:8px}
+#tryNote,.tsmall small,#tryBig small{color:var(--muted)}
+#tryMode{align-self:flex-start}
+#useView,#teachView{display:flex;flex-direction:column;gap:8px}
+.tin{display:flex;gap:8px;align-items:stretch}
+#tryText{flex:1;min-width:0;resize:vertical;background:var(--code);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;font:.9em/1.35 var(--mono)}
+#tryBody .presets{align-items:center}
+#tryBody .presets button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9em}
+#tryBody #tryChips button{flex:1 1 12em;min-width:0;font:.8em var(--mono)}
+.tlane{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,.7fr) 24px minmax(0,1.5fr);grid-template-areas:'slots a units b answer';text-align:center}
+.tlane .dnode{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#trySlots{width:min(100%,160px)}
+#tryHidden{height:160px}
+#trySlots rect.lit{fill:var(--accent)}
+#tryAnswer{grid-area:answer;align-items:stretch}
+#tryAnswer .dbars{font-size:.95em;line-height:1.3}
+#tryBody .dbar{grid-template-columns:7em minmax(0,1fr) 3em;gap:6px}
+.tlink{align-self:center;justify-self:center;width:24px;height:10px;overflow:visible;fill:var(--muted)}
+#tryBody .tlink .edge{animation:none}
+#tryBody .tlink.now .edge{stroke:var(--accent);opacity:1;animation:flowdash .35s linear infinite}
+#tryBody [data-reveal]{transition:opacity .3s}
+#tryBody [data-reveal]:not(.lit){opacity:.12}
+#trySay{text-align:center;font-weight:750;font-size:1.2em;min-height:1.4em}
+#trySay.dim{color:var(--muted)}#trySay.bad{color:var(--bad)}
+#tryBig{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);padding-top:8px}
+.tdraw{grid-column:1/4}
+.tdraw svg{width:100%;max-width:380px;font:10px var(--font)}
+#tryOut{grid-column:5;align-items:stretch}
+#tryOut .dbars{font-size:.8em;margin-top:0}
+#tryBig.off .tdraw>*{opacity:.35}
+#tryBig.off .tdraw,#tryBig.off #tryOut{border-style:dashed}
+.tsource{margin-top:auto}
+@media(max-width:600px){.tlane{grid-template-columns:minmax(0,1fr) 20px auto;grid-template-areas:'slots a units' 'b b b' 'answer answer answer'}.tlink.b{transform:rotate(90deg);margin:8px 0}#trySlots{width:min(100%,150px)}#tryHidden{height:150px}.tdraw,#tryOut{grid-column:1/-1}#tryOut{margin-top:6px}}
 @media(max-width:900px){.work{grid-template-columns:1fr;overflow:auto}.lab,.inputs,.heads{grid-template-columns:1fr}body{grid-template-columns:minmax(0,1fr)}.top{flex-wrap:wrap}}
 @media(max-width:600px){#distill .dlg .in{padding:10px}.dpicks{grid-template-columns:1fr}.dflow{--g:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 12px;font-size:.92em}.dnode{padding:6px 4px}.dbar{grid-template-columns:6em minmax(0,1fr) 2.7em;gap:3px;padding:0 1px}.dtable th,.dtable td{padding:4px 3px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -388,7 +425,15 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 
 <dialog id="distill" aria-labelledby="distillT"><div class="dlg">
   <header><b id="distillT">Experiment, not used by pipechecker why: a big model teaching a small one</b><button class="icon" data-close aria-label="Close" data-ic="x"></button></header>
-  <div class="in" id="distillBody"></div>
+  <div class="tabs" role="tablist" id="dTabs" aria-label="Experiment"><button role="tab" id="dTabExplain" aria-controls="distillBody" aria-selected="true">Explanation</button><button role="tab" id="dTabTry" aria-controls="tryBody" aria-selected="false" tabindex="-1">Try it</button></div>
+  <div class="in" id="distillBody" role="tabpanel" aria-labelledby="dTabExplain"></div>
+  <div class="in" id="tryBody" role="tabpanel" aria-labelledby="dTabTry" hidden>
+    <p id="tryNote">Research experiment: both models missed their quality gates. <code>pipechecker why</code> uses neither.</p>
+    <div class="seg2" role="tablist" id="tryMode" aria-label="Mode"><button role="tab" id="tryUse" aria-controls="useView" aria-selected="true">Run it</button><button role="tab" id="tryTeach" aria-controls="teachView" aria-selected="false" tabindex="-1">Teach it</button></div>
+    <div id="useView" role="tabpanel" aria-labelledby="tryUse"></div>
+    <div id="teachView" role="tabpanel" aria-labelledby="tryTeach" hidden></div>
+    <p class="tsource" id="trySource"></p>
+  </div>
 </div></dialog>
 
 <script>
@@ -665,12 +710,94 @@ function dBuild(d){const body=$('#distillBody'),s=d.student,t=d.teacher,T=s.temp
     h('p','muted',"Macro-F1 averages the score over the six kinds with at least 10 GitHub test logs, fixed before testing; timeout and permission are left out. 1 is perfect. Bold: the best macro-F1 on that test. The test labels are AI-assigned too, and how well a person would agree was not measured."),
     h('p','dseed',`For the teacher and both students the table shows the average of ${t.seeds} training runs' scores. The student drawn above is one run, seed ${d.test.seed_shown}: macro-F1 ${d.test.seed_shown_github_macro_f1.toFixed(3)} on GitHub and ${d.test.seed_shown_logchunks_macro_f1.toFixed(3)} on LogChunks.`),
     verdict);
-  /* credit */
-  const src=d.source,link=(href,text)=>{const a=h('a','',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a};
-  const credit=para('dsource',`Log excerpts: ${src.title} by ${src.creators.join(', ')}. `,link(src.url,'DOI '+src.doi),'. Licence ',link(src.license_url,src.license),`. Changes: ${src.changes}`);
+  const credit=para('dsource',...dCredit(d));
   body.replaceChildren(banner,logs,flows,trained,result,credit);
   dPick(d,0)}
-$('#distillBtn').onclick=async()=>{try{if(!S.distill){S.distill=await api('/api/distill');dBuild(S.distill)}$('#distill').showModal();$('#distillBody').scrollTop=0;dEnd()}catch(e){alert(e.message)}};
+/* the LogChunks credit, under both tabs */
+function dCredit(d){const src=d.source,link=(href,text)=>{const a=h('a','',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a};
+  return[`Log excerpts: ${src.title} by ${src.creators.join(', ')}. `,link(src.url,'DOI '+src.doi),'. Licence ',link(src.license_url,src.license),`. Changes: ${src.changes}`]}
+
+/* Try it: the small model runs on typed text (/api/student). The big model never runs here: only its recorded
+   answers for the five excerpts are shown */
+const TRY_LINES=['FAILED tests/test_login.py::test_bad_password - assert 200 == 401\n1 failed, 41 passed','error[E0308]: mismatched types\nerror: could not compile `app` due to previous error','npm ERR! 404 Not Found - GET https://registry.npmjs.org/left-pad-x','hello, how are you?'];
+let tSeq=0,tTimers=[],tSaid='';
+const tStop=()=>{tTimers.forEach(clearTimeout);tTimers=[]};
+/* lights the small model up to stage k (1 slots, 2 hidden units, 3 answers); the connector leaving stage k moves */
+function tStage(k){$$('#useView [data-reveal]').forEach(x=>{const at=+x.dataset.reveal;x.classList.toggle('lit',at<=k);x.classList.toggle('now',at===k&&k<3)});
+  if(k===3)$('#trySay').textContent=tSaid}
+/* fills the drawing from a reply of /api/student, or empties it when r is null */
+function tDraw(d,r){const lit=r?r.features:[],p=r&&r.probabilities;
+  $$('#trySlots rect.lit').forEach(x=>x.remove());
+  $('#trySlots').append(...lit.map(i=>se('rect',{class:'lit',x:i%128,y:Math.floor(i/128),width:3,height:3})));
+  $('#trySlots').setAttribute('aria-label',`${lit.length} of ${dNum(d.student.layers[0])} slots lit`);
+  $('#tryLit').textContent=`${lit.length} lit by this text`;
+  $$('#tryHidden circle').forEach((c,i)=>c.setAttribute('fill-opacity',r?Math.min(1,r.hidden[i]/.8):0));
+  const bars=dBars(d,p||d.kinds.map(()=>0),null,'live');
+  if(!p){$$('.best',bars).forEach(x=>x.classList.remove('best'));$$('.dbv',bars).forEach(x=>x.textContent='–')}
+  $('#tryAnswer .dbars').replaceWith(bars)}
+function tPaint(d,r,said,cls){tStop();tDraw(d,r);tSaid=said;$('#trySay').className=cls;
+  if(reduce||!r||!$('#distill').open){tStage(3);return}
+  tStage(1);tTimers=[2,3].map(k=>setTimeout(()=>tStage(k),(k-1)*350))}
+async function tRun(d){const text=$('#tryText').value,my=++tSeq;tStop();$('#trySay').textContent='';
+  if([...text].length>4000){tPaint(d,null,'More than 4,000 characters. Shorten the text.','bad');return}
+  let r;try{r=await api('/api/student',{text})}catch(e){if(my===tSeq)tPaint(d,null,e.message,'bad');return}
+  if(my!==tSeq)return;
+  const p=r.probabilities;
+  if(!p){tPaint(d,null,'Nothing to count in that text.','dim');return}
+  const top=dTop(p),guess=`${d.kinds[top]} ${dPct(p[top])}`,bar=d.student.threshold;
+  if(p[top]<bar)tPaint(d,r,`Unsure. Best guess ${guess}, under its ${dPct(bar)} bar from validation.`,'dim');
+  else tPaint(d,r,`${guess}: the experiment's answer, not pipechecker why's.`,'')}
+/* the big model's side: its recorded answer while the text is exactly a recorded excerpt, otherwise nothing */
+function tBig(d){const text=$('#tryText').value,e=d.examples.find(x=>x.excerpt===text);
+  $$('#tryRecorded [data-rec]').forEach(b=>b.setAttribute('aria-pressed',String(!!e&&b.dataset.rec===e.id)));
+  $('#tryBig').classList.toggle('off',!e);
+  $('#tryTrained').textContent=e&&e.group==='training'?'It was trained on this log.':'';
+  $('#tryOut').replaceChildren(...e?[h('b','',`Recorded answer, mean of ${d.teacher.seeds} runs`),dBars(d,e.teacher,null,'big')]
+    :[h('span','','Cannot read new text here: its fine-tuned weights were not saved.')])}
+function tBigNet(d){const n=d.kinds.length,svg=se('svg',{viewBox:'0 0 300 62',role:'img','aria-label':`Drawing of the big model: the text goes through ${d.teacher.layers} layers to ${n} scores`});
+  const word=(x,text)=>se('text',{x,y:59,'text-anchor':'middle',fill:'var(--muted)'},text),arrow=x=>se('path',{d:`M${x} 25h18m-5-4l5 4-5 4`,fill:'none',stroke:'var(--muted)','stroke-width':1.5});
+  svg.append(se('rect',{x:6,y:6,width:30,height:38,rx:3,fill:'var(--panel)',stroke:'var(--muted)'}),se('path',{d:'M11 15h20M11 22h16M11 29h20M11 36h12',stroke:'var(--muted)'}),word(21,'text'),arrow(48));
+  for(let i=0;i<d.teacher.layers;i++)svg.append(se('rect',{x:78+i*11,y:4,width:7,height:42,rx:2,fill:'var(--muted)','fill-opacity':.55}));
+  svg.append(word(143,`${d.teacher.layers} layers`),arrow(220));
+  d.kinds.forEach((k,i)=>svg.append(se('circle',{cx:260+(i>>2)*12,cy:10+(i%4)*10,r:3.5,fill:'var(--panel)',stroke:'var(--muted)','stroke-width':1.5})));
+  svg.append(word(266,`${n} scores`));return svg}
+function tBuild(d){const s=d.student,t=d.teacher,[slots,units]=s.layers,n=d.kinds.length;
+  const el=(tag,id,cls)=>{const x=h(tag,cls);x.id=id;return x};
+  const text=el('textarea','tryText'),run=el('button','tryRun','btn');text.rows=3;text.spellcheck=false;text.placeholder='Type a log line, then press Enter';text.setAttribute('aria-label','Log text');run.textContent='Run';
+  text.oninput=()=>tBig(d);run.onclick=()=>tRun(d);
+  text.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();tRun(d)}};
+  const put=value=>{text.value=value;text.scrollTop=text.scrollHeight;tBig(d);tRun(d)};
+  const input=h('div','tin');input.append(text,run);
+  const chips=el('div','tryChips','presets');chips.setAttribute('role','group');chips.setAttribute('aria-label','Example lines');
+  TRY_LINES.forEach(line=>{const b=h('button','',line);b.title=line;b.onclick=()=>put(line);chips.append(b)});
+  const recorded=el('div','tryRecorded','presets');recorded.setAttribute('role','group');recorded.setAttribute('aria-label','Recorded logs');recorded.append(h('b','','Recorded logs'));
+  d.examples.forEach(e=>{const b=h('button','',e.project);b.dataset.rec=e.id;b.onclick=()=>put(e.excerpt);recorded.append(b)});
+  const lane=h('div','tlane');
+  const box=(area,stage,title,...kids)=>{const x=h('div','dnode lit');x.style.gridArea=area;x.dataset.reveal=stage;x.append(h('b','',title),...kids);lane.append(x);return x};
+  const link=(area,stage)=>{const x=se('svg',{viewBox:'0 0 24 10',class:`tlink ${area} lit`,'data-reveal':stage,'aria-hidden':'true'});x.style.gridArea=area;x.append(se('path',{class:'edge',d:'M0 5H18'}),se('path',{d:'M17 1l7 4-7 4z'}));lane.append(x)};
+  const grid=se('svg',{id:'trySlots',viewBox:'-2 -2 134 134',role:'img'});grid.append(se('rect',{x:-2,y:-2,width:134,height:134,rx:4,fill:'var(--panel)',stroke:'var(--line)'}));
+  const net=se('svg',{id:'tryHidden',viewBox:'0 0 80 160',role:'img','aria-label':`${units} hidden units: the brighter, the more active`});
+  for(let i=0;i<units;i++)net.append(se('circle',{cx:5+(i%8)*10,cy:5+Math.floor(i/8)*10,r:3.8,fill:'var(--accent)','fill-opacity':0,stroke:'var(--muted)','stroke-width':.6}));
+  box('slots',1,`${dNum(slots)} slots`,grid,el('small','tryLit'));link('a',1);
+  box('units',2,`${units} hidden units`,net);link('b',2);
+  box('answer',3,`${n} failure kinds`,h('ul','dbars')).id='tryAnswer';
+  const say=el('p','trySay');say.setAttribute('aria-live','polite');
+  const big=el('div','tryBig'),top=h('div',''),row=h('div','tlane'),draw=h('div','dnode tdraw');
+  top.append(h('b','',`Big model (teacher), ${t.name}`),' ',h('small','',`about ${Math.round(t.parameters/1e6)}M parameters (${dNum(t.parameters)})`));
+  draw.append(tBigNet(d),el('b','tryTrained'));row.append(draw,el('div','tryOut','dnode'));big.append(top,row);
+  const small=h('div','tsmall');small.append(h('b','','Small model (student), running here'),' ',h('small','',`about ${(s.parameters/1e6).toFixed(1)}M parameters (${dNum(s.parameters)})`));
+  $('#useView').replaceChildren(input,chips,recorded,small,lane,say,big);
+  $('#trySource').replaceChildren(...dCredit(d));
+  tDraw(d,null);tBig(d)}
+/* tabs: arrows, Home and End move the selection and the focus. Returns the function that selects one */
+function ariaTabs(list){const all=$$('[role=tab]',list);
+  const pick=k=>all.forEach((x,i)=>{x.setAttribute('aria-selected',String(i===k));x.tabIndex=i===k?0:-1;$('#'+x.getAttribute('aria-controls')).hidden=i!==k});
+  all.forEach((x,i)=>{x.onclick=()=>pick(i);x.onkeydown=e=>{const to={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:all.length-1}[e.key];if(to===undefined)return;
+    e.preventDefault();const k=(to+all.length)%all.length;pick(k);all[k].focus()}});
+  return pick}
+const dTab=ariaTabs($('#dTabs'));ariaTabs($('#tryMode'));
+$('#distill').addEventListener('close',()=>{dTimers.forEach(clearTimeout);tStop();tStage(3)});
+$('#distillBtn').onclick=async()=>{try{if(!S.distill){const d=await api('/api/distill');dBuild(d);tBuild(d);S.distill=d}dTab(0);$('#distill').showModal();$('#distillBody').scrollTop=0;dEnd()}catch(e){alert(e.message)}};
 
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]')){if(e.key==='Escape'&&e.target.id==='q')e.target.blur();return}
   if(e.key==='/'){e.preventDefault();fill('/')}
