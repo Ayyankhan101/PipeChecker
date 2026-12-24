@@ -159,4 +159,6 @@ pull request without the user's yes. If nothing ships, record the result in `ml/
 
 ## Recorded hashes
 
-(added after each artefact is built)
+- F (`ml/data/secrets/fresh_test.jsonl`): 1,160 unseen-format secrets, 500 seen-format, 4,012 non-secrets
+  (3,000 known kinds, 1,012 new). SHA-256 `22cf16cce5757e90dac73ce8390d7d5b12303ca14de37384ae6577d4456d1685`.
+  Not scored yet.
