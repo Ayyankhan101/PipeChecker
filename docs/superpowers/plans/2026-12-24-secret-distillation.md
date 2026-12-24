@@ -162,3 +162,5 @@ pull request without the user's yes. If nothing ships, record the result in `ml/
 - F (`ml/data/secrets/fresh_test.jsonl`): 1,160 unseen-format secrets, 500 seen-format, 4,012 non-secrets
   (3,000 known kinds, 1,012 new). SHA-256 `22cf16cce5757e90dac73ce8390d7d5b12303ca14de37384ae6577d4456d1685`.
   Not scored yet.
+- Transfer set (`ml/data/secrets/transfer.jsonl`): 50,000 rows, SHA-256
+  `2ff73e460886dc377b7fd56748034bb59b0a9993fd31e652f15c761fe0bfd4de`, built before any teacher had scored anything.
