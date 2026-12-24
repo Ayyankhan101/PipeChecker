@@ -328,6 +328,42 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 #tryBig.off .tdraw>*{opacity:.35}
 #tryBig.off .tdraw,#tryBig.off #tryOut{border-style:dashed}
 .tsource{margin-top:auto}
+/* Teach it: the big model's answer, softened, and the toy that learns it. Amber is training: the arrows and the loss */
+:root[data-theme=dark] #teachView{color-scheme:dark}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) #teachView{color-scheme:dark}}
+.trow{display:grid;grid-template-columns:6.4em minmax(0,1.35fr) 36px minmax(0,1fr) 36px minmax(0,1fr);gap:0 8px;align-items:center;padding:2px 6px;border:1.5px solid transparent;border-radius:8px}
+.trow.is-label{border-color:var(--ink)}
+.trow.is-label [role=rowheader]{font-weight:750}
+.trow [role=columnheader]{align-self:start}
+#tSource{grid-column:2/-1;color:var(--muted);font-size:.85em;line-height:1.25;overflow-wrap:anywhere}
+.tkind{grid-column:1}.tsay{grid-column:2}.tsoft{grid-column:4}.ttoy{grid-column:6}
+.trow .tlink.say{grid-column:3}
+.trow .tlink.learn{grid-column:5}
+.trow .tlink{align-self:start;margin-top:.15em}
+#tryBody .tlink.amb{width:36px;max-width:100%;height:15px;fill:var(--warn)}
+#tryBody .tlink.amb .edge{stroke:var(--warn);stroke-dasharray:none;opacity:1}
+#tryBody .tlink.off{opacity:.25}
+#tryBody .tlink.off .edge{stroke-dasharray:4 3}
+#tryBody #teachView.teaching .tlink.learn:not(.off) .edge{stroke-dasharray:5 6;animation:flowdash .35s linear infinite}
+.tcell{display:grid;grid-template-columns:minmax(0,1fr) 2.9em;gap:6px;align-items:center;min-width:0;min-height:2.1em}
+.tcell input{width:100%;min-width:0;accent-color:var(--accent)}
+.tv{text-align:right;font-variant-numeric:tabular-nums}
+.ttrack i{display:block;height:1.3em;border-radius:3px;background:var(--muted);opacity:.55}
+.tcell.best{font-weight:750}
+.tcell.best i{background:var(--accent);opacity:1}
+#teachView.teaching .ttoy i{transition:width 60ms linear}
+.tctl{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+.tctl label{display:flex;flex-direction:column;gap:2px;color:var(--muted);font-size:.85em}
+#tLabel{background:var(--code);color:var(--ink);border:1.5px solid var(--ink);border-radius:8px;padding:.2em .4em}
+.tdial{display:flex;flex:1 1 17em;gap:6px;align-items:center;font-size:.85em}
+.tdial b{min-width:4.6em;font-variant-numeric:tabular-nums}
+.tdial input{flex:1;min-width:60px;accent-color:var(--accent)}
+.tact{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tloss{border:2px solid var(--warn);background:var(--warn-bg);border-radius:var(--r);padding:.2em .9em}
+.tloss b{display:inline-block;min-width:3.4em;text-align:right;font-variant-numeric:tabular-nums}
+#tNothing{flex:1 1 16em;font-weight:650}
+.tcap{color:var(--muted);font-size:.9em}
+@media(max-width:600px){.trow{grid-template-columns:minmax(0,1.25fr) 20px minmax(0,1fr) 20px minmax(0,1fr);gap:0 3px;padding:1px 3px}.trow .tkind{grid-column:1/-1}.trow .tkind:empty{display:none}.trow [role=columnheader]{font-size:.9em}#tSource{grid-column:1/-1}.tsay{grid-column:1}.tsoft{grid-column:3}.ttoy{grid-column:5}.trow .tlink.say{grid-column:2}.trow .tlink.learn{grid-column:4}.tcell{grid-template-columns:minmax(0,1fr) 2.7em;gap:3px;min-height:1.75em}}
 @media(max-width:600px){.tlane{grid-template-columns:minmax(0,1fr) 20px auto;grid-template-areas:'slots a units' 'b b b' 'answer answer answer'}.tlink.b{transform:rotate(90deg);margin:8px 0}#trySlots{width:min(100%,150px)}#tryHidden{height:150px}.tdraw,#tryOut{grid-column:1/-1}#tryOut{margin-top:6px}}
 @media(max-width:900px){.work{grid-template-columns:1fr;overflow:auto}.lab,.inputs,.heads{grid-template-columns:1fr}body{grid-template-columns:minmax(0,1fr)}.top{flex-wrap:wrap}}
 @media(max-width:600px){#distill .dlg .in{padding:10px}.dpicks{grid-template-columns:1fr}.dflow{--g:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 12px;font-size:.92em}.dnode{padding:6px 4px}.dbar{grid-template-columns:6em minmax(0,1fr) 2.7em;gap:3px;padding:0 1px}.dtable th,.dtable td{padding:4px 3px}}
@@ -791,15 +827,84 @@ function tBuild(d){const s=d.student,t=d.teacher,[slots,units]=s.layers,n=d.kind
   $('#useView').replaceChildren(input,chips,recorded,small,lane,say,big);
   $('#trySource').replaceChildren(...dCredit(d));
   tDraw(d,null);tBig(d)}
+/* Teach it: a toy of the distillation step. p is the big model's answer (a recorded one, or the user's sliders), q is p
+   softened by T, and 8 scores z stand in for the small model. The loss is training's, without its class weights */
+const tS={p:[],z:[],timer:0};
+function tProbs(sliders){const sum=sliders.reduce((a,v)=>a+v,0);return sliders.map(v=>Math.max(sum?v/sum:1/sliders.length,1e-9))}
+function tSoft(p,T){const r=p.map(v=>v**(1/T)),sum=r.reduce((a,v)=>a+v,0);return r.map(v=>v/sum)}
+const tMax=z=>{const top=Math.max(...z),e=z.map(v=>Math.exp(v-top)),sum=e.reduce((a,v)=>a+v,0);return e.map(v=>v/sum)};
+function tLoss(z,p,{label,a,T}){const pT=tMax(z.map(v=>v/T));
+  return(label!=null?-a*Math.log(tMax(z)[label]):0)+(1-a)*T*T*tSoft(p,T).reduce((sum,q,i)=>sum+q*Math.log(q/pT[i]),0)}
+function tStep(z,p,{label,a,T,lr}){const q=tSoft(p,T),p1=tMax(z),pT=tMax(z.map(v=>v/T));
+  return z.map((v,i)=>v-lr*((label!=null?a*(p1[i]-(i===label)):0)+(1-a)*T*(pT[i]-q[i])))}
+const tOpts=()=>{const v=$('#tLabel').value;return{label:v===''?null:+v,a:+$('#tA').value,T:+$('#tT').value}};
+/* the index of the largest share, or -1 when several tie: a flat model has no answer to highlight */
+const tWin=p=>{const top=Math.max(...p);return p.filter(v=>v===top).length>1?-1:p.indexOf(top)};
+function tShow(){const o=tOpts(),q=tSoft(tS.p,o.T),p1=tMax(tS.z),soft=tWin(q),toy=tWin(p1);
+  const fill=(cell,v,win)=>{$('i',cell).style.width=v*100+'%';$('.tv',cell).textContent=dPct(v);cell.classList.toggle('best',win)};
+  $$('#teachView [data-kind]').forEach((row,i)=>{row.classList.toggle('is-label',i===o.label);
+    $('.tsay .tv',row).textContent=dPct(tS.p[i]);$('input',row).setAttribute('aria-valuetext',dPct(tS.p[i]));
+    fill($('.tsoft',row),q[i],i===soft);fill($('.ttoy',row),p1[i],i===toy)});
+  $('#tAv').textContent=`a = ${o.a}`;$('#tTv').textContent=`T = ${o.T}`;
+  $('#tLoss').textContent=Math.max(0,tLoss(tS.z,tS.p,o)).toFixed(3);
+  $('#tNothing').textContent=o.label===null&&o.a===1?'The teacher counts for nothing and there is no label: nothing to learn.':'';
+  $('#teachView .tlink.learn').classList.toggle('off',o.a===1)}
+const tHalt=()=>{clearTimeout(tS.timer);$('#teachView').classList.remove('teaching')};
+function tFlat(){tHalt();tS.z=tS.p.map(()=>0);tShow()}
+/* one step of gradient descent. Returns how far the toy's answer moved */
+function tOne(){const o=tOpts(),before=tMax(tS.z);
+  tS.z=tStep(tS.z,tS.p,{...o,lr:o.label!==null?1.5:1.5/Math.max(1-o.a,.05)});
+  return Math.max(...tMax(tS.z).map((v,i)=>Math.abs(v-before[i])))}
+/* steps until the answer settles, one every 60 ms so it can be watched */
+function tLearn(){tHalt();let n=0;const done=()=>tOne()<2e-4||++n>=200;
+  if(reduce){while(!done());tShow();return}
+  $('#teachView').classList.add('teaching');
+  const tick=()=>{const end=done();tShow();if(end)tHalt();else tS.timer=setTimeout(tick,60)};
+  tick()}
+function tLoad(d,e){tS.p=e.teacher;
+  $$('#teachView [data-kind] input').forEach((x,i)=>x.value=e.teacher[i]*100);
+  $('#tLabel').value=d.kinds.indexOf(e.label);
+  $$('#tPresets button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.preset===e.id)));
+  $('#tSource').textContent=`recorded teacher answer: ${e.project}`;tFlat()}
+function tTeachBuild(d){
+  const role=(x,name)=>{x.setAttribute('role',name);return x};
+  const presets=role(h('div','presets'),'group');presets.id='tPresets';presets.setAttribute('aria-label','Recorded answers');presets.append(h('b','','Recorded answers'));
+  d.examples.forEach(e=>{const b=h('button','',e.project);b.dataset.preset=e.id;b.onclick=()=>tLoad(d,e);presets.append(b)});
+  const table=role(h('div','ttable'),'table');table.setAttribute('aria-label',"The big model's answer, softened, and the toy's answer");
+  const row=(...cells)=>{const x=role(h('div','trow'),'row');x.append(...cells);table.append(x);return x};
+  const head=(cls,text)=>{const x=role(h('span',cls),'columnheader');if(text)x.append(h('b','',text));return x};
+  const arrow=cls=>{const x=se('svg',{viewBox:'0 0 24 10',class:'tlink amb '+cls,'aria-hidden':'true'});x.append(se('path',{class:'edge',d:'M0 5H18'}),se('path',{d:'M17 1l7 4-7 4z'}));return x};
+  row(head('tkind'),head('tsay','1 Big model says'),arrow('say'),head('tsoft','2 Softened, T'),arrow('learn'),head('ttoy','3 Toy small model'));
+  /* whose numbers column 1 holds, on a line of its own so that it can be long */
+  const source=role(h('span'),'cell');source.id='tSource';row(source);
+  const cell=(cls,what)=>{const x=role(h('span','tcell '+cls),'cell');x.append(what,h('span','tv'));return x};
+  const track=()=>{const x=h('span','ttrack');x.setAttribute('aria-hidden','true');x.append(h('i',''));return x};
+  d.kinds.forEach(k=>{const range=h('input');Object.assign(range,{type:'range',min:0,max:100,step:'any'});range.setAttribute('aria-label',k);
+    /* from the first slider move the numbers are the user's */
+    range.oninput=()=>{tS.p=tProbs($$('#teachView [data-kind] input').map(x=>+x.value));
+      $$('#tPresets button').forEach(b=>b.setAttribute('aria-pressed','false'));$('#tSource').textContent='your numbers';tFlat()};
+    row(role(h('span','tkind',k),'rowheader'),cell('tsay',range),cell('tsoft',track()),cell('ttoy',track())).dataset.kind=k});
+  const label=h('select');label.id='tLabel';d.kinds.forEach((k,i)=>label.append(new Option(k,i)));label.append(new Option('no label (unlabelled log)',''));label.oninput=tFlat;
+  const field=h('label');field.append(h('span','','Label (AI-assigned in the presets)'),label);
+  const dial=(id,shown,name,[min,max,step,value],low,high)=>{const box=h('span','tdial'),out=h('b',''),x=h('input');out.id=shown;
+    Object.assign(x,{id,type:'range',min,max,step,value});x.setAttribute('aria-label',name);x.oninput=tFlat;
+    box.append(out,h('span','muted',low),x,h('span','muted',high));return box};
+  const ctl=h('div','tctl');ctl.append(field,dial('tA','tAv','a: how much the label counts, against the teacher',[0,1,.05,d.student.a],'teacher','label'),
+    dial('tT','tTv','T: how much the answer is softened',[1,5,.5,d.student.temperature],'sharp','soft'));
+  const act=h('div','tact');
+  [['tTeach','Teach','btn',tLearn],['tStepBtn','Step','btn ghost',()=>{tHalt();tOne();tShow()}],['tReset','Reset','btn ghost',tFlat]].forEach(([id,text,cls,run])=>{const b=h('button',cls,text);b.id=id;b.onclick=run;act.append(b)});
+  const loss=h('span','tloss','loss '),value=h('b',''),nothing=h('p','');value.id='tLoss';loss.append(value);nothing.id='tNothing';nothing.setAttribute('role','status');act.append(loss,nothing);
+  $('#teachView').replaceChildren(presets,table,ctl,act,h('p','tcap','Training is the only time the big model passes anything to the small one. This is a toy: 8 adjustable scores stand in for the small model. The loss is the one used in training, without its class weights.'));
+  tLoad(d,d.examples[0])}
 /* tabs: arrows, Home and End move the selection and the focus. Returns the function that selects one */
-function ariaTabs(list){const all=$$('[role=tab]',list);
-  const pick=k=>all.forEach((x,i)=>{x.setAttribute('aria-selected',String(i===k));x.tabIndex=i===k?0:-1;$('#'+x.getAttribute('aria-controls')).hidden=i!==k});
+function ariaTabs(list,after){const all=$$('[role=tab]',list);
+  const pick=k=>{all.forEach((x,i)=>{x.setAttribute('aria-selected',String(i===k));x.tabIndex=i===k?0:-1;$('#'+x.getAttribute('aria-controls')).hidden=i!==k});after()};
   all.forEach((x,i)=>{x.onclick=()=>pick(i);x.onkeydown=e=>{const to={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:all.length-1}[e.key];if(to===undefined)return;
     e.preventDefault();const k=(to+all.length)%all.length;pick(k);all[k].focus()}});
   return pick}
-const dTab=ariaTabs($('#dTabs'));ariaTabs($('#tryMode'));
-$('#distill').addEventListener('close',()=>{dTimers.forEach(clearTimeout);tStop();tStage(3)});
-$('#distillBtn').onclick=async()=>{try{if(!S.distill){const d=await api('/api/distill');dBuild(d);tBuild(d);S.distill=d}dTab(0);$('#distill').showModal();$('#distillBody').scrollTop=0;dEnd()}catch(e){alert(e.message)}};
+const dTab=ariaTabs($('#dTabs'),tHalt);ariaTabs($('#tryMode'),tHalt);
+$('#distill').addEventListener('close',()=>{dTimers.forEach(clearTimeout);tStop();tStage(3);tHalt()});
+$('#distillBtn').onclick=async()=>{try{if(!S.distill){const d=await api('/api/distill');dBuild(d);tBuild(d);tTeachBuild(d);S.distill=d}dTab(0);$('#distill').showModal();$('#distillBody').scrollTop=0;dEnd()}catch(e){alert(e.message)}};
 
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]')){if(e.key==='Escape'&&e.target.id==='q')e.target.blur();return}
   if(e.key==='/'){e.preventDefault();fill('/')}

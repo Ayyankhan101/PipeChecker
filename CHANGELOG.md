@@ -7,21 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard's experiment dialog has a second tab, **Try it**, with two modes. It is not in 0.7.3.
+  - **Run it** runs the experiment's small model on a line you type, through `POST /api/student` (at most 4,000
+    characters; the text is not stored), and draws its hashed features, its 128 hidden units and its eight answers.
+    Limits: both models missed their quality gates, an answer under the confidence bar from validation is marked unsure,
+    and the big model cannot read new text (its fine-tuned weights were not saved), so its recorded answer appears only
+    for the five recorded log excerpts.
+  - **Teach it** shows how distillation works. A big-model answer, recorded or set with sliders, is softened by a
+    temperature, and a toy learns it step by step, together with a label. Limits: the toy is 8 adjustable scores, not
+    the small model; its loss is the training loss without the class weights; nothing it learns changes any model. It
+    runs in the page.
+
+### Changed
+
+- The small model's int8 weights are now in the binary (they add 2.1 MB), only for the **Try it** tab. `pipechecker why`
+  does not use them. The big model is still not in the program.
+
 ## [0.7.3] - 2026-12-24
 
-The dashboard shows a recorded teacher and student experiment that `pipechecker why` does not use, and PC023 now warns
-about the dangerous checkout instead of the safe one.
+The dashboard shows a recorded teacher and student experiment that did not ship, and PC023 now warns about the dangerous
+checkout instead of the safe one.
 
 ### Added
 
 - The dashboard (`pipechecker gui`) has an **Experiment: big model → small model** button. It opens a recorded research
   run for `pipechecker why`: a CodeBERT teacher of about 125M parameters used to train a student of about 2.1M, with log
   excerpts, both models' answers, the training loss, the training code and the test scores. Both models missed their
-  quality gates and `pipechecker why` uses neither: it still uses rules and linear models. Nothing in the recorded run
-  runs live. The big model is not in the program. The small one is (its weights add 2.1 MB to the binary), only for the
-  dialog's **Try it** tab, which runs it on typed text through `POST /api/student`; the text is not stored. The student
-  never reads the teacher's output: the teacher's probabilities entered the training loss only. This big model never fed
-  the secret detector (PC006).
+  quality gates and neither ships; `pipechecker why` still uses rules and linear models. Nothing in the dialog runs
+  live. The student never reads the teacher's output: the teacher's probabilities entered the training loss only. This
+  big model never fed the secret detector (PC006).
 
 ### Changed
 

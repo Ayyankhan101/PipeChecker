@@ -418,31 +418,30 @@ group('try it tab, reduced motion', (t) => {
   });
 }, { reducedMotion: 'reduce' });
 
+const narrow = async (page, what) => {
+  const wide = await page.evaluate(() => {
+    const body = document.querySelector('#tryBody');
+    const edge = body.getBoundingClientRect().right;
+    const out = [...body.querySelectorAll('*')]
+      .filter((x) => x.getBoundingClientRect().right > edge + 0.5)
+      .map((x) => `${x.tagName}.${x.getAttribute('class')}#${x.id}`);
+    return { page: document.documentElement.scrollWidth - innerWidth, body: body.scrollWidth - body.clientWidth, out };
+  });
+  assert.ok(wide.page <= 0 && wide.body <= 0 && !wide.out.length, `${what}: ${JSON.stringify(wide)}`);
+};
+
 group('try it tab, sizes', (t) => {
   it('no horizontal overflow at 390 px; input and answers fit at 1440x900', async () => {
     await openTry(t.page);
-    const overflow = () =>
-      t.page.evaluate(() => {
-        const body = document.querySelector('#tryBody');
-        const edge = body.getBoundingClientRect().right;
-        const out = [...body.querySelectorAll('*')]
-          .filter((x) => x.getBoundingClientRect().right > edge + 0.5)
-          .map((x) => `${x.tagName}.${x.getAttribute('class')}#${x.id}`);
-        return { page: document.documentElement.scrollWidth - innerWidth, body: body.scrollWidth - body.clientWidth, out };
-      });
-    const narrow = async (what) => {
-      const wide = await overflow();
-      assert.ok(wide.page <= 0 && wide.body <= 0 && !wide.out.length, `${what}: ${JSON.stringify(wide)}`);
-    };
-    await narrow('before a run');
+    await narrow(t.page, 'before a run');
     for (const e of doc.examples) {
       await t.page.click(`#tryRecorded [data-rec="${e.id}"]`);
       await settled(t.page);
-      await narrow(e.id);
+      await narrow(t.page, e.id);
     }
     await chip(t.page, 3);
     await settled(t.page);
-    await narrow('unsure');
+    await narrow(t.page, 'unsure');
 
     await t.page.setViewportSize({ width: 1440, height: 900 });
     const fits = async (what) => {
@@ -462,5 +461,370 @@ group('try it tab, sizes', (t) => {
       await settled(t.page);
       await fits(e.id);
     }
+  });
+}, { viewport: { width: 390, height: 844 } });
+
+// "Teach it": a toy of the distillation step, all arithmetic in the page. Numbers on screen are either a recorded
+// teacher answer from /api/distill or the user's own sliders.
+const CAPTION =
+  'Training is the only time the big model passes anything to the small one. This is a toy: 8 adjustable scores ' +
+  'stand in for the small model. The loss is the one used in training, without its class weights.';
+const NOTHING = 'The teacher counts for nothing and there is no label: nothing to learn.';
+const ROW = '#teachView [data-kind]';
+const FLAT = Array(8).fill(0.125);
+
+const softened = (p, T) => {
+  const r = p.map((v) => v ** (1 / T));
+  const sum = r.reduce((a, b) => a + b, 0);
+  return r.map((v) => v / sum);
+};
+const softmax = (z) => softened(z.map(Math.exp), 1);
+const near = (got, want, within, what) =>
+  want.forEach((w, i) => assert.ok(Math.abs(got[i] - w) < within, `${what}, kind ${i}: ${got[i]} is not ${w}`));
+
+const openTeach = async (page) => {
+  await openTry(page);
+  await page.click('#tryTeach', { timeout: 3000 });
+};
+const preset = (page, id) => page.click(`#tPresets [data-preset="${id}"]`, { timeout: 3000 });
+const slider = (page, i) => page.locator(`${ROW} input`).nth(i);
+const setValue = (locator, value) =>
+  locator.evaluate((x, v) => {
+    x.value = v;
+    x.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+// cell is tsay (big model), tsoft (softened) or ttoy: the percentages shown, and the exact shares the bars are drawn with
+const texts = (page, cell) => page.$$eval(`${ROW} .${cell} .tv`, (e) => e.map((x) => x.textContent));
+const shares = (page, cell) => page.$$eval(`${ROW} .${cell} i`, (e) => e.map((x) => parseFloat(x.style.width) / 100));
+const loss = async (page) => Number(await page.textContent('#tLoss', { timeout: 3000 }));
+const teaching = (page) => page.$eval('#teachView', (x) => x.classList.contains('teaching'));
+const taught = (page) =>
+  page.waitForFunction(() => !document.querySelector('#teachView').classList.contains('teaching'), null, { timeout: 20000 });
+const teach = async (page) => {
+  await page.click('#tTeach', { timeout: 3000 });
+  await taught(page);
+};
+
+group('teach it', (t) => {
+  it('the view shows the three columns, the controls and the caption', async () => {
+    await openTeach(t.page);
+    const all = (selector) => t.page.locator(selector).allTextContents();
+    assert.deepEqual(await all('#teachView [role=columnheader] b'), ['1 Big model says', '2 Softened, T', '3 Toy small model']);
+    const arrows = await t.page.$$eval('#teachView .tlink', (e) => e.map((x) => getComputedStyle(x).fill));
+    const amber = await t.page.$eval('#teachView', (x) => {
+      const probe = x.appendChild(document.createElement('i'));
+      probe.style.color = 'var(--warn)';
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    });
+    assert.deepEqual(arrows, [amber, amber], 'two amber arrows');
+    assert.deepEqual(await all(`${ROW} [role=rowheader]`), doc.kinds);
+    const sliders = await t.page.$$eval(`${ROW} input`, (e) => e.map((x) => [x.type, x.min, x.max, x.step, x.getAttribute('aria-label')]));
+    assert.deepEqual(sliders, doc.kinds.map((k) => ['range', '0', '100', 'any', k]));
+    assert.equal(await t.page.textContent('#teachView .tcap'), CAPTION);
+    assert.ok((await t.page.textContent('#teachView .tctl')).includes('Label (AI-assigned in the presets)'));
+    assert.deepEqual(await all('#tLabel option'), [...doc.kinds, 'no label (unlabelled log)']);
+    const range = (id) => t.page.$eval(id, (x) => [x.min, x.max, x.step, Number(x.value)]);
+    assert.deepEqual(await range('#tA'), ['0', '1', '0.05', doc.student.a]);
+    assert.deepEqual(await range('#tT'), ['1', '5', '0.5', doc.student.temperature]);
+    assert.ok(await t.page.isVisible('#trySource'), 'the LogChunks credit');
+
+    // the sliders work from the keyboard
+    const before = await slider(t.page, 0).inputValue();
+    await slider(t.page, 0).press('ArrowRight');
+    assert.ok(Number(await slider(t.page, 0).inputValue()) > Number(before));
+    assert.equal(await t.page.textContent('#tSource'), 'your numbers');
+  });
+
+  it('softened bars follow p^(1/T)', async () => {
+    await openTeach(t.page);
+    for (const e of doc.examples) {
+      near(await t.page.evaluate((p) => tSoft(p, 2), e.teacher), e.soft, 1e-4, `tSoft ${e.id}`);
+      await preset(t.page, e.id);
+      const want = softened(e.teacher, doc.student.temperature);
+      near(await shares(t.page, 'tsoft'), want, 1e-4, e.id);
+      assert.deepEqual(await texts(t.page, 'tsoft'), want.map(pct), e.id);
+    }
+    const raw = [30, 0, 5, 10, 80, 40, 1, 2];
+    for (const [i, v] of raw.entries()) await setValue(slider(t.page, i), v);
+    const p = raw.map((v) => Math.max(v / 168, 1e-9));
+    await t.page.press('#tT', 'Home');
+    assert.deepEqual(await texts(t.page, 'tsay'), p.map(pct));
+    near(await shares(t.page, 'tsoft'), p, 1e-4, 'T = 1 leaves the shares alone');
+    assert.deepEqual(await texts(t.page, 'tsoft'), p.map(pct));
+    await t.page.press('#tT', 'End');
+    assert.equal(await t.page.inputValue('#tT'), '5');
+    near(await shares(t.page, 'tsoft'), softened(p, 5), 1e-4, 'T = 5');
+  });
+
+  it('the step follows the loss', async () => {
+    await openTeach(t.page);
+    const r = await t.page.evaluate(() => {
+      const p = tProbs([5, 60, 0, 10, 80, 3, 1, 20]);
+      let worst = 0;
+      for (const label of [null, 4, 2])
+        for (const a of [0, 0.5, 0.8, 1])
+          for (const T of [1, 2, 5]) {
+            const z = [0.3, -1.2, 0.7, 0, 2, -0.5, 1.1, -2];
+            const o = { label, a, T };
+            const stepped = tStep(z, p, { ...o, lr: 1 });
+            z.forEach((v, i) => {
+              const at = (d) => tLoss(z.map((x, k) => (k === i ? x + d : x)), p, o);
+              worst = Math.max(worst, Math.abs(v - stepped[i] - (at(1e-5) - at(-1e-5)) / 2e-5));
+            });
+          }
+      return { worst, none: tProbs([0, 0, 0, 0, 0, 0, 0, 0]), one: tProbs([7, 0, 0, 0, 0, 0, 0, 0]) };
+    });
+    assert.ok(r.worst < 1e-4, `the step is off the gradient by ${r.worst}`);
+    assert.deepEqual(r.none, FLAT, 'all zero is uniform');
+    assert.deepEqual(r.one, [1, ...Array(7).fill(1e-9)]);
+  });
+
+  it('Step takes one step of that loss, with a longer step when there is no label', async () => {
+    await openTeach(t.page);
+    const e = doc.examples[0];
+    const T = doc.student.temperature;
+    for (const [label, a, key] of [[doc.kinds.indexOf(e.label), 0.8], [null, 0.8], [null, 0.95, 'ArrowRight']]) {
+      await t.page.selectOption('#tLabel', label === null ? '' : String(label));
+      for (let i = 0; key && i < 3; i++) await t.page.press('#tA', key);
+      await t.page.click('#tReset');
+      const want = await t.page.evaluate(
+        ([p, o]) => {
+          let z = Array(8).fill(0);
+          for (let i = 0; i < 2; i++) z = tStep(z, p, o);
+          return { z, loss: tLoss(z, p, o) };
+        },
+        [e.teacher, { label, a, T, lr: label === null ? 1.5 / Math.max(1 - a, 0.05) : 1.5 }],
+      );
+      await t.page.click('#tStepBtn');
+      await t.page.click('#tStepBtn');
+      near(await shares(t.page, 'ttoy'), softmax(want.z), 1e-4, `label ${label}, a ${a}`);
+      assert.equal(await t.page.textContent('#tLoss'), Math.max(0, want.loss).toFixed(3));
+    }
+  });
+
+  it('teach lowers the loss; with a = 0 the small model reaches the big model’s answer', async () => {
+    await openTeach(t.page);
+    await t.page.press('#tA', 'Home');
+    assert.deepEqual(await shares(t.page, 'ttoy'), FLAT, 'it starts flat');
+    const start = await loss(t.page);
+    await t.page.click('#tTeach');
+    await t.page.waitForTimeout(250);
+    assert.ok(await teaching(t.page), 'it finished at once: the learning cannot be watched');
+    const mid = await loss(t.page);
+    assert.ok(mid < start, `${mid} is not under ${start}`);
+    await taught(t.page);
+    assert.ok((await loss(t.page)) < mid);
+    near(await shares(t.page, 'ttoy'), doc.examples[0].teacher, 0.01, doc.examples[0].id);
+    for (const e of doc.examples.slice(1)) {
+      await preset(t.page, e.id);
+      await teach(t.page);
+      near(await shares(t.page, 'ttoy'), e.teacher, 0.01, e.id);
+    }
+  });
+
+  it('with a = 1 the small model goes to the label', async () => {
+    await openTeach(t.page);
+    const faded = () => t.page.$eval('#teachView .tlink.learn', (x) => Number(getComputedStyle(x).opacity) < 0.5);
+    assert.equal(await faded(), false);
+    await t.page.press('#tA', 'End');
+    assert.ok(await faded(), 'the arrow from the teacher does not show that it counts for nothing');
+    // a kind the big model did not pick
+    const other = doc.kinds.indexOf('network');
+    await t.page.selectOption('#tLabel', String(other));
+    assert.equal(await t.page.textContent(`${ROW}.is-label [role=rowheader]`), 'network');
+    await teach(t.page);
+    const toy = await shares(t.page, 'ttoy');
+    assert.ok(toy[other] > 0.95, `the label got ${toy[other]}`);
+  });
+
+  it('no label and a = 1 says there is nothing to learn', async () => {
+    await openTeach(t.page);
+    const message = () => t.page.textContent('#tNothing');
+    assert.equal(await message(), '');
+    await t.page.selectOption('#tLabel', '');
+    assert.equal(await message(), '', 'the teacher still counts');
+    assert.equal(await t.page.locator(`${ROW}.is-label`).count(), 0);
+    await t.page.press('#tA', 'End');
+    assert.equal(await message(), NOTHING);
+    assert.ok(await t.page.isVisible('#tNothing'));
+    assert.equal(await t.page.textContent('#tLoss'), '0.000');
+    await teach(t.page);
+    await t.page.click('#tStepBtn');
+    assert.deepEqual(await shares(t.page, 'ttoy'), FLAT);
+    assert.equal(await t.page.locator(`${ROW} .ttoy.best`).count(), 0, 'no bar is the answer of a flat model');
+    await t.page.press('#tA', 'ArrowLeft');
+    assert.equal(await message(), '');
+  });
+
+  it('a preset loads the recorded answer and label; moving a slider marks the numbers as yours and resets the small model', async () => {
+    await openTeach(t.page);
+    const buttons = t.page.locator('#tPresets [data-preset]');
+    assert.deepEqual(
+      await buttons.evaluateAll((e) => e.map((x) => [x.dataset.preset, x.textContent])),
+      doc.examples.map((e) => [e.id, e.project]),
+    );
+    const pressed = () => t.page.$$eval('#tPresets [aria-pressed=true]', (e) => e.map((x) => x.dataset.preset));
+    const source = () => t.page.textContent('#tSource');
+    const recorded = async (e) => {
+      assert.deepEqual(await pressed(), [e.id]);
+      assert.equal(await source(), `recorded teacher answer: ${e.project}`);
+      assert.equal(await t.page.inputValue('#tLabel'), String(doc.kinds.indexOf(e.label)));
+      assert.equal(await t.page.textContent(`${ROW}.is-label [role=rowheader]`), e.label);
+      const values = await t.page.$$eval(`${ROW} input`, (x) => x.map((y) => Number(y.value)));
+      near(values, e.teacher.map((v) => v * 100), 1e-6, `${e.id} slider`);
+      assert.deepEqual(await texts(t.page, 'tsay'), e.teacher.map(pct), e.id);
+      assert.deepEqual(await shares(t.page, 'ttoy'), FLAT, e.id);
+    };
+    await recorded(doc.examples[0]);
+    for (const e of doc.examples) {
+      await preset(t.page, e.id);
+      await recorded(e);
+    }
+
+    await t.page.click('#tStepBtn');
+    assert.notDeepEqual(await shares(t.page, 'ttoy'), FLAT);
+    await slider(t.page, 0).press('End');
+    assert.equal(await source(), 'your numbers');
+    assert.deepEqual(await pressed(), []);
+    assert.deepEqual(await shares(t.page, 'ttoy'), FLAT, 'a slider must reset the small model');
+    const raw = await t.page.$$eval(`${ROW} input`, (x) => x.map((y) => Number(y.value)));
+    const sum = raw.reduce((a, b) => a + b, 0);
+    assert.equal(raw[0], 100);
+    assert.deepEqual(await texts(t.page, 'tsay'), raw.map((v) => pct(v / sum)));
+
+    // the label, a and T reset it too, but they do not change whose numbers these are
+    const e = doc.examples[1];
+    await preset(t.page, e.id);
+    for (const change of [
+      () => t.page.selectOption('#tLabel', ''),
+      () => t.page.press('#tA', 'ArrowLeft'),
+      () => t.page.press('#tT', 'ArrowRight'),
+    ]) {
+      await t.page.click('#tStepBtn');
+      assert.notDeepEqual(await shares(t.page, 'ttoy'), FLAT);
+      await change();
+      assert.deepEqual(await shares(t.page, 'ttoy'), FLAT);
+      assert.equal(await source(), `recorded teacher answer: ${e.project}`);
+    }
+  });
+
+  it('switching mode or tab stops Teach', async () => {
+    await openTeach(t.page);
+    const start = async () => {
+      await t.page.click('#tReset');
+      await t.page.click('#tTeach');
+      await t.page.click('#tTeach'); // pressed again: still one timer
+      await t.page.waitForTimeout(150);
+      assert.ok(await teaching(t.page));
+    };
+    const stopped = async (what) => {
+      await t.page.waitForTimeout(100);
+      assert.equal(await teaching(t.page), false, what);
+      assert.equal(await mutations(t.page, '#teachView', 500), 0, `${what}: it went on learning`);
+    };
+    await start();
+    await t.page.click('#tryUse');
+    await stopped('Run it');
+    await t.page.click('#tryTeach');
+    await start();
+    await t.page.click('#dTabExplain');
+    await stopped('Explanation');
+    await t.page.click('#dTabTry');
+    await start();
+    await t.page.keyboard.press('Escape');
+    await stopped('closed');
+    await openTeach(t.page);
+    await start();
+    await t.page.click('#tReset');
+    await stopped('Reset');
+    assert.deepEqual(await shares(t.page, 'ttoy'), FLAT);
+    await start();
+    await t.page.click('#tStepBtn');
+    await stopped('Step');
+    await start();
+    await setValue(slider(t.page, 0), 50);
+    await stopped('a slider');
+    assert.deepEqual(await shares(t.page, 'ttoy'), FLAT);
+  });
+});
+
+group('teach it, reduced motion', (t) => {
+  it('reduced motion: Teach jumps to the final state', async () => {
+    await openTeach(t.page);
+    await t.page.press('#tA', 'Home');
+    await t.page.click('#tTeach');
+    assert.equal(await teaching(t.page), false);
+    near(await shares(t.page, 'ttoy'), doc.examples[0].teacher, 0.01, 'at once');
+    assert.equal(await mutations(t.page, '#teachView', 400), 0);
+  });
+
+  it('extremes stay finite', async () => {
+    await openTeach(t.page);
+    const sane = async (what) => {
+      assert.doesNotMatch(await t.page.textContent('#teachView'), /NaN|Infinity|undefined|-0\.000/, what);
+      assert.ok(Number.isFinite(await loss(t.page)), what);
+      for (const cell of ['tsoft', 'ttoy'])
+        assert.ok((await shares(t.page, cell)).every((v) => v >= 0 && v <= 1), `${what}: ${cell}`);
+    };
+    for (const numbers of [Array(8).fill(0), [100, 0, 0, 0, 0, 0, 0, 0]]) {
+      for (const [i, v] of numbers.entries()) await setValue(slider(t.page, i), v);
+      if (!numbers[0]) assert.deepEqual(await texts(t.page, 'tsay'), FLAT.map(pct));
+      for (const T of ['Home', 'End'])
+        for (const a of ['Home', 'End'])
+          for (const label of ['0', '7', '']) {
+            const what = `first slider ${numbers[0]}, T ${T}, a ${a}, label "${label}"`;
+            await t.page.press('#tT', T);
+            await t.page.press('#tA', a);
+            await t.page.selectOption('#tLabel', label);
+            await sane(`${what}, flat`);
+            await t.page.click('#tStepBtn');
+            await sane(`${what}, one step`);
+            await t.page.click('#tTeach');
+            await sane(`${what}, taught`);
+          }
+    }
+  });
+}, { reducedMotion: 'reduce' });
+
+group('teach it, sizes', (t) => {
+  it('no horizontal scrolling at 390 px; presets, rows, controls and caption fit at 1440x900', async () => {
+    await openTeach(t.page);
+    const unclipped = async (what) => {
+      await narrow(t.page, what);
+      const cut = await t.page.$$eval('#teachView .tv, #teachView b', (e) => e.filter((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth).map((x) => x.textContent));
+      assert.deepEqual(cut, [], `${what}: cut off`);
+    };
+    for (const e of doc.examples) {
+      await preset(t.page, e.id);
+      await unclipped(e.id);
+    }
+    await teach(t.page);
+    await unclipped('taught');
+    assert.ok(await t.page.isVisible('#trySource'));
+
+    await t.page.setViewportSize({ width: 1440, height: 900 });
+    const fits = async (what) => {
+      const low = await t.page.evaluate(() => {
+        const body = document.querySelector('#tryBody');
+        body.scrollTop = 0;
+        const end = body.getBoundingClientRect().bottom;
+        const parts = ['#tPresets', '#tSource', '#tLabel', '#tA', '#tT', '#tTeach', '#tStepBtn', '#tReset', '#tLoss', '#teachView .tcap'];
+        return [...parts.map((s) => [s, document.querySelector(s)]), ...[...document.querySelectorAll('#teachView [data-kind]')].map((x) => [x.dataset.kind, x])]
+          .filter(([, x]) => !x.getBoundingClientRect().height || x.getBoundingClientRect().bottom > end)
+          .map(([name, x]) => [name, Math.round(x.getBoundingClientRect().bottom - end)]);
+      });
+      assert.deepEqual(low, [], `${what}: below the fold by these pixels`);
+    };
+    for (const e of doc.examples) {
+      await preset(t.page, e.id);
+      await fits(e.id);
+    }
+    await setValue(slider(t.page, 0), 50);
+    await fits('your numbers');
+    await t.page.selectOption('#tLabel', '');
+    await t.page.press('#tA', 'End');
+    await fits('nothing to learn');
   });
 }, { viewport: { width: 390, height: 844 } });
