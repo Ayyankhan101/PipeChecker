@@ -725,8 +725,8 @@ values, and all eight probabilities against Python within `1e-5`. The held-out s
 The CLI also marks weak evidence as unsure and leaves clearly successful excerpts unclassified.
 
 `python3 -I ml/why/export_distill.py`, run after `evaluate.py`, writes `src/gui/distill.json`: the recorded teacher and student run that the dashboard's **Experiment: big model → small model** dialog shows.
-It also writes `src/ml/why_student.bin`, the int8 weights of the student shown. They are in the program only for the
-dialog's **Try it** tab; `pipechecker why` does not use them. The file holds no CodeBERT weights: the student has its
+It also writes `src/ml/why_student.bin`, the int8 weights of the student shown. Builds newer than 0.7.3 have them in the
+program, only for the dialog's **Try it** tab; `pipechecker why` does not use them. The file holds no CodeBERT weights: the student has its
 own, learned from CodeBERT's probabilities and the labels.
 
 ### Hybrid follow-up

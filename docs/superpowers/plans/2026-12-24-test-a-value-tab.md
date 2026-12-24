@@ -1,5 +1,7 @@
 # "Try it" Tab Implementation Plan
 
+> Update 2026-12-24: 0.7.3 was released without this tab; its CHANGELOG entries are under [Unreleased] and it ships in a later release.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a second, graphical tab to the experiment dialog: a typed value runs through the small model, and a big-model answer set by the user teaches a toy small model.
@@ -143,7 +145,7 @@ In `src/gui.rs` tests, `runs_the_small_model_on_typed_text`: POST `{"text":"FAIL
 - `#tryText` textarea, `#tryRun`; Enter runs (not while `isComposing`), Shift+Enter makes a new line. The value is sent as it is, not trimmed. More than 4,000 characters (`[...value].length`) says so without a request.
 - `#tryChips`, four example lines, each runs on click: `FAILED tests/test_login.py::test_bad_password - assert 200 == 401` + newline + `1 failed, 41 passed`; `error[E0308]: mismatched types` + newline + ``error: could not compile `app` due to previous error``; `npm ERR! 404 Not Found - GET https://registry.npmjs.org/left-pad-x`; `hello, how are you?`. No chip claims to be right or wrong.
 - `#tryRecorded`: the five recorded logs by project; a click puts the excerpt in the textarea unchanged, scrolls it to the end and runs.
-- `#tryBig`: a small drawing (text → `layers` layers → 8 scores) with the parameter count. When the textarea equals a recorded excerpt: `dBars` with `data-bars="big"` headed `Recorded answer, mean of 3 runs` (the number is `teacher.seeds`), plus `It was trained on this log.` when the example's `group` is `training`. Otherwise the drawing is dimmed with: "Cannot read new text here: its fine-tuned weights were not saved." Editing the text returns to this state.
+- `#tryBig`: a small drawing (text → `layers` layers → 8 scores) with the parameter count. When the textarea equals a recorded excerpt: `dBars` with `data-bars="big"` headed `Recorded answer, mean of 3 runs` (the number is `teacher.seeds`), plus `Both models were trained on this log.` when the example's `group` is `training`, or `Neither model was trained on this log.` when it is `unseen`. Otherwise the drawing is dimmed with: "Cannot read new text here: its fine-tuned weights were not saved." Editing the text returns to this state.
 - `#trySlots`: SVG with one `rect.lit` per returned feature, at column `i % 128`, row `floor(i / 128)`, visible dot size. `#tryHidden`: 128 SVG circles, `fill-opacity` = `min(1, value / 0.8)`, a fixed scale so that input the model barely reacts to looks dim. `data-bars="live"`: `dBars` of the live answer.
 - `#trySay` (`aria-live="polite"`): `{kind} {pct}: the experiment's answer, not pipechecker why's.` Below `student.threshold`: `Unsure. Best guess {kind} {pct}, under its {threshold as %} bar from validation.` No countable text: `Nothing to count in that text.` A server error: its message. In both cases the bars and dots are cleared.
 - Animation: slots, hidden units, then answers appear one after another (about 350 ms apart) with a moving connector; reduced motion shows all at once; a new run cancels the old one, and a late reply to an older request paints nothing. Closing the dialog (Escape or the button) stops every timer in it, the explanation's `dTimers` included.

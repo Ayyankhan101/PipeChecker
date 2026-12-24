@@ -94,7 +94,13 @@ const dots = (page) =>
   page.$$eval('#trySlots rect.lit', (e) => e.map((x) => [Number(x.getAttribute('x')), Number(x.getAttribute('y'))]));
 const units = (page) => page.$$eval('#tryHidden circle', (e) => e.map((x) => Number(x.getAttribute('fill-opacity'))));
 const say = (page) => page.textContent('#trySay');
-const attr = (page, selector, name) => page.getAttribute(selector, name);
+// what the slot drawing says it shows: a number only for text that was counted
+const counted = async (page, n, what) => {
+  assert.equal(await page.textContent('#tryLit'), `${n} lit by this text`, what);
+  const slots = doc.student.layers[0].toLocaleString('en-US');
+  assert.equal(await page.getAttribute('#trySlots', 'aria-label'), `${n} of ${slots} slots lit`, what);
+};
+const attr =(page, selector, name) => page.getAttribute(selector, name);
 const focused = (page) => page.evaluate(() => document.activeElement.id);
 const assertCleared = async (page, what) => {
   assert.deepEqual(await dots(page), [], `${what}: slots`);
@@ -207,9 +213,31 @@ group('try it tab', (t) => {
       assert.deepEqual(await bars(t.page, 'big'), e.teacher.map(pct), e.id);
       const big = await t.page.textContent('#tryBig');
       assert.ok(big.includes(`Recorded answer, mean of ${doc.teacher.seeds} runs`), big);
-      assert.equal(big.includes('It was trained on this log.'), e.group === 'training', e.id);
+      assert.equal(
+        await t.page.textContent('#tryTrained'),
+        e.group === 'training' ? 'Both models were trained on this log.' : 'Neither model was trained on this log.',
+        e.id,
+      );
       assert.ok(!big.includes(CANNOT), e.id);
     }
+  });
+
+  it('a recorded log with `nl` lines says they are in the original', async () => {
+    await openTry(t.page);
+    const note = () => t.page.textContent('#tryNl', { timeout: 3000 });
+    const has = (e) => e.excerpt.split('\n').includes('nl');
+    assert.ok(doc.examples.some(has) && !doc.examples.every(has), 'both cases must be on offer');
+    assert.equal(await note(), '');
+    for (const e of doc.examples) {
+      await t.page.click(`#tryRecorded [data-rec="${e.id}"]`);
+      await settled(t.page);
+      assert.equal(await note(), has(e) ? 'nl lines are in the original log.' : '', e.id);
+    }
+    // edited text is no longer the recorded log
+    await t.page.click(`#tryRecorded [data-rec="${doc.examples.find(has).id}"]`);
+    await t.page.focus('#tryText');
+    await t.page.keyboard.type('x');
+    assert.equal(await note(), '', 'after an edit');
   });
 
   it('editing a recorded log removes the big answer', async () => {
@@ -224,7 +252,7 @@ group('try it tab', (t) => {
     const unrun = async (what) => {
       await assertCleared(t.page, what);
       assert.equal(await say(t.page), '', what);
-      assert.equal(await t.page.textContent('#tryLit'), '– lit by this text', what);
+      await counted(t.page, '–', what);
     };
     await unrun('after an edit');
     await t.page.keyboard.press('Backspace');
@@ -245,11 +273,13 @@ group('try it tab', (t) => {
 
   it('nothing to count, too long and server errors clear the drawing', async () => {
     await openTry(t.page);
+    await counted(t.page, '–', 'before any run');
     await run(t.page, LINES[0]);
     // one character gives the model neither a word nor a three-character group
     await run(t.page, '!');
     assert.equal(await say(t.page), 'Nothing to count in that text.');
     await assertCleared(t.page, 'nothing to count');
+    await counted(t.page, 0, 'nothing to count');
 
     await run(t.page, 'é'.repeat(4000));
     assert.equal(t.asked, 3, '4,000 characters must be sent');
@@ -258,13 +288,20 @@ group('try it tab', (t) => {
     assert.equal(await say(t.page), 'More than 4,000 characters. Shorten the text.');
     assert.equal(t.asked, 3, 'over 4,000 characters must not be sent');
     await assertCleared(t.page, 'too long');
+    await counted(t.page, '–', 'too long');
 
     await run(t.page, LINES[0]);
     await t.page.route('**/api/student', (r) => r.fulfill({ status: 500, json: { error: 'the model fell over' } }));
     await run(t.page, LINES[1]);
     assert.equal(await say(t.page), 'the model fell over');
     await assertCleared(t.page, 'server error');
+    await counted(t.page, '–', 'server error');
     t.errors = t.errors.filter((e) => !e.includes('status of 500'));
+
+    await t.page.unroute('**/api/student');
+    await run(t.page, LINES[0]);
+    await run(t.page, '');
+    await counted(t.page, '–', 'an empty box');
   });
 
   it('HTML in the input stays text', async () => {
@@ -364,6 +401,21 @@ group('try it tab', (t) => {
     }
   });
 
+  it('reopening after a close in the middle of a replay shows every step', async () => {
+    await open(t.page);
+    await t.page.click('#dReplay');
+    await t.page.keyboard.press('Escape');
+    await t.page.waitForSelector('#distill', { state: 'hidden' });
+    await open(t.page);
+    const left = await t.page.$$eval('#distill [data-stage]', (e) =>
+      e.filter((x) => !x.classList.contains('lit') || x.classList.contains('now')).length,
+    );
+    assert.equal(left, 0, 'stages still dimmed or highlighted');
+    assert.equal(await t.page.textContent('#dSay'), 'All 6 steps are shown. Replay or Step walks through them.');
+    await t.page.click('#dStep');
+    assert.match(await t.page.textContent('#dSay'), /^Step 1 of 6/);
+  });
+
   it('arrow keys switch tabs, Enter runs, Shift+Enter does not', async () => {
     await open(t.page);
     await t.page.focus('#dTabExplain');
@@ -390,6 +442,8 @@ group('try it tab', (t) => {
     await t.page.keyboard.press('Shift+Enter');
     assert.equal(await t.page.inputValue('#tryText'), 'npm ERR!\n');
     await t.page.$eval('#tryText', (x) => x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })));
+    // Safari sends the Enter that ends an IME composition with isComposing false and keyCode 229
+    await t.page.$eval('#tryText', (x) => x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true })));
     await t.page.waitForTimeout(200);
     assert.equal(t.asked, 0);
     await t.page.keyboard.press('Enter');
@@ -510,6 +564,8 @@ group('teach it', (t) => {
     await openTeach(t.page);
     const all = (selector) => t.page.locator(selector).allTextContents();
     assert.deepEqual(await all('#teachView [role=columnheader] b'), ['1 Big model says', '2 Softened, T', '3 Toy small model']);
+    // the toy does not learn column 2 as it stands: its own answer is softened the same way before the loss compares them
+    assert.deepEqual(await all('#teachView [role=columnheader].ttoy small'), ['compared with 2 after the same softening']);
     const arrows = await t.page.$$eval('#teachView .tlink', (e) => e.map((x) => getComputedStyle(x).fill));
     const amber = await t.page.$eval('#teachView', (x) => {
       const probe = x.appendChild(document.createElement('i'));
@@ -579,6 +635,13 @@ group('teach it', (t) => {
     assert.ok(r.worst < 1e-4, `the step is off the gradient by ${r.worst}`);
     assert.deepEqual(r.none, FLAT, 'all zero is uniform');
     assert.deepEqual(r.one, [1, ...Array(7).fill(1e-9)]);
+  });
+
+  it('a share of exactly 0 adds nothing to the loss', async () => {
+    await openTeach(t.page);
+    // with a one-hot answer and a flat toy the loss is ln 8; 0 × log 0 in the other seven terms would make it NaN
+    const got = await t.page.evaluate(() => tLoss(Array(8).fill(0), [1, 0, 0, 0, 0, 0, 0, 0], { label: null, a: 0, T: 1 }));
+    assert.ok(Math.abs(got - Math.log(8)) < 1e-12, `the loss is ${got}`);
   });
 
   it('Step takes one step of that loss, with a longer step when there is no label', async () => {
@@ -793,7 +856,7 @@ group('teach it, sizes', (t) => {
     await openTeach(t.page);
     const unclipped = async (what) => {
       await narrow(t.page, what);
-      const cut = await t.page.$$eval('#teachView .tv, #teachView b', (e) => e.filter((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth).map((x) => x.textContent));
+      const cut = await t.page.$$eval('#teachView .tv, #teachView b, #teachView small',(e) => e.filter((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth).map((x) => x.textContent));
       assert.deepEqual(cut, [], `${what}: cut off`);
     };
     for (const e of doc.examples) {

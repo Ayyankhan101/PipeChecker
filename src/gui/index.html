@@ -305,6 +305,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 #tryBody .presets{align-items:center}
 #tryBody .presets button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9em}
 #tryBody #tryChips button{flex:1 1 12em;min-width:0;font:.8em var(--mono)}
+#tryNl{margin-top:-4px;line-height:1.1}#tryNl:empty{display:none}
 .tlane{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,.7fr) 24px minmax(0,1.5fr);grid-template-areas:'slots a units b answer';text-align:center}
 .tlane .dnode{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 #trySlots{width:min(100%,160px)}
@@ -335,6 +336,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 .trow.is-label{border-color:var(--ink)}
 .trow.is-label [role=rowheader]{font-weight:750}
 .trow [role=columnheader]{align-self:start}
+.trow [role=columnheader] small{display:block;line-height:1.2}
 #tSource{grid-column:2/-1;color:var(--muted);font-size:.85em;line-height:1.25;overflow-wrap:anywhere}
 .tkind{grid-column:1}.tsay{grid-column:2}.tsoft{grid-column:4}.ttoy{grid-column:6}
 .trow .tlink.say{grid-column:3}
@@ -648,7 +650,7 @@ function ev(p){const e=p.evidence,x=p.exam,b=$('#evBody');b.replaceChildren();co
   }
 
 /* the experiment dialog: a recorded teacher and student run from /api/distill. The explanation runs no model, and log text only ever goes in as text */
-const DSTEPS=6;
+const DSTEPS=6,dAll=`All ${DSTEPS} steps are shown. Replay or Step walks through them.`;
 let dAt=DSTEPS,dTimers=[];
 const dPct=v=>v<.005?'<1%':Math.round(v*100)+'%',dNum=v=>v.toLocaleString('en-US'),dSigned=v=>(v<0?'−':'+')+Math.abs(v).toFixed(3);
 const dTop=p=>p.indexOf(Math.max(...p));
@@ -697,7 +699,7 @@ function dPick(d,i){const e=d.examples[i],learned=e.group==='training',steps=dSt
   const shown=e.excerpt.replace(/^\n+/,''),lines=shown.replace(/\n$/,'').split('\n');$('#distill .dx').textContent=shown;dEnd();$('#distill .dnl').hidden=!lines.includes('nl');
   $('#distill .dxh').textContent=`The excerpt the models read in the recorded run (${lines.length} lines, scroll to see them all)`;
   const flow=dFlow(d,e);$('#distill .dflow').replaceWith(flow);
-  say.textContent=`All ${DSTEPS} steps are shown. Replay or Step walks through them.`;
+  say.textContent=dAll;
   const show=k=>{dAt=k;$$('[data-stage]',flow).forEach(x=>{x.classList.toggle('lit',+x.dataset.stage<=k);x.classList.toggle('now',+x.dataset.stage===k)});say.textContent=`Step ${k} of ${DSTEPS}: ${steps[k-1]}`;
     const at=$(`.dnode[data-stage="${k}"]`,flow)||$('.dweights',flow);at.style.scrollMarginTop=$('#distill .dctl').offsetHeight+'px';at.scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'})};
   $('#dReplay').onclick=()=>{dTimers.forEach(clearTimeout);
@@ -761,17 +763,18 @@ const tStop=()=>{tTimers.forEach(clearTimeout);tTimers=[]};
 /* lights the small model up to stage k (1 slots, 2 hidden units, 3 answers); the connector leaving stage k moves */
 function tStage(k){$$('#useView [data-reveal]').forEach(x=>{const at=+x.dataset.reveal;x.classList.toggle('lit',at<=k);x.classList.toggle('now',at===k&&k<3)});
   if(k===3)$('#trySay').textContent=tSaid}
-/* fills the drawing from a reply of /api/student, or empties it when r is null */
-function tDraw(d,r){const lit=r?r.features:[],p=r&&r.probabilities;
+/* fills the drawing from a reply of /api/student, or empties it when r is null. n is the number of lit slots, or null
+   for text that was never counted */
+function tDraw(d,r,n=r?r.features.length:null){const lit=r?r.features:[],p=r&&r.probabilities,shown=n==null?'–':dNum(n);
   $$('#trySlots rect.lit').forEach(x=>x.remove());
   $('#trySlots').append(...lit.map(i=>se('rect',{class:'lit',x:i%128,y:Math.floor(i/128),width:3,height:3})));
-  $('#trySlots').setAttribute('aria-label',`${lit.length} of ${dNum(d.student.layers[0])} slots lit`);
-  $('#tryLit').textContent=`${lit.length} lit by this text`;
+  $('#trySlots').setAttribute('aria-label',`${shown} of ${dNum(d.student.layers[0])} slots lit`);
+  $('#tryLit').textContent=`${shown} lit by this text`;
   $$('#tryHidden circle').forEach((c,i)=>c.setAttribute('fill-opacity',r?Math.min(1,r.hidden[i]/.8):0));
   const bars=dBars(d,p||d.kinds.map(()=>0),null,'live');
   if(!p){$$('.best',bars).forEach(x=>x.classList.remove('best'));$$('.dbv',bars).forEach(x=>x.textContent='–')}
   $('#tryAnswer .dbars').replaceWith(bars)}
-function tPaint(d,r,said,cls){tStop();tDraw(d,r);tSaid=said;$('#trySay').className=cls;
+function tPaint(d,r,said,cls,n){tStop();tDraw(d,r,n);tSaid=said;$('#trySay').className=cls;
   if(reduce||!r||!$('#distill').open){tStage(3);return}
   tStage(1);tTimers=[2,3].map(k=>setTimeout(()=>tStage(k),(k-1)*350))}
 async function tRun(d){const text=$('#tryText').value,my=++tSeq;tStop();$('#trySay').textContent='';
@@ -779,7 +782,7 @@ async function tRun(d){const text=$('#tryText').value,my=++tSeq;tStop();$('#tryS
   let r;try{r=await api('/api/student',{text})}catch(e){if(my===tSeq)tPaint(d,null,e.message,'bad');return}
   if(my!==tSeq)return;
   const p=r.probabilities;
-  if(!p){tPaint(d,null,'Nothing to count in that text.','dim');return}
+  if(!p){tPaint(d,null,'Nothing to count in that text.','dim',text?0:null);return}
   const top=dTop(p),guess=`${d.kinds[top]} ${dPct(p[top])}`,bar=d.student.threshold;
   if(p[top]<bar)tPaint(d,r,`Unsure. Best guess ${guess}, under its ${dPct(bar)} bar from validation.`,'dim');
   else tPaint(d,r,`${guess}: the experiment's answer, not pipechecker why's.`,'')}
@@ -787,7 +790,8 @@ async function tRun(d){const text=$('#tryText').value,my=++tSeq;tStop();$('#tryS
 function tBig(d){const text=$('#tryText').value,e=d.examples.find(x=>x.excerpt===text);
   $$('#tryRecorded [data-rec]').forEach(b=>b.setAttribute('aria-pressed',String(!!e&&b.dataset.rec===e.id)));
   $('#tryBig').classList.toggle('off',!e);
-  $('#tryTrained').textContent=e&&e.group==='training'?'It was trained on this log.':'';
+  $('#tryTrained').textContent=!e?'':e.group==='training'?'Both models were trained on this log.':'Neither model was trained on this log.';
+  $('#tryNl').replaceChildren(...e&&e.excerpt.split('\n').includes('nl')?[h('code','','nl'),' lines are in the original log.']:[]);
   $('#tryOut').replaceChildren(...e?[h('b','',`Recorded answer, mean of ${d.teacher.seeds} runs`),dBars(d,e.teacher,null,'big')]
     :[h('span','','Cannot read new text here: its fine-tuned weights were not saved.')])}
 function tBigNet(d){const n=d.kinds.length,svg=se('svg',{viewBox:'0 0 300 62',role:'img','aria-label':`Drawing of the big model: the text goes through ${d.teacher.layers} layers to ${n} scores`});
@@ -802,14 +806,15 @@ function tBuild(d){const s=d.student,t=d.teacher,[slots,units]=s.layers,n=d.kind
   const text=el('textarea','tryText'),run=el('button','tryRun','btn');text.rows=3;text.spellcheck=false;text.placeholder='Type a log line, then press Enter';text.setAttribute('aria-label','Log text');run.textContent='Run';
   run.onclick=()=>tRun(d);
   /* edited text has no answer until it is run: empty the small model and drop a reply still on its way */
-  text.oninput=()=>{tSeq++;tPaint(d,null,'','');$('#tryLit').textContent='– lit by this text';tBig(d)};
-  text.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();tRun(d)}};
+  text.oninput=()=>{tSeq++;tPaint(d,null,'','');tBig(d)};
+  text.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();tRun(d)}};
   const put=value=>{text.value=value;text.scrollTop=text.scrollHeight;tBig(d);tRun(d)};
   const input=h('div','tin');input.append(text,run);
   const chips=el('div','tryChips','presets');chips.setAttribute('role','group');chips.setAttribute('aria-label','Example lines');
   TRY_LINES.forEach(line=>{const b=h('button','',line);b.title=line;b.onclick=()=>put(line);chips.append(b)});
   const recorded=el('div','tryRecorded','presets');recorded.setAttribute('role','group');recorded.setAttribute('aria-label','Recorded logs');recorded.append(h('b','','Recorded logs'));
   d.examples.forEach(e=>{const b=h('button','',e.project);b.dataset.rec=e.id;b.onclick=()=>put(e.excerpt);recorded.append(b)});
+  recorded.append(el('small','tryNl','muted'));
   const lane=h('div','tlane');
   const box=(area,stage,title,...kids)=>{const x=h('div','dnode lit');x.style.gridArea=area;x.dataset.reveal=stage;x.append(h('b','',title),...kids);lane.append(x);return x};
   const link=(area,stage)=>{const x=se('svg',{viewBox:'0 0 24 10',class:`tlink ${area} lit`,'data-reveal':stage,'aria-hidden':'true'});x.style.gridArea=area;x.append(se('path',{class:'edge',d:'M0 5H18'}),se('path',{d:'M17 1l7 4-7 4z'}));lane.append(x)};
@@ -834,7 +839,7 @@ function tProbs(sliders){const sum=sliders.reduce((a,v)=>a+v,0);return sliders.m
 function tSoft(p,T){const r=p.map(v=>v**(1/T)),sum=r.reduce((a,v)=>a+v,0);return r.map(v=>v/sum)}
 const tMax=z=>{const top=Math.max(...z),e=z.map(v=>Math.exp(v-top)),sum=e.reduce((a,v)=>a+v,0);return e.map(v=>v/sum)};
 function tLoss(z,p,{label,a,T}){const pT=tMax(z.map(v=>v/T));
-  return(label!=null?-a*Math.log(tMax(z)[label]):0)+(1-a)*T*T*tSoft(p,T).reduce((sum,q,i)=>sum+q*Math.log(q/pT[i]),0)}
+  return(label!=null?-a*Math.log(tMax(z)[label]):0)+(1-a)*T*T*tSoft(p,T).reduce((sum,q,i)=>sum+(q?q*Math.log(q/pT[i]):0),0)}
 function tStep(z,p,{label,a,T,lr}){const q=tSoft(p,T),p1=tMax(z),pT=tMax(z.map(v=>v/T));
   return z.map((v,i)=>v-lr*((label!=null?a*(p1[i]-(i===label)):0)+(1-a)*T*(pT[i]-q[i])))}
 const tOpts=()=>{const v=$('#tLabel').value;return{label:v===''?null:+v,a:+$('#tA').value,T:+$('#tT').value}};
@@ -874,7 +879,8 @@ function tTeachBuild(d){
   const row=(...cells)=>{const x=role(h('div','trow'),'row');x.append(...cells);table.append(x);return x};
   const head=(cls,text)=>{const x=role(h('span',cls),'columnheader');if(text)x.append(h('b','',text));return x};
   const arrow=cls=>{const x=se('svg',{viewBox:'0 0 24 10',class:'tlink amb '+cls,'aria-hidden':'true'});x.append(se('path',{class:'edge',d:'M0 5H18'}),se('path',{d:'M17 1l7 4-7 4z'}));return x};
-  row(head('tkind'),head('tsay','1 Big model says'),arrow('say'),head('tsoft','2 Softened, T'),arrow('learn'),head('ttoy','3 Toy small model'));
+  const toy=head('ttoy','3 Toy small model');toy.append(h('small','muted','compared with 2 after the same softening'));
+  row(head('tkind'),head('tsay','1 Big model says'),arrow('say'),head('tsoft','2 Softened, T'),arrow('learn'),toy);
   /* whose numbers column 1 holds, on a line of its own so that it can be long */
   const source=role(h('span'),'cell');source.id='tSource';row(source);
   const cell=(cls,what)=>{const x=role(h('span','tcell '+cls),'cell');x.append(what,h('span','tv'));return x};
@@ -904,7 +910,10 @@ function ariaTabs(list,after){const all=$$('[role=tab]',list);
   return pick}
 const dTab=ariaTabs($('#dTabs'),tHalt);ariaTabs($('#tryMode'),tHalt);
 $('#distill').addEventListener('close',()=>{dTimers.forEach(clearTimeout);tStop();tStage(3);tHalt()});
-$('#distillBtn').onclick=async()=>{try{if(!S.distill){const d=await api('/api/distill');dBuild(d);tBuild(d);tTeachBuild(d);S.distill=d}dTab(0);$('#distill').showModal();$('#distillBody').scrollTop=0;dEnd()}catch(e){alert(e.message)}};
+$('#distillBtn').onclick=async()=>{try{if(!S.distill){const d=await api('/api/distill');dBuild(d);tBuild(d);tTeachBuild(d);S.distill=d}dTab(0);
+  /* a close in the middle of a replay leaves that step on screen: reopen with every step shown */
+  if(dAt<DSTEPS){dAt=DSTEPS;$$('#distill [data-stage]').forEach(x=>{x.classList.add('lit');x.classList.remove('now')});$('#dSay').textContent=dAll}
+  $('#distill').showModal();$('#distillBody').scrollTop=0;dEnd()}catch(e){alert(e.message)}};
 
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]')){if(e.key==='Escape'&&e.target.id==='q')e.target.blur();return}
   if(e.key==='/'){e.preventDefault();fill('/')}
