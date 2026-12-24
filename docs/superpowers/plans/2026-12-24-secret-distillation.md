@@ -175,3 +175,5 @@ pull request without the user's yes. If nothing ships, record the result in `ml/
   - self: seed 0, SHA-256 `69f4a04fe5b68fa09f7af55c2c1bcbb742f8c153eef112373635d8eca7a9e345`
 - Outcome: no candidate passed the ship bar and distillation was not credited, so nothing changes. Numbers: `ml/README.md`
   and `ml/results/secret_distill.json`.
+- Departure from the rules above, found by the final review: teacher rows of 160 tokens were trained in micro-batches
+  of 4 (not 8), with the same 2 accumulation steps.

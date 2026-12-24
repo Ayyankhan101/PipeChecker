@@ -152,8 +152,13 @@ def flags_on_files():
     return list(found.values())
 
 
-def row_key(x):
+def place(x):
     return tuple(x[k] for k in ("provider", "file", "key", "length"))
+
+
+def row_key(x):
+    """One flagged value. Two values can share a place (provider, file, key, length); the masked preview tells them apart."""
+    return place(x) + (x["preview"],)
 
 
 def files():
@@ -189,12 +194,13 @@ def judge():
     """Label every row of f_real_review.json into f_real_labels.json ("credential": true or false) first."""
     flags = json.load(open(OTHER / "f_real_flags.json"))
     labels = {row_key(x): x["credential"] for x in json.load(open(OTHER / "f_real_labels.json"))}
-    keep = [row_key(x) for x in json.load(open(OTHER / "f_real_must_keep.json"))]
+    keep = [place(x) for x in json.load(open(OTHER / "f_real_must_keep.json"))]
     out = json.load(open(OUT))
     shipped_false = sum(not labels[row_key(x)] for x in flags["shipped"])
     for name, rows in flags.items():
         got = {row_key(x) for x in rows}
-        r = dict(flags=len(got), listed_credentials_kept=sum(k in got for k in keep),
+        places = {place(x) for x in rows}
+        r = dict(flags=len(got), listed_credentials_kept=sum(k in places for k in keep),
                  not_credentials=sum(not labels[k] for k in got), shipped_not_credentials=shipped_false)
         r["passed"] = r["listed_credentials_kept"] == len(keep) and r["not_credentials"] <= shipped_false
         out.setdefault("files", {})[name] = r

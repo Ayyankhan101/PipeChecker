@@ -819,9 +819,9 @@ thresholds by one rule; each version is the best of ten seeds on development dat
 | Version | Unseen formats caught | Known formats caught | New non-secrets flagged (of 1,012) | Known non-secrets flagged (of 3,000) | Real files: secrets / false alarms |
 | --- | --- | --- | --- | --- | --- |
 | Shipped, as it is (0.2 / 0.5) | 0.978 | 0.946 | 233 | 65 | 10 / 11 |
-| Shipped, at the threshold rule (0.21 / 0.27) | 0.977 | 0.950 | 236 | 61 | 11 / 29 |
+| Shipped, at the threshold rule (0.21 / 0.27) | 0.977 | 0.950 | 236 | 61 | 11 / 30 |
 | Retrained alone | 0.973 | 0.946 | 235 | 62 | 10 / 9 |
-| Taught by the shipped detector | 0.979 | 0.952 | 249 | 71 | 9 / 26 |
+| Taught by the shipped detector | 0.979 | 0.952 | 249 | 71 | 9 / 27 |
 | Teacher alone (cannot ship) | 0.985 | 0.950 | 195 | 76 | not run |
 
 - Retrained alone: fewer unseen-format secrets caught (1 format better, 4 worse). On real files it raises 2 fewer false
@@ -832,13 +832,15 @@ thresholds by one rule; each version is the best of ten seeds on development dat
 - The exam was much easier for the shipped detector than the development data (0.978 against 0.931), which left little
   to gain. The teacher's better score on it was seen after the fact and changes nothing: the set is now used, and another
   attempt needs a new one.
-- Lowering the shipped thresholds to the rule's values takes real-file false alarms from 11 to 29. The generated
+- Lowering the shipped thresholds to the rule's values takes real-file false alarms from 11 to 30. The generated
   look-alikes did not predict this.
 - 5 of the shipped detector's 11 false alarms on real files are database URLs whose password is a variable (`$VAR`).
   An exact filter could remove them.
 
 Limits: the same AI wrote the exam, the practice strings and the training code; recall on generated formats is not the
-share of real leaks caught; the teacher's pretraining has probably seen vendor prefixes.
+share of real leaks caught; the teacher's pretraining has probably seen vendor prefixes. One departure from the written
+rules: the teacher's longest rows (160 tokens) were trained in batches of 4, not 8, to fit in memory. No network ever
+learned from the teacher, so whether that would help is still untested.
 
 Results: `ml/results/secret_distill*.json`. Reproduce with `secrets/fresh_test.py`, `secrets/distill.py`,
 `secrets/teacher.py` and `secrets/score_fresh.py` (each prints its commands with `--help` or in its first lines). The
