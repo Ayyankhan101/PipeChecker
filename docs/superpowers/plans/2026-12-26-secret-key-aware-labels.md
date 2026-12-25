@@ -180,3 +180,10 @@ or release without the user's yes.
   (9 flags) or on the 19,877 GitLab and CircleCI values (16 flags). On `val`, `test` and `test_unseen` the 40
   Cloudflare Origin CA keys are no longer skipped and 11 of them are now flagged; unseen-provider recall goes
   from 0.932 to 0.934. This is the baseline.
+- G (`ml/data/secrets/fresh_test2.jsonl`, built by `ml/secrets/fresh_test2.py` at seed 20261226): 600 policy
+  secrets, 600 policy plain values, 600 unseen-format secrets, 500 seen-format secrets, 600 new-kind look-alikes and
+  2,000 known-kind look-alikes (139 ambiguous values under `SECRETISH` keys dropped). SHA-256
+  `a673fcd8dd413b136d32f01cb9e43441d598134d91c2c2efb73a915ecd5b79ad`. Built before dataset v2, the rule or any
+  candidate existed; not yet scored by anything.
+- The audit's three tokens are in `ml/data/other/g_real_should_flag.json` (git-ignored).
+- Known overlap: G's `s3_uri` look-alike kind resembles the first exam's `bucket` kind.
