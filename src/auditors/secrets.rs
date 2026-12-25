@@ -815,6 +815,11 @@ fn is_version(v: &str) -> bool {
         && rest
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+        // A pre-release or build tag is made of short pieces (`rc1`, `20191109021931`, `daa7c04131f5`). A piece
+        // longer than 20 characters is token-sized: `v1.0-<24 hex>-<146 hex>` is a key, not a version.
+        && rest
+            .split(['.', '_', '-', '+'])
+            .all(|piece| piece.len() <= 20)
 }
 
 pub fn is_potential_secret(key: &str, value: &str) -> bool {
@@ -1066,6 +1071,34 @@ mod tests {
                 exact_skip_reason(key, value).is_none(),
                 "{key}: {:?}",
                 exact_skip_reason(key, value)
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_token_after_a_version_prefix_is_not_a_version() {
+        // The layout of a Cloudflare Origin CA key: `v1.0-`, 24 hex characters, `-`, 146 hex characters.
+        let key_shaped = format!("v1.0-{}-{}", "ab12".repeat(6), "9f".repeat(73));
+        assert_eq!(
+            exact_skip_reason("CLOUDFLARE_TOKEN", &key_shaped),
+            None,
+            "a 176-character key must reach the scorer"
+        );
+        assert_eq!(
+            exact_skip_reason("TOKEN", &format!("1.0+{}", "c3d4".repeat(6))),
+            None
+        );
+        for version in [
+            "1.2.3-rc1",
+            "v2.0.0-beta.1+build5",
+            "20.11-rc1",
+            "v1.2.3-14-g2414721",
+            "v0.0.0-20191109021931-daa7c04131f5",
+        ] {
+            assert_eq!(
+                exact_skip_reason("TOOL_VERSION", version),
+                Some("version"),
+                "{version}"
             );
         }
     }
