@@ -210,3 +210,20 @@ or release without the user's yes.
   | B, seeds 300 and 301 | `80aa75022b792857668a25e6aa09aa230bce9e3609970b7f2c5da710f1760029` | `15d652732c78f7a3d91fd68d733a178b5cc7abc402aa95f1cba5be2e9cbbb081` |
   | B, seeds 400 and 401 | `859b21af776bb9be93b1809426d9fb05a2de1a980f268c8663cfa0e495911bbb` | `4fe5fe10521c3bd548b9b8c0a502c55d93495783c989ea93432e6563bf8f3f9e` |
   | C, hand-edited network | `cecaa3bc7bf0560ed4015231dde2842baeeec99f8345c33f579863340cc50983` | `d9eed9b2b3cfd9789401deb4193afd88da1c8c2b8a9ef4e0219ac56dc07db0a1` (the shipped forest) |
+
+- Exam results (`ml/results/secret_keyaware.json`, real Rust code; table in `ml/README.md`). Baseline: policy secrets
+  0.543, policy plain 185, unseen 1.000, seen 0.990, new look-alikes 185, known look-alikes 26, real GitHub 9, real
+  files 16 (10 credentials, 6 not).
+  - **R passes bars 1 to 6**: policy secrets 1.000; nothing else moves on G; real GitHub 9; real files 19 (the 10
+    must-keep, the audit's 3 tokens, 6 non-credentials as before). **R ships.**
+  - **B with the rule fails**: unseen recall 0.987 (0.013 lower, bars 3 and the ship condition), and 9 of 10
+    must-keep credentials (bar 6). It flags 103 fewer policy plain values and 31 fewer look-alikes. Without the rule
+    it reaches 0.840 on policy secrets. Seed pairs, Python-scored, without the rule: policy secrets 0.840, 0.772,
+    0.795, 0.845, 0.762; unseen 0.987, 0.973, 0.975, 0.990, 0.973 (`ml/results/secret_keyaware_spread.json`).
+  - **C with the rule fails**: known look-alikes 35 (9 more, bar 4); it raises nothing the ship conditions ask for.
+    Without the rule it reaches 0.893 on policy secrets; real files 22 (14 credentials, 8 not).
+  - **The shipped weights stay.** Seven flagged real values had no label; they were read with model names left out
+    (3 credentials, 4 not) and added to the local label file.
+- After the exam, not part of the gate: the alarm message and the dashboard say when the key rule raised the alarm.
+  Found and not changed: `ACCESS_KEY` is not a credential word in the generator or the rule, so one real Sauce Labs
+  key (a UUID) is flagged only by B and C.

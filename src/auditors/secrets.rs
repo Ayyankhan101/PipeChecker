@@ -47,6 +47,8 @@ pub struct Verdict {
     pub ml_score: Option<f32>,
     /// The alarm came from something found inside the value (see [`judged_value`]), not from the value as written.
     pub wrapped: bool,
+    /// Only the key rule raised the alarm ([`is_keyed_secret`]): the models' score alone would not have.
+    pub keyed: bool,
 }
 
 /// Decide whether `key: value` is a hardcoded secret.
@@ -65,28 +67,31 @@ pub fn hardcoded_secret_verdict(
         return is_potential_secret(key, value).then_some(Verdict {
             ml_score: None,
             wrapped: false,
+            keyed: false,
         });
     }
-    let verdict = |score, wrapped| Verdict {
+    let verdict = |(score, keyed), wrapped| Verdict {
         ml_score: Some(score),
         wrapped,
+        keyed,
     };
     alarm(key, value, where_)
-        .map(|score| verdict(score, false))
-        .or_else(|| inside_alarm(key, value, where_).map(|(_, score)| verdict(score, true)))
+        .map(|found| verdict(found, false))
+        .or_else(|| {
+            inside_alarm(key, value, where_).map(|(_, score, keyed)| verdict((score, keyed), true))
+        })
 }
 
-/// The score when `value`, taken as written, raises the alarm.
-fn alarm(key: &str, value: &str, where_: &str) -> Option<f32> {
+/// The score when `value`, taken as written, raises the alarm, and whether only the key rule raised it.
+fn alarm(key: &str, value: &str, where_: &str) -> Option<(f32, bool)> {
     if clearly_not_secret(key, value) {
         return None;
     }
     let score = super::secret_model::score(key, value, where_);
-    let flagged = (is_potential_secret(key, value)
+    let by_score = (is_potential_secret(key, value)
         && score >= super::secret_model::confirm_threshold())
-        || score >= super::secret_model::sure_threshold()
-        || is_keyed_secret(key, value);
-    flagged.then_some(score)
+        || score >= super::secret_model::sure_threshold();
+    (by_score || is_keyed_secret(key, value)).then_some((score, !by_score))
 }
 
 /// The key rule: a value that is only a UUID or only 32 or more hex characters cannot be told from an identifier by
@@ -132,17 +137,18 @@ fn is_credential_named(key: &str) -> bool {
     secretish.is_match(key) && !not_a_credential.is_match(key)
 }
 
-/// The first thing wrapped or encoded inside `value` that raises the alarm, and its score.
-fn inside_alarm(key: &str, value: &str, where_: &str) -> Option<(String, f32)> {
+/// The first thing wrapped or encoded inside `value` that raises the alarm, its score, and whether only the key rule
+/// raised it.
+fn inside_alarm(key: &str, value: &str, where_: &str) -> Option<(String, f32, bool)> {
     super::unwrap::inner_values(value)
         .into_iter()
-        .find_map(|inner| alarm(key, &inner, where_).map(|score| (inner, score)))
+        .find_map(|inner| alarm(key, &inner, where_).map(|(score, keyed)| (inner, score, keyed)))
 }
 
 /// The text a verdict on `value` rests on: the value itself, unless only something inside it raises the alarm.
 pub fn judged_value<'a>(key: &str, value: &'a str, where_: &str) -> Cow<'a, str> {
     if alarm(key, value, where_).is_none() {
-        if let Some((inner, _)) = inside_alarm(key, value, where_) {
+        if let Some((inner, _, _)) = inside_alarm(key, value, where_) {
             return Cow::Owned(inner);
         }
     }
@@ -169,7 +175,7 @@ pub struct ValueExplanation {
 pub fn explain_value(key: &str, value: &str, where_: &str, use_ml: bool) -> ValueExplanation {
     let plain = explain_as_written(key, value, where_, use_ml);
     if use_ml && !plain.flagged {
-        if let Some((_, score)) = inside_alarm(key, value, where_) {
+        if let Some((_, score, _)) = inside_alarm(key, value, where_) {
             return ValueExplanation {
                 skip_reason: None,
                 heuristic: plain.heuristic,
@@ -231,7 +237,12 @@ fn score_note(v: &Verdict) -> String {
             } else {
                 ""
             };
-            format!(" ({inside}learned detector score {s:.2})")
+            let keyed = if v.keyed {
+                "the name says it is a credential and the value is a bare ID or hex string; "
+            } else {
+                ""
+            };
+            format!(" ({inside}{keyed}learned detector score {s:.2})")
         })
         .unwrap_or_default()
 }
@@ -1168,6 +1179,43 @@ mod tests {
         }
         // a hash under a key that names a hash is still skipped before the rule is asked
         assert!(!explain_value("TOKEN_SHA256", hex60, "env-step", true).flagged);
+    }
+
+    #[test]
+    fn an_alarm_from_the_key_rule_alone_says_so_in_its_message() {
+        // Whatever the models score, the verdict and the explanation must agree on which alarms the key rule raised.
+        let mut by_rule = 0;
+        for n in 0..40u32 {
+            let uuid = format!(
+                "{:08x}-4c1d-4e2f-9a3b-{:012x}",
+                n.wrapping_mul(2_654_435_761),
+                u64::from(n) * 97 + 5
+            );
+            let v =
+                hardcoded_secret_verdict("CODECOV_TOKEN", &uuid, "env-job", true).expect("flagged");
+            let path = explain_value("CODECOV_TOKEN", &uuid, "env-job", true).path;
+            assert_eq!(v.keyed, path == "keyed", "{uuid}: {path}");
+            by_rule += usize::from(v.keyed);
+        }
+        assert!(
+            by_rule > 0,
+            "the models flag every one of these on their own, so this test checks nothing"
+        );
+        let note = score_note(&Verdict {
+            ml_score: Some(0.03),
+            wrapped: false,
+            keyed: true,
+        });
+        assert_eq!(
+            note,
+            " (the name says it is a credential and the value is a bare ID or hex string; learned detector score 0.03)"
+        );
+        let plain = score_note(&Verdict {
+            ml_score: Some(0.91),
+            wrapped: false,
+            keyed: false,
+        });
+        assert_eq!(plain, " (learned detector score 0.91)");
     }
 
     #[test]

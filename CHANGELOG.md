@@ -31,6 +31,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The secret check (PC006) now flags a value that is only a UUID, or only 32 or more hex characters, when its name
+  says credential (`CODECOV_TOKEN`, `HEROKU_API_KEY`, `DB_PASSWORD`). The learned models cannot tell such a value
+  from an identifier and caught 54% of them in a new test; the name now decides, and the message says so. Names such
+  as `TENANT_ID`, `COMMIT_SHA` or `CACHE_KEY` are not affected. On 4,064 real GitLab and CircleCI files this adds
+  three real tokens and no false alarm; on 5,707 real GitHub values nothing changes. Limit: `ACCESS_KEY` is not on
+  the list of credential names. The learned models did not change: a retrain and a hand edit of the weights were
+  both tried and both failed their tests (`ml/README.md`).
+- A long key that starts like a version number (a Cloudflare Origin CA key, `v1.0-` followed by 150 characters) is no
+  longer skipped as a version.
 - With the learned detector on (the default), the secret check (PC006) no longer flags a database address whose
   password is only a variable, such as `mysql://app:$DB_PASSWORD@db/app`. A variable is `${name}`, or `$NAME` in
   capitals. A literal password, a long token as the username, a literal secret parameter (`?password=`, `;password=`)
