@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Experimental, not in the program:** `experimental/rattle/` holds the secret score (the network and the forest of
+  PC006) as two dependency-free Rust files, and the result of building them with Rattle, a research compiler that
+  checks proofs. Rattle compiled them unchanged with proofs on, and the scores match the shipped detector on 635 cases
+  (largest difference 4.99e-07, bar 1e-5). Limits: the verdict is about memory safety, not about the scores being
+  right; only the score is there, not the exact rules; Rattle runs on x86-64 Linux only and is not maintained. The
+  released program is still built with Rust, and the crate excludes the folder. See `experimental/rattle/README.md`.
+
 ## [0.7.4] - 2026-12-26
 
 The secret check (PC006) flags a bare UUID or hex value when its name says credential, raises fewer false alarms on

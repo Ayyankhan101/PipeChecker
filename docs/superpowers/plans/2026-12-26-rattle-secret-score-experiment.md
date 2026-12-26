@@ -33,7 +33,7 @@
 
 - `experimental/rattle/src/score.rs`: weights format, features, network, forest, score, case-line parsing. No input or output.
 - `experimental/rattle/src/main.rs`: reads the weight file and standard input, prints scores.
-- `experimental/rattle/BUILD.bazel`, `MODULE.bazel`, `.bazelrc`, `.bazelversion`: the Rattle build, after `rattle/tests/outside`.
+- `experimental/rattle/BUILD.bazel` and `experimental/rattle/build.sh`: the Rattle build, after `rattle/tests/outside`. `build.sh` writes `MODULE.bazel` and `.bazelversion` into a work folder at build time, because `MODULE.bazel` must hold the path of the Rattle checkout on that machine; they are not committed.
 - `experimental/rattle/check.sh`: runs the program on `cases.tsv` and compares with `expected.txt`.
 - `experimental/rattle/README.md`: what it is, how to build, what was checked, what was proved.
 - `tests/rattle_experiment.rs`: cargo test that includes `score.rs`, compares with the shipped detector, and writes the three generated files when `RATTLE_FIXTURE_DIR` is set.
@@ -90,7 +90,7 @@ Order of arithmetic must equal `src/auditors/secret_model.rs` (`forward`, `dense
 ### Task 3: Build with Rattle on Linux and record what was proved
 
 **Files:**
-- Create: `experimental/rattle/BUILD.bazel`, `MODULE.bazel`, `.bazelrc`, `.bazelversion`, `README.md`
+- Create: `experimental/rattle/BUILD.bazel`, `build.sh`, `README.md`
 - Modify: `experimental/rattle/src/*.rs` only where Rattle rejects something; every such change must keep Task 1's tests passing under cargo.
 - Modify: `CHANGELOG.md` (Unreleased → Added, one entry, marked experimental and not shipped)
 
@@ -104,3 +104,18 @@ Order of arithmetic must equal `src/auditors/secret_model.rs` (`forward`, `dense
 ## Self-review
 
 Spec coverage: goals 1 to 3 are Tasks 1 to 3; non-goals hold (no rule code, no CI job, `/experimental` excluded from the crate). Review Focus lines 1 to 3 are pinned by `scores_equal_the_shipped_detector` and `long_and_empty_inputs_score`, line 4 by `a_damaged_weight_file_is_refused`, line 5 by `a_case_line_round_trips` and Task 2 Step 3.
+
+## Result (2026-12-26, after the Rattle build)
+
+- Rattle's compiler was built from commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` on one 16-core cloud machine in
+  2 h 16 min, and passed its own check (`bazel run //tests/programs/cat` in a fresh checkout that held only the
+  compiler).
+- `secret_score_unproved`: built in 20 s; 635 scores, largest difference 4.99e-07, 0 over 1e-5.
+- `secret_score` (proofs on): built in 161 s; the same 635 scores. No source change was needed, so none of the
+  fallbacks for missing float methods was used.
+- The `rustc -O` build of the same files on that machine prints the same 635 lines.
+- The first trial on the build machine failed before it built anything: its command lost its line breaks on the way
+  to the machine. It was sent again as a script file.
+- The second, smaller machine was started as a fallback and deleted after about six minutes, unused.
+- What the verdict means and does not mean is in `experimental/rattle/README.md`.
+
