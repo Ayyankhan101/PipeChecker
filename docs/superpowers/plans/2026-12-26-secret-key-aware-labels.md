@@ -187,3 +187,26 @@ or release without the user's yes.
   candidate existed; not yet scored by anything.
 - The audit's three tokens are in `ml/data/other/g_real_should_flag.json` (git-ignored).
 - Known overlap: G's `s3_uri` look-alike kind resembles the first exam's `bucket` kind.
+- Dataset v2 (`ml/secrets/keyaware.py data`): 1,253 ambiguous secrets (369 moved to a credential-named key, 309
+  written in upper case) and 2,492 ambiguous look-alikes (1,162 moved off a secret-sounding key). Arm B adds 1,200
+  look-alikes of 5 kinds.
+- A or B (`ml/results/secret_keyaware_dev.json`, Python-scored with the rule on): A has val recall 0.9924 and 238
+  flags on the first exam's new look-alike kinds; B has 0.9904 and 86. B flags 152 fewer and its recall is 0.0019
+  lower, so **the retrain is arm B**.
+- Arm C (`ml/secrets/wsp.py`): the shipped network has 35 hidden units of 64 that are never active on any data row.
+  Two of them (26 and 27) were rewritten by hand: one fires on a hex value of 32 or more characters, one on a
+  UUID-shaped value, each only when the key holds a credential word and no word that names something else. `val`
+  was scored twice (`ml/results/secret_wsp_log.json`): recall on ambiguous secrets 0.624 (shipped) to 0.943;
+  ambiguous look-alikes flagged 34 (shipped), 59 after the first edit, 44 after five words that share a hash bucket
+  with a commoner word were dropped. Other negatives and real values did not move. About 50 minutes were used.
+- Candidates, as SHA-256 of `secret_model.json` and `secret_trees.json`, recorded before anything scored G:
+
+  | Candidate | Network | Forest |
+  |---|---|---|
+  | A, seeds 0 and 1 (not examined on G) | `6c4338b672ae40d67187e2b8ca68102b033081beb357e1651a52bc56c0de976b` | `41edf5621898abd074e10038e27e38c30de21fc21588fe337abeb96b578e438f` |
+  | B, seeds 0 and 1 (the retrain) | `5a2c77a820abc115a6b58be228e5b68deaa1f5384f35319009062a64c24e3279` | `b2ac01e563ab10bb78c22a5077a1067a7df3d09fe5d43b9a2548a7e6756c621e` |
+  | B, seeds 100 and 101 | `de5d09e8e134bd55bdf472f5f73301ff6caf1952935251228e8242e7bcc0d9ce` | `8fc94d8db135d667e567831eb881e34eeb88e1eb0bcbde7d6ca9ad30aaa74311` |
+  | B, seeds 200 and 201 | `6607503e9ddbb7a63f9b6b63ac1aab79ffc84e7043538251c8fca8f40a0e0462` | `3a950119240d9539ac690738372d83cdabbfaba556e5e9a575cc0641bf7543c6` |
+  | B, seeds 300 and 301 | `80aa75022b792857668a25e6aa09aa230bce9e3609970b7f2c5da710f1760029` | `15d652732c78f7a3d91fd68d733a178b5cc7abc402aa95f1cba5be2e9cbbb081` |
+  | B, seeds 400 and 401 | `859b21af776bb9be93b1809426d9fb05a2de1a980f268c8663cfa0e495911bbb` | `4fe5fe10521c3bd548b9b8c0a502c55d93495783c989ea93432e6563bf8f3f9e` |
+  | C, hand-edited network | `cecaa3bc7bf0560ed4015231dde2842baeeec99f8345c33f579863340cc50983` | `d9eed9b2b3cfd9789401deb4193afd88da1c8c2b8a9ef4e0219ac56dc07db0a1` (the shipped forest) |
