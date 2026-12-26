@@ -35,8 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says credential (`CODECOV_TOKEN`, `HEROKU_API_KEY`, `DB_PASSWORD`). The learned models cannot tell such a value
   from an identifier and caught 54% of them in a new test; the name now decides, and the message says so. Names such
   as `TENANT_ID`, `COMMIT_SHA` or `CACHE_KEY` are not affected. On 4,064 real GitLab and CircleCI files this adds
-  three real tokens and no false alarm; on 31,667 real GitHub values nothing changes. Limits: the rule was written
-  after reading those files, so it has not been measured on new ones; on generated test data it also flags 125
+  three real tokens and no false alarm; on 31,667 real GitHub values nothing changes. The rule was written after
+  reading those files, so it was then tried on 4,224 files from repositories not seen before: it adds 20 alarms, and
+  a masked reading by a separate AI reader calls 17 of them credentials, 3 test values in a credential's place and
+  none wrong (16 of the 20 are Codecov or SonarQube tokens; none is in a GitHub Actions file). Limits: on generated
+  test data it also flags 125
   commit hashes and run IDs that the generator put under credential names; names such as `ACCESS_KEY`,
   `ENCRYPTION_KEY` and `GOOGLE_REFRESH_TOKEN` are not covered, and a public ID under `OAUTH_CLIENT` is flagged
   (`docs/ML_SECRET_DETECTOR.md`, Limits). Such a finding has no score in the SARIF and JSON output. The learned models did not change: a retrain and a hand edit of the weights were both tried and

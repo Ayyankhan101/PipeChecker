@@ -119,8 +119,12 @@ the same test split catches more (recall 0.950 to 0.975; held-out providers 0.93
 split changes (4 flagged, as before). Against the original labels its precision falls from 0.967 to 0.914 (F1 0.958 to 0.943): the
 generator put 125 commit hashes and run IDs under credential names such as `API_TOKEN` and labelled them harmless, and
 the rule flags them. Real files do not look like that: of 86 bare UUID and hex values in real GitHub, GitLab and
-CircleCI files, 4 are under credential names and all 4 are tokens. The comparison and its limits are in
-[`ml/README.md`](../ml/README.md).
+CircleCI files, 4 are under credential names and all 4 are tokens. The rule was written after reading those files,
+so it was then run on 4,224 CI files from repositories in none of the earlier sets, under rules fixed beforehand: it
+adds 20 alarms and changes nothing else. A separate AI reader, shown masked values only, labelled 17 of them
+credentials, 3 test or example values in a credential's place and none "not a credential". 13 of the 20 are
+`CODECOV_TOKEN` and 3 are `SONAR_TOKEN`; 19 come from files found by searching for credential names; none is in a
+GitHub Actions file. The comparison and its limits are in [`ml/README.md`](../ml/README.md).
 
 ## Attacking it: disguised values (0.6.8)
 

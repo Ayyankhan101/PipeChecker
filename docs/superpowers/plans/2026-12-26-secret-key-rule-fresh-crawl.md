@@ -75,3 +75,18 @@ Reported, with no bar:
   GitLab and CircleCI files on GitHub are mostly mirrors and small projects.
 - No labelled positives: a secret that neither build flags is not found, apart from the name check above.
 - Real values are never printed or committed: key names, lengths and masked previews only.
+
+## Result (2026-12-26, after the crawl)
+
+4,224 files (1,823 broad, 2,401 targeted), 4,103 parsed, 13,404 values not seen before. The rule adds 20 alarms; no
+alarm is removed and none is added for another reason. Reader's labels for the 20: 17 credential, 3 dummy
+credential, 0 not a credential.
+
+- Bar 1: pass (20 of 20 are a credential or a dummy credential; 20 is above the 10 needed to judge).
+- Bar 2: pass (0 wrong rule alarms in 1,823 broad files).
+- Bar 3: pass (no other change).
+
+So the rule stays as it is and the docs give the counts. What the bars do not show: 13 of the 20 are `CODECOV_TOKEN`
+and 3 are `SONAR_TOKEN`; 19 are in the targeted sample; none is in a GitHub Actions file. Names the rule does not
+cover that held bare IDs and look like credentials: `CYPRESS_RECORD_KEY`, `ENCRYPTION_KEY`, `ALOES_KEY`. The word
+list was not changed. Details: `ml/README.md`, last section; counts: `ml/results/secret_fresh_crawl.json`.

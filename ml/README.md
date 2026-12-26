@@ -905,8 +905,8 @@ under credential names and all 4 are tokens, which is the evidence for the polic
 Limits: the exam's policy rows use the same word list as the rule, so the rule's 1.000 is by construction. So is
 "nothing else moved" on the exam: it holds no bare UUID or hex value under a secret-sounding key outside its policy
 rows (139 were dropped when it was built), so the rule had nothing else there to flag. The three real tokens were
-found in the audit, before the rule was written, so the rule has not been measured on files it was not written
-from. What can show its cost is the original test split above (125 more alarms on generated values) and the real
+found in the audit, before the rule was written, so these numbers do not measure the rule on files it was not
+written from (that came later, in the next section). What can show its cost is the original test split above (125 more alarms on generated values) and the real
 values (none more on 31,667 GitHub values, three more on the GitLab and CircleCI files, all tokens). The real files
 have 14 known credentials. Of the network's 64 hidden units, 35 are never active on any of 158,826 rows (both
 datasets and both exams; `secrets/wsp.py units`).
@@ -918,3 +918,40 @@ with fewer than four different characters. A key such as `SHARED_SECRET` is no l
 it starts with `sha`; that changes one flag on the first exam (a generated hex value under a `shard` key is now
 flagged) and none on real values. The exam is now
 used and cannot judge a later change. Results: `ml/results/secret_keyaware*.json`, `ml/results/secret_wsp_log.json`.
+
+### The key rule on files it was not written from (`secrets/fresh_crawl.py`, 2026-12-26)
+
+The rules of this test were committed before the files were fetched
+(`docs/superpowers/plans/2026-12-26-secret-key-rule-fresh-crawl.md`). The crawl took 4,224 CI files from repositories
+in none of the earlier sets: 1,823 found with general search words (the "broad" sample) and 2,401 found by searching
+for credential names (the "targeted" sample). 4,103 parsed, and they hold 13,404 values not seen before. The build
+before the rule and the build with it scored every value.
+
+| | Result | Bar |
+|---|---|---|
+| Alarms added by the rule | 20 (flagged values 85 to 105) | |
+| Of those: credential / test value in a credential's place / not a credential | 17 / 3 / 0 | at least 70% in the first two: pass |
+| Rule alarms that are not credentials, per 1,000 broad files | 0 of 1,823 files | at most 1: pass |
+| Alarms removed, or added for another reason | 0 | at most 3 wrong: pass |
+
+The labels come from a separate AI reader that saw each alarm masked (key name, length, first characters, masked
+lines around it) and was not told which build raised it.
+
+Limits, which matter more than the table:
+
+- **It is mostly one kind of token.** 13 of the 20 are `CODECOV_TOKEN` and 3 are `SONAR_TOKEN`; the other four are
+  `CLIENT_SECRET`, `HMAC_SECRET`, `SECRET_KEY` and `token`. They come from 20 different repositories. A Codecov
+  upload token is a credential, but a low-risk one (it lets someone upload coverage reports).
+- **It needs files where secrets are written down.** 19 of the 20 are in the targeted sample and 1 in the broad
+  sample (1 in 1,823 files). None is in a GitHub Actions file: the 1,424 GitHub files hold 18 bare UUID or hex
+  values and none is under a credential name. The rule matters for GitLab CI and CircleCI files.
+- **One reader, an AI.** A credential name over a UUID-length value hints at the rule even with the build hidden. The
+  masked list stays in `ml/data/fresh3/view.txt` (not committed) for a human reader.
+- **What the word list misses.** Bare UUID or hex values under `CYPRESS_RECORD_KEY`, `ENCRYPTION_KEY` and `ALOES_KEY`
+  look like credentials by their name and the rule does not cover them. Adding those names now would be a word list
+  written after reading these files, and would need its own test.
+- Search results are not a random sample of CI files, and a secret that neither build flags is not found.
+
+The build before the rule, on the same files: of its 81 distinct alarms the reader called 13 credentials, 37 test or
+example values and 31 not credentials (GitHub 1 / 16 / 3, GitLab 7 / 14 / 9, CircleCI 5 / 7 / 19). Results:
+`ml/results/secret_fresh_crawl.json` (counts and key names only).
