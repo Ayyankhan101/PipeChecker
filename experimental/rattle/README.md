@@ -12,9 +12,10 @@ excludes this folder.
 `secret_score` in `BUILD.bazel` is built with proofs on (the default of `rattle_binary`). The build log shows
 `Checking the verdict of //:secret_score` and ends with `Build completed successfully`.
 
-For a program in Rattle's Rust dialect, that verdict is about safety: a bad index, an integer overflow or a division
-by zero stops the program, and nothing in it has undefined behaviour. Rattle calls this memory safety, and it is
-what a verified program gets by default.
+Rattle's threat model (`rattle/docs/THREAT_MODEL.md`, "What a verified build guarantees") says that, if its trusted
+base is correct, every run of a verified executable "has no undefined behavior, for any input and any thread
+schedule". In its Rust dialect a bad index, an integer overflow or a division by zero stops the program. Our program
+has no contracts, so this safety guarantee is all the verdict covers.
 
 ## What it does not mean
 
@@ -40,6 +41,8 @@ One run on one machine (16 cores, x86-64 Linux), Rattle at commit `3237c1496bb75
 | Printed scores that differ from the `rustc` build | | 0 of 635 | 0 of 635 |
 
 - The bar was 1e-5. A larger difference would have been a finding, not a tolerance problem.
+- 4.99e-07 is the rounding of the printed scores, not a measured difference: the program prints six decimals, so
+  this check cannot see below 5e-7. Under `cargo test` the same code is compared in memory, with a bar of 1e-6.
 - The 161 s include checking Rattle's own library for the first time; they are not the cost of our two files alone.
 - The time for the cases is the mean of 10 runs and includes starting the program and reading the 733 KB weight file.
   It is not a tuned speed comparison. The size difference is partly Rust's standard library and debug symbols.
