@@ -1,0 +1,16 @@
+"""The experimental secret scorer as a Rattle program. `build.sh` builds it from a copy of this folder."""
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# Built with proofs: the build fails unless Rattle proves the program memory-safe.
+rattle_binary(
+    name = "secret_score",
+    deps = ["@rattle//library/std"],
+)
+
+# The same sources with no proofs at all, to tell a missing library method from a proof that does not go through.
+rattle_binary(
+    name = "secret_score_unproved",
+    proved = False,
+    deps = ["@rattle//library/std"],
+)

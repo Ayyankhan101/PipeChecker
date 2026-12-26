@@ -942,6 +942,9 @@ Limits, which matter more than the table:
 - **It is mostly one kind of token.** 13 of the 20 are `CODECOV_TOKEN` and 3 are `SONAR_TOKEN`; the other four are
   `CLIENT_SECRET`, `HMAC_SECRET`, `SECRET_KEY` and `token`. They come from 20 different repositories. A Codecov
   upload token is a credential, but a low-risk one (it lets someone upload coverage reports).
+- **27 bare IDs sit under credential names (`secret_fresh_crawl.json`); the rule added 20 alarms.** The learned
+  score already flagged 8 of the 27, and the rule added the other 19. The 20th rule alarm is a value that the plain
+  text count of bare IDs missed. So every bare ID under a credential name is now flagged, 30% of them by the score.
 - **It needs files where secrets are written down.** 19 of the 20 are in the targeted sample and 1 in the broad
   sample (1 in 1,823 files). None is in a GitHub Actions file: the 1,424 GitHub files hold 18 bare UUID or hex
   values and none is under a credential name. The rule matters for GitLab CI and CircleCI files.

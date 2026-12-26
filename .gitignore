@@ -76,3 +76,6 @@ ml/why/__pycache__/
 
 # backups written by the dashboard before it changes a file
 .pipechecker-backups/
+
+# Rattle experiment: generated build folder
+/experimental/rattle/build/
