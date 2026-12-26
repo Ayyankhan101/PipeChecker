@@ -13,8 +13,18 @@ PipeChecker's hardcoded-secret rule (PC006) combines exact rules with a small ne
 2. **Network and forest** (`src/auditors/secret_model.rs`, `src/auditors/trees.rs`) score the remaining `(key, value)`
    pairs from `env:` blocks and `with:` action inputs; the score is the average of their two logits.
 3. **Policy:** flag when the original name-based heuristic is suspicious *and* the score is at least `confirm_threshold`
-   (0.2), or when the score alone is at least `sure_threshold` (0.5). Both thresholds are stored in
-   `src/ml/secret_model.json` next to the weights, chosen on validation data. Messages show the score.
+   (0.2), or when the score alone is at least `sure_threshold` (0.5). Both thresholds are stored next to the
+   weights (the code reads them from `src/ml/secret_trees.json`). They were kept from the earlier model after the test results were
+   seen: the recipe that picks thresholds on validation data gives 0.3 and 0.7 for the shipped models. Messages show
+   the score.
+
+   **Key rule** (`is_keyed_secret`, 2026-12-26): a value that is only a UUID, or only 32 or more hex characters, is
+   also flagged when its key names a credential (`token`, `secret`, `password`, `api_key`, `private_key`,
+   `credential`, `auth`, `pat`) and does not name something else (`id`, `sha`, `ref`, `url`, `name`, `version`, ...).
+   The models cannot tell such a value from an identifier, so the key decides. The message then says that the name and
+   the shape raised the alarm, and the finding carries no score for ranking. Under any other key the rule says
+   nothing. It judges only the value as written (not an ID inside JSON or a URL), and it leaves out placeholders such
+   as all zeros.
 
 4. **Inside the value** (`src/auditors/unwrap.rs`, since 0.6.8): a value that raises nothing as written is unwrapped and
    decoded, and each thing found is judged by steps 1 to 3 under the same key: quotes, `Bearer`/`Basic`/`token=`
@@ -102,6 +112,19 @@ Rails encryption keys used by a CI job; all are test-only keys but look exactly 
 and 2 were false alarms. Of 40 held-out-repository values that the original heuristic flagged and the network's policy drops
 (the forest adds no flag to them), none was a credential (one is a CI test database URL with the default password), and none of 17 unflagged values
 under secret-sounding keys was a credential.
+
+**The key rule and these numbers (2026-12-26).** The tables above measure the models' policy and predate the key
+rule and one bug fix (a long key that starts like a version is no longer skipped). With both, the whole detector on
+the same test split catches more (recall 0.950 to 0.975; held-out providers 0.932 to 0.951) and no real value in that
+split changes (4 flagged, as before). Against the original labels its precision falls from 0.967 to 0.914 (F1 0.958 to 0.943): the
+generator put 125 commit hashes and run IDs under credential names such as `API_TOKEN` and labelled them harmless, and
+the rule flags them. Real files do not look like that: of 86 bare UUID and hex values in real GitHub, GitLab and
+CircleCI files, 4 are under credential names and all 4 are tokens. The rule was written after reading those files,
+so it was then run on 4,224 CI files from repositories in none of the earlier sets, under rules fixed beforehand: it
+adds 20 alarms and changes nothing else. A separate AI reader, shown masked values only, labelled 17 of them
+credentials, 3 test or example values in a credential's place and none "not a credential". 13 of the 20 are
+`CODECOV_TOKEN` and 3 are `SONAR_TOKEN`; 19 come from files found by searching for credential names; none is in a
+GitHub Actions file. The comparison and its limits are in [`ml/README.md`](../ml/README.md).
 
 ## Attacking it: disguised values (0.6.8)
 
@@ -276,7 +299,16 @@ person would call the value a secret.
 - `projectToken: chpt_...` (a real token format that the first model missed) is in the training split, so it is not
   counted as a result; the new model still scores it low.
 - Plain hex keys and UUIDs are indistinguishable from commit hashes and run IDs without more context, and
-  identifier-like values (client IDs, node IDs) can still be flagged.
+  identifier-like values (client IDs, node IDs) can still be flagged. The key rule flags them under credential-named
+  keys only. Its word list is the training generator's. Names such as `ACCESS_KEY`, `ENCRYPTION_KEY` or `DB_PASS`
+  are not on it (one real Sauce Labs key in the GitLab and CircleCI files is still missed). A credential name that
+  contains an excluded word by accident is not covered (`GOOGLE_REFRESH_TOKEN` contains `ref`, `LOGIN_PASSWORD`
+  contains `login`, `STAGING_API_KEY` contains `tag`); that is about 15 of 694 secret-sounding real keys. The other
+  way round, `auth` and `token` match widely, so a public ID under `OAUTH_CLIENT` or `TOKEN_AUDIENCE` is flagged.
+  On generated bare UUID and hex values under other keys the models still raise an alarm for 185 of 600; on real
+  files they raised none for 82 such values (64 in GitHub workflows, 18 in GitLab and CircleCI files).
+- Of the network's 64 hidden units, 35 are never active on any of 158,826 rows (both datasets and both exams), so
+  it works with 29.
 - Passphrases containing spaces are skipped by the exact rules.
 - A secret split over two values, reversed, compressed or encrypted is not found.
 - The `with:` check is new coverage; it only runs when the detector is on.

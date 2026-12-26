@@ -47,6 +47,15 @@ pub struct Verdict {
     pub ml_score: Option<f32>,
     /// The alarm came from something found inside the value (see [`judged_value`]), not from the value as written.
     pub wrapped: bool,
+    /// Only the key rule raised the alarm ([`is_keyed_secret`]): the models' score alone would not have.
+    pub keyed: bool,
+}
+
+impl Verdict {
+    /// The score to rank the finding by: none when only the key rule raised the alarm, since the score did not decide.
+    pub fn deciding_score(&self) -> Option<f32> {
+        self.ml_score.filter(|_| !self.keyed)
+    }
 }
 
 /// Decide whether `key: value` is a hardcoded secret.
@@ -65,39 +74,100 @@ pub fn hardcoded_secret_verdict(
         return is_potential_secret(key, value).then_some(Verdict {
             ml_score: None,
             wrapped: false,
+            keyed: false,
         });
     }
-    let verdict = |score, wrapped| Verdict {
-        ml_score: Some(score),
-        wrapped,
-    };
-    alarm(key, value, where_)
-        .map(|score| verdict(score, false))
-        .or_else(|| inside_alarm(key, value, where_).map(|(_, score)| verdict(score, true)))
+    alarm(key, value, where_, true)
+        .map(|(score, keyed)| Verdict {
+            ml_score: Some(score),
+            wrapped: false,
+            keyed,
+        })
+        .or_else(|| {
+            inside_alarm(key, value, where_).map(|(_, score)| Verdict {
+                ml_score: Some(score),
+                wrapped: true,
+                keyed: false,
+            })
+        })
 }
 
-/// The score when `value`, taken as written, raises the alarm.
-fn alarm(key: &str, value: &str, where_: &str) -> Option<f32> {
+/// The score when `value` raises the alarm, and whether only the key rule raised it. `key_rule` is off for a value
+/// found inside another one: the outer name does not say what an ID inside JSON or a URL is.
+fn alarm(key: &str, value: &str, where_: &str, key_rule: bool) -> Option<(f32, bool)> {
     if clearly_not_secret(key, value) {
         return None;
     }
     let score = super::secret_model::score(key, value, where_);
-    let flagged = (is_potential_secret(key, value)
+    let by_score = (is_potential_secret(key, value)
         && score >= super::secret_model::confirm_threshold())
         || score >= super::secret_model::sure_threshold();
-    flagged.then_some(score)
+    (by_score || (key_rule && is_keyed_secret(key, value))).then_some((score, !by_score))
 }
 
-/// The first thing wrapped or encoded inside `value` that raises the alarm, and its score.
+/// The key rule: a value that is only a UUID or only 32 or more hex characters cannot be told from an identifier by
+/// its characters, so the key decides. Under a key that names a credential (`CODECOV_TOKEN`, `heroku-api-key`) it is
+/// flagged whatever the learned score; under any other key (`TENANT_ID`, `CACHE_KEY`) the rule says nothing. Spaces
+/// and line ends around the value are ignored, as the exact rules ignore them.
+pub fn is_keyed_secret(key: &str, value: &str) -> bool {
+    is_bare_id(value.trim()) && is_credential_named(key)
+}
+
+/// Only a UUID (any case, braces allowed) or only 32 or more hex characters, and not a placeholder such as all
+/// zeros: a real one has at least four different characters.
+fn is_bare_id(v: &str) -> bool {
+    static BARE_ID: OnceLock<Regex> = OnceLock::new();
+    let shaped = BARE_ID
+        .get_or_init(|| {
+            Regex::new(
+                r"^(?:\{?[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}?|[0-9a-fA-F]{32,})$",
+            )
+            .unwrap()
+        })
+        .is_match(v);
+    let different = v
+        .bytes()
+        .filter(u8::is_ascii_hexdigit)
+        .map(|b| b.to_ascii_lowercase())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    shaped && different >= 4
+}
+
+/// The key names a credential (`*_TOKEN`, `*_SECRET`, `*_PASSWORD`, `*_API_KEY`, ...) and does not name something
+/// else (`*_ID`, `*_URL`, `*_NAME`, an author, a hash, ...). The two lists are `SECRETISH` and `NONCRED_KEY` in
+/// `ml/secrets/gen_data.py`, which decide the same thing for the training data; keep them equal.
+fn is_credential_named(key: &str) -> bool {
+    static SECRETISH: OnceLock<Regex> = OnceLock::new();
+    static NOT_A_CREDENTIAL: OnceLock<Regex> = OnceLock::new();
+    let secretish = SECRETISH.get_or_init(|| {
+        Regex::new(
+            r"(?i)token|secret|password|passwd|api[_-]?key|private[_-]?key|credential|auth|apikey|pat\b",
+        )
+        .unwrap()
+    });
+    let not_a_credential = NOT_A_CREDENTIAL.get_or_init(|| {
+        Regex::new(concat!(
+            r"(?i)sha|commit|hash|digest|checksum|\bref\b|_ref|rev|tree|version|name|path|dir|url|uri|host|branch|tag",
+            r"|label|id$|_id|-id|flags|opts|options|regex|pattern|limit|memory|size|timeout|email|author|description",
+            r"|title|message|username|login|user$",
+        ))
+        .unwrap()
+    });
+    secretish.is_match(key) && !not_a_credential.is_match(key)
+}
+
+/// The first thing wrapped or encoded inside `value` that raises the alarm, and its score. The key rule does not
+/// apply inside a value.
 fn inside_alarm(key: &str, value: &str, where_: &str) -> Option<(String, f32)> {
     super::unwrap::inner_values(value)
         .into_iter()
-        .find_map(|inner| alarm(key, &inner, where_).map(|score| (inner, score)))
+        .find_map(|inner| alarm(key, &inner, where_, false).map(|(score, _)| (inner, score)))
 }
 
 /// The text a verdict on `value` rests on: the value itself, unless only something inside it raises the alarm.
 pub fn judged_value<'a>(key: &str, value: &'a str, where_: &str) -> Cow<'a, str> {
-    if alarm(key, value, where_).is_none() {
+    if alarm(key, value, where_, true).is_none() {
         if let Some((inner, _)) = inside_alarm(key, value, where_) {
             return Cow::Owned(inner);
         }
@@ -115,8 +185,9 @@ pub struct ValueExplanation {
     pub score: Option<f32>,
     /// The final verdict, identical to what PC006 reports.
     pub flagged: bool,
-    /// How the verdict was reached: `skipped`, `heuristic` (detector off), `sure`, `confirmed`, `wrapped` (something
-    /// inside the value raised it; `score` is that part's) or `passed`.
+    /// How the verdict was reached: `skipped`, `heuristic` (detector off), `sure`, `confirmed`, `keyed` (a bare UUID
+    /// or hex value under a credential-named key, see [`is_keyed_secret`]), `wrapped` (something inside the value
+    /// raised it; `score` is that part's) or `passed`.
     pub path: &'static str,
 }
 
@@ -160,15 +231,18 @@ fn explain_as_written(key: &str, value: &str, where_: &str, use_ml: bool) -> Val
     let score = super::secret_model::score(key, value, where_);
     let sure = score >= super::secret_model::sure_threshold();
     let confirmed = heuristic && score >= super::secret_model::confirm_threshold();
+    let keyed = is_keyed_secret(key, value);
     ValueExplanation {
         skip_reason: None,
         heuristic,
         score: Some(score),
-        flagged: sure || confirmed,
+        flagged: sure || confirmed || keyed,
         path: if sure {
             "sure"
         } else if confirmed {
             "confirmed"
+        } else if keyed {
+            "keyed"
         } else {
             "passed"
         },
@@ -183,7 +257,12 @@ fn score_note(v: &Verdict) -> String {
             } else {
                 ""
             };
-            format!(" ({inside}learned detector score {s:.2})")
+            let keyed = if v.keyed {
+                "the name says it is a credential and the value is a bare ID or hex string; "
+            } else {
+                ""
+            };
+            format!(" ({inside}{keyed}learned detector score {s:.2})")
         })
         .unwrap_or_default()
 }
@@ -231,7 +310,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                     )),
                     rule_codes::HARDCODED_SECRET,
                 )
-                .with_ml_score(verdict.ml_score),
+                .with_ml_score(verdict.deciding_score()),
             );
         }
     }
@@ -270,7 +349,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                         ),
                         rule_codes::HARDCODED_SECRET,
                     )
-                    .with_ml_score(verdict.ml_score),
+                    .with_ml_score(verdict.deciding_score()),
                 );
             }
         }
@@ -297,7 +376,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                             Some("Use repository secrets instead of hardcoded values".to_string()),
                             rule_codes::HARDCODED_SECRET,
                         )
-                        .with_ml_score(verdict.ml_score),
+                        .with_ml_score(verdict.deciding_score()),
                     );
                 }
                 declared_env.insert(env_var.key.clone());
@@ -362,7 +441,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                                 col,
                                 Some("Pass credentials with ${{ secrets.NAME }} instead of writing them in the workflow".to_string()),
                                 rule_codes::HARDCODED_SECRET,
-                            ).with_ml_score(verdict.ml_score));
+                            ).with_ml_score(verdict.deciding_score()));
                         }
                     }
                 }
@@ -775,8 +854,13 @@ fn is_digest_under_digest_key(key: &str, v: &str) -> bool {
         .to_ascii_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric())
         .any(|w| {
-            w.starts_with("sha")
-                || w.starts_with("commit")
+            // `sha`, `sha256`, `shasum`, `sha256sum`, `shas`; not `shared` or `shard`
+            w.strip_prefix("sha").is_some_and(|rest| {
+                matches!(
+                    rest.trim_start_matches(|c: char| c.is_ascii_digit()),
+                    "" | "s" | "sum" | "sums"
+                )
+            }) || w.starts_with("commit")
                 || w.starts_with("hash")
                 || w.starts_with("digest")
                 || w.starts_with("checksum")
@@ -815,6 +899,11 @@ fn is_version(v: &str) -> bool {
         && rest
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+        // A pre-release or build tag is made of short pieces (`rc1`, `20191109021931`, `daa7c04131f5`). A piece
+        // longer than 20 characters is token-sized: `v1.0-<24 hex>-<146 hex>` is a key, not a version.
+        && rest
+            .split(['.', '_', '-', '+'])
+            .all(|piece| piece.len() <= 20)
 }
 
 pub fn is_potential_secret(key: &str, value: &str) -> bool {
@@ -1066,6 +1155,237 @@ mod tests {
                 exact_skip_reason(key, value).is_none(),
                 "{key}: {:?}",
                 exact_skip_reason(key, value)
+            );
+        }
+    }
+
+    #[test]
+    fn a_bare_uuid_or_hex_value_is_a_secret_only_under_a_credential_named_key() {
+        let uuid = "3f9a1c2e-7b4d-4e8a-9c1f-5d2b6a7e8f90";
+        let upper = uuid.to_uppercase();
+        let braced = format!("{{{upper}}}");
+        let hex32 = "4c1e9a7b3d5f8026a1c3e5b7d9f02468";
+        let hex60 = "4c1e9a7b3d5f8026a1c3e5b7d9f0246813579bdf0a2c4e6f8b1d3f5a7c9e";
+        for (key, value) in [
+            ("CODECOV_TOKEN", uuid),
+            ("codecov-token", upper.as_str()),
+            ("DB_PASSWORD", braced.as_str()),
+            ("COMPOSER_PACKAGIST_TOKEN", hex60),
+            ("HEROKU_API_KEY", uuid),
+            ("APP_CLIENT_SECRET", hex32),
+            ("BOT_APP_PRIVATE_KEY", hex32),
+        ] {
+            assert!(is_keyed_secret(key, value), "{key}");
+            assert!(explain_value(key, value, "env-step", true).flagged, "{key}");
+            assert!(
+                hardcoded_secret_verdict(key, value, "env-step", true).is_some(),
+                "{key}"
+            );
+        }
+        for (key, value) in [
+            ("TENANT_ID", uuid),
+            ("CC_TEST_REPORTER_ID", hex60),
+            ("CACHE_KEY", hex32),
+            ("shared-key", hex32),
+            ("ORCA_DIAGNOSTICS_TOKEN_URL", uuid),
+            ("PR_AUTHOR", uuid),
+            ("GH_AW_SECRET_NAMES", hex32),
+            ("APP_STORE_CONNECT_API_KEY_ID", uuid),
+            // not only a UUID or only hex
+            ("CODECOV_TOKEN", "3f9a1c2e-7b4d-4e8a-9c1f"),
+            ("CODECOV_TOKEN", "4c1e9a7b3d5f8026a1c3e5b7d9f0246"),
+            (
+                "CODECOV_TOKEN",
+                "token-3f9a1c2e-7b4d-4e8a-9c1f-5d2b6a7e8f90",
+            ),
+            ("CODECOV_TOKEN", "${{ secrets.CODECOV_TOKEN }}"),
+        ] {
+            assert!(!is_keyed_secret(key, value), "{key}: {value}");
+        }
+        // a hash under a key that names a hash is still skipped before the rule is asked
+        assert!(!explain_value("TOKEN_SHA256", hex60, "env-step", true).flagged);
+    }
+
+    #[test]
+    fn an_alarm_from_the_key_rule_alone_says_so_in_its_message() {
+        // Whatever the models score, the verdict and the explanation must agree on which alarms the key rule raised.
+        let mut by_rule = 0;
+        for n in 0..40u32 {
+            let uuid = format!(
+                "{:08x}-4c1d-4e2f-9a3b-{:012x}",
+                n.wrapping_mul(2_654_435_761),
+                u64::from(n) * 97 + 5
+            );
+            let v =
+                hardcoded_secret_verdict("CODECOV_TOKEN", &uuid, "env-job", true).expect("flagged");
+            let path = explain_value("CODECOV_TOKEN", &uuid, "env-job", true).path;
+            assert_eq!(v.keyed, path == "keyed", "{uuid}: {path}");
+            by_rule += usize::from(v.keyed);
+        }
+        assert!(
+            by_rule > 0,
+            "the models flag every one of these on their own, so this test checks nothing"
+        );
+        let note = score_note(&Verdict {
+            ml_score: Some(0.03),
+            wrapped: false,
+            keyed: true,
+        });
+        assert_eq!(
+            note,
+            " (the name says it is a credential and the value is a bare ID or hex string; learned detector score 0.03)"
+        );
+        let plain = score_note(&Verdict {
+            ml_score: Some(0.91),
+            wrapped: false,
+            keyed: false,
+        });
+        assert_eq!(plain, " (learned detector score 0.91)");
+    }
+
+    #[test]
+    fn the_key_rule_judges_only_the_value_as_written() {
+        let id = "3f9a1c7e-5b2d-4e8f-9a6c-0d1e2f3a4b5c";
+        // an ID inside JSON or a URL is not the credential the outer name speaks of
+        let json = format!(
+            r#"{{"clientId":"{id}","tenantId":"{id}","clientSecret":"${{{{ secrets.AZURE_CLIENT_SECRET }}}}"}}"#
+        );
+        for (key, value) in [
+            ("AZURE_CREDENTIALS", json),
+            (
+                "AUTH_SERVER",
+                format!("https://login.example.com/authorize?client_id={id}"),
+            ),
+        ] {
+            let v = hardcoded_secret_verdict(key, &value, "env-job", true);
+            assert!(v.as_ref().is_none_or(|v| !v.keyed), "{key}");
+            assert_ne!(
+                explain_value(key, &value, "env-job", true).path,
+                "keyed",
+                "{key}"
+            );
+        }
+        // spaces and line ends around the value do not hide it (a YAML block scalar ends with a line end)
+        assert!(is_keyed_secret("CODECOV_TOKEN", &format!("{id}\n")));
+        assert!(is_keyed_secret("CODECOV_TOKEN", &format!("  {id}")));
+    }
+
+    #[test]
+    fn a_placeholder_is_not_a_keyed_secret() {
+        for value in [
+            "00000000-0000-0000-0000-000000000000",
+            "ffffffffffffffffffffffffffffffff",
+            "0000000000000000000000000000000000000001",
+        ] {
+            assert!(!is_keyed_secret("CODECOV_TOKEN", value), "{value}");
+        }
+        assert!(is_keyed_secret(
+            "CODECOV_TOKEN",
+            "0123456789abcdef0123456789abcdef"
+        ));
+    }
+
+    #[test]
+    fn an_alarm_from_the_key_rule_alone_carries_no_score_for_ranking() {
+        let keyed = Verdict {
+            ml_score: Some(0.06),
+            wrapped: false,
+            keyed: true,
+        };
+        assert_eq!(keyed.deciding_score(), None);
+        let scored = Verdict {
+            ml_score: Some(0.91),
+            wrapped: false,
+            keyed: false,
+        };
+        assert_eq!(scored.deciding_score(), Some(0.91));
+    }
+
+    #[test]
+    fn a_key_that_only_starts_like_sha_does_not_name_a_hash() {
+        let hex = "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f";
+        for key in ["SHARED_SECRET", "SHARD_KEY", "SHADOW_KEY"] {
+            assert_ne!(exact_skip_reason(key, hex), Some("fingerprint"), "{key}");
+        }
+        for key in [
+            "SHA",
+            "GITLEAKS_SHA256",
+            "sha512",
+            "SHASUM",
+            "SHAS",
+            "COMMIT_SHA1",
+        ] {
+            assert_eq!(exact_skip_reason(key, hex), Some("fingerprint"), "{key}");
+        }
+    }
+
+    #[test]
+    fn credential_named_keys_match_the_training_generator() {
+        // Expected answers come from `SECRETISH` and `NONCRED_KEY` in ml/secrets/gen_data.py, on real key names.
+        let uuid = "3f9a1c2e-7b4d-4e8a-9c1f-5d2b6a7e8f90";
+        for key in [
+            "ISSUE_DUPLICATE_SEARCH_API_KEY",
+            "OPENCLAW_LIVE_R2_SECRET_ACCESS_KEY",
+            "SECRET_COPILOT_PAT_5",
+            "FEISHU_APP_SECRET",
+            "APPLE_API_KEY_P8",
+            "github_pr_approver_token",
+            "OD_EXACT_ED25519_PRIVATE_KEY_NEXT",
+            "claude_code_oauth_token",
+            "exclude-visual-studio-code-credential",
+            "PROXY_PASSWORD",
+            "HAS_CN_API_KEY",
+            "GITHUB_PAT",
+            "apikey",
+        ] {
+            assert!(is_keyed_secret(key, uuid), "{key}");
+        }
+        for key in [
+            "APP_STORE_CONNECT_API_KEY_ID",
+            "NEXTAUTH_URL",
+            "GIT_AUTHOR_EMAIL",
+            "GH_AW_ENGINE_SECRET_FAILURE_MESSAGE",
+            "REVIEWDOG_GITHUB_API_TOKEN",
+            "CLAWHUB_AUTHORIZATION_OUTCOME",
+            "SECRET_ASPNETCORE_DOCS_BOT_CLIENT_ID",
+            "comment-author",
+            "POSTHOG_CLI_PROJECT_ID",
+            "DIGEST_DIR",
+            "PYTHONIOENCODING",
+            "ALLURE_LAUNCH_TAGS",
+            "REGISTRY_URL",
+            "LINEAR_LABEL_ID",
+            "PATH",
+            "UPDATE_PATCH",
+        ] {
+            assert!(!is_keyed_secret(key, uuid), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_long_token_after_a_version_prefix_is_not_a_version() {
+        // The layout of a Cloudflare Origin CA key: `v1.0-`, 24 hex characters, `-`, 146 hex characters.
+        let key_shaped = format!("v1.0-{}-{}", "ab12".repeat(6), "9f".repeat(73));
+        assert_eq!(
+            exact_skip_reason("CLOUDFLARE_TOKEN", &key_shaped),
+            None,
+            "a 176-character key must reach the scorer"
+        );
+        assert_eq!(
+            exact_skip_reason("TOKEN", &format!("1.0+{}", "c3d4".repeat(6))),
+            None
+        );
+        for version in [
+            "1.2.3-rc1",
+            "v2.0.0-beta.1+build5",
+            "20.11-rc1",
+            "v1.2.3-14-g2414721",
+            "v0.0.0-20191109021931-daa7c04131f5",
+        ] {
+            assert_eq!(
+                exact_skip_reason("TOOL_VERSION", version),
+                Some("version"),
+                "{version}"
             );
         }
     }

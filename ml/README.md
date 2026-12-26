@@ -850,3 +850,108 @@ Results: `ml/results/secret_distill*.json`. Reproduce with `secrets/fresh_test.p
 `secrets/teacher.py` and `secrets/score_fresh.py` (each prints its commands with `--help` or in its first lines). The
 real-file check needs two local label files under `ml/data/other/` that are not committed, because they point at
 credentials in public repositories.
+
+## Do key-aware labels, or hand-edited weights, fix bare UUID and hex secrets? (`secrets/keyaware.py`, `secrets/wsp.py`, 2026-12-26)
+
+An exact rule passed and ships; the learned weights are unchanged. The rules were written and committed before the
+exam was scored: `docs/superpowers/plans/2026-12-26-secret-key-aware-labels.md`.
+
+The audit of the shipped detector found one cluster of errors with a cause in the data: a value that is only a UUID or
+only hex characters. The generator put such secrets and such look-alikes under the same kinds of keys, so the label
+was noise for these shapes (the detector missed 40 of 47 Heroku-style UUID keys and 32 of 47 hex keys in the test
+split). The policy tried here: under a credential-named key such a value is a secret, under any other key it is not.
+Three ways to apply it were compared against the shipped detector (with one bug fix: a long key that starts like a
+version, such as a Cloudflare Origin CA key, was skipped as a version number).
+
+- **Rule**: an exact rule in the Rust code (`is_keyed_secret`), no new weights.
+- **Retrain**: the shipped recipe on relabelled data (`dataset_v2`), with 1,200 more look-alikes; chosen over a
+  retrain without them on development data (86 against 238 flags on the first exam's new look-alike kinds).
+- **Hand edit** (weight-space programming): two hidden units of the shipped network that are never active were
+  rewritten by hand from the feature code, with no optimiser; validation data was scored twice.
+
+The second exam (`secrets/fresh_test2.py`, 4,900 generated values, built and hashed before any of this existed) and
+the real data, scored with the real Rust code:
+
+| | Shipped | Rule | Retrain | Retrain + rule | Hand edit | Hand edit + rule |
+|---|---|---|---|---|---|---|
+| UUID or hex secrets under credential names caught (600) | 0.543 | 1.000 | 0.840 | 1.000 | 0.893 | 1.000 |
+| UUID or hex values under other names flagged (600) | 185 | 185 | 82 | 82 | 191 | 191 |
+| Secrets of 20 invented formats caught (600) | 1.000 | 1.000 | 0.987 | 0.987 | 1.000 | 1.000 |
+| Secrets of known formats caught (500) | 0.990 | 0.990 | 0.990 | 0.990 | 0.990 | 0.990 |
+| New kinds of look-alikes flagged (600) | 185 | 185 | 159 | 159 | 185 | 185 |
+| Known kinds of look-alikes flagged (2,000) | 26 | 26 | 21 | 21 | 35 | 35 |
+| Real GitHub values flagged (5,707) | 9 | 9 | 9 | 9 | 9 | 9 |
+| Real GitLab and CircleCI files: credentials flagged | 10 | 13 | 13 | 13 | 14 | 14 |
+| Real files: other values flagged | 6 | 6 | 7 | 7 | 8 | 8 |
+| Real files: the 10 credentials that must stay flagged | 10 | 10 | 9 | 9 | 10 | 10 |
+
+- The rule passes every bar: it adds the three real tokens the audit found (two Codecov tokens, one Packagist token)
+  and no other flag anywhere.
+- The retrain fails: it drops one real credential (a database address with a password) and 8 of 600 secrets of
+  invented formats. It does learn most of the policy (0.840 without the rule, and 103 fewer flags on values under
+  other names). Four more seed pairs, scored in Python, give 0.762 to 0.845 and 0.973 to 0.990 on invented formats.
+- The hand edit fails: 9 more flags on known look-alikes and 2 more on real files. It reaches 0.893 without any
+  training. Like the retrain, it catches a real Sauce Labs access key that the rule misses (`ACCESS_KEY` is not on
+  the rule's word list). Its limit is the input: key words
+  share 256 hash buckets, so `secret` cannot be told from `node`, or `password` from `attempt`.
+- With the rule on, neither set of new weights adds anything the bars asked for.
+
+On the original test split, with the original labels, the whole detector with the rule and the version fix has recall
+0.975 (from 0.950), precision 0.914 (from 0.967) and F1 0.943 (from 0.958); on held-out providers recall is 0.951
+(from 0.932). The 125 new "false alarms" are all generated hashes and IDs that the generator put under credential
+names and labelled harmless; no real value changes (4 flagged). In real files, 4 of 86 bare UUID and hex values are
+under credential names and all 4 are tokens, which is the evidence for the policy.
+
+Limits: the exam's policy rows use the same word list as the rule, so the rule's 1.000 is by construction. So is
+"nothing else moved" on the exam: it holds no bare UUID or hex value under a secret-sounding key outside its policy
+rows (139 were dropped when it was built), so the rule had nothing else there to flag. The three real tokens were
+found in the audit, before the rule was written, so these numbers do not measure the rule on files it was not
+written from (that came later, in the next section). What can show its cost is the original test split above (125 more alarms on generated values) and the real
+values (none more on 31,667 GitHub values, three more on the GitLab and CircleCI files, all tokens). The real files
+have 14 known credentials. Of the network's 64 hidden units, 35 are never active on any of 158,826 rows (both
+datasets and both exams; `secrets/wsp.py units`).
+
+After a review of the code, the rule was narrowed and nothing measured above changed (0 flags differ on the exam,
+on 31,667 real GitHub values and on the real files): it judges only the value as written, not an ID found inside
+JSON or a URL under a credential name; it ignores spaces and line ends around the value; it leaves out placeholders
+with fewer than four different characters. A key such as `SHARED_SECRET` is no longer taken for a hash name because
+it starts with `sha`; that changes one flag on the first exam (a generated hex value under a `shard` key is now
+flagged) and none on real values. The exam is now
+used and cannot judge a later change. Results: `ml/results/secret_keyaware*.json`, `ml/results/secret_wsp_log.json`.
+
+### The key rule on files it was not written from (`secrets/fresh_crawl.py`, 2026-12-26)
+
+The rules of this test were committed before the files were fetched
+(`docs/superpowers/plans/2026-12-26-secret-key-rule-fresh-crawl.md`). The crawl took 4,224 CI files from repositories
+in none of the earlier sets: 1,823 found with general search words (the "broad" sample) and 2,401 found by searching
+for credential names (the "targeted" sample). 4,103 parsed, and they hold 13,404 values not seen before. The build
+before the rule and the build with it scored every value.
+
+| | Result | Bar |
+|---|---|---|
+| Alarms added by the rule | 20 (flagged values 85 to 105) | |
+| Of those: credential / test value in a credential's place / not a credential | 17 / 3 / 0 | at least 70% in the first two: pass |
+| Rule alarms that are not credentials, per 1,000 broad files | 0 of 1,823 files | at most 1: pass |
+| Alarms removed, or added for another reason | 0 | at most 3 wrong: pass |
+
+The labels come from a separate AI reader that saw each alarm masked (key name, length, first characters, masked
+lines around it) and was not told which build raised it.
+
+Limits, which matter more than the table:
+
+- **It is mostly one kind of token.** 13 of the 20 are `CODECOV_TOKEN` and 3 are `SONAR_TOKEN`; the other four are
+  `CLIENT_SECRET`, `HMAC_SECRET`, `SECRET_KEY` and `token`. They come from 20 different repositories. A Codecov
+  upload token is a credential, but a low-risk one (it lets someone upload coverage reports).
+- **It needs files where secrets are written down.** 19 of the 20 are in the targeted sample and 1 in the broad
+  sample (1 in 1,823 files). None is in a GitHub Actions file: the 1,424 GitHub files hold 18 bare UUID or hex
+  values and none is under a credential name. The rule matters for GitLab CI and CircleCI files.
+- **One reader, an AI.** A credential name over a UUID-length value hints at the rule even with the build hidden. The
+  masked list stays in `ml/data/fresh3/view.txt` (not committed) for a human reader.
+- **What the word list misses.** Bare UUID or hex values under `CYPRESS_RECORD_KEY`, `ENCRYPTION_KEY` and `ALOES_KEY`
+  look like credentials by their name and the rule does not cover them. Adding those names now would be a word list
+  written after reading these files, and would need its own test.
+- Search results are not a random sample of CI files, and a secret that neither build flags is not found.
+
+The build before the rule, on the same files: of its 81 distinct alarms the reader called 13 credentials, 37 test or
+example values and 31 not credentials (GitHub 1 / 16 / 3, GitLab 7 / 14 / 9, CircleCI 5 / 7 / 19). Results:
+`ml/results/secret_fresh_crawl.json` (counts and key names only).

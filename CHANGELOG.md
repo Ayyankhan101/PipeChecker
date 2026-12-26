@@ -31,6 +31,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The secret check (PC006) now flags a value that is only a UUID, or only 32 or more hex characters, when its name
+  says credential (`CODECOV_TOKEN`, `HEROKU_API_KEY`, `DB_PASSWORD`). The learned models cannot tell such a value
+  from an identifier and caught 54% of them in a new test; the name now decides, and the message says so. Names such
+  as `TENANT_ID`, `COMMIT_SHA` or `CACHE_KEY` are not affected. On 4,064 real GitLab and CircleCI files this adds
+  three real tokens and no false alarm; on 31,667 real GitHub values nothing changes. The rule was written after
+  reading those files, so it was then tried on 4,224 files from repositories not seen before: it adds 20 alarms, and
+  a masked reading by a separate AI reader calls 17 of them credentials, 3 test values in a credential's place and
+  none wrong (16 of the 20 are Codecov or SonarQube tokens; none is in a GitHub Actions file). Limits: on generated
+  test data it also flags 125
+  commit hashes and run IDs that the generator put under credential names; names such as `ACCESS_KEY`,
+  `ENCRYPTION_KEY` and `GOOGLE_REFRESH_TOKEN` are not covered, and a public ID under `OAUTH_CLIENT` is flagged
+  (`docs/ML_SECRET_DETECTOR.md`, Limits). Such a finding has no score in the SARIF and JSON output. The learned models did not change: a retrain and a hand edit of the weights were both tried and
+  both failed their tests (`ml/README.md`).
+- A finding kept quiet by a baseline file no longer comes back when its score changes, for alarms whose message gives
+  a reason before the score (found inside a wrapped value, or raised by the rule above). Baseline files written by
+  older versions still match.
+- A long key that starts like a version number (a Cloudflare Origin CA key, `v1.0-` followed by 150 characters) is no
+  longer skipped as a version. A hex value under a name such as `SHARED_SECRET` is no longer skipped as a checksum
+  because the name starts with `sha`.
 - With the learned detector on (the default), the secret check (PC006) no longer flags a database address whose
   password is only a variable, such as `mysql://app:$DB_PASSWORD@db/app`. A variable is `${name}`, or `$NAME` in
   capitals. A literal password, a long token as the username, a literal secret parameter (`?password=`, `;password=`)
