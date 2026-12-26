@@ -12,7 +12,7 @@ readme = "docs/PACKAGE_README.md"
 keywords = ["ci", "cd", "pipeline", "audit", "yaml"]
 categories = ["command-line-utilities", "development-tools"]
 # Training code, results, docs and the npm wrapper are not needed to build or run the crate.
-exclude = ["/ml", "/docs", "/site", "/tests/ui", "/.github", "/bin", "/package.json", "/CLAUDE.md", "/.pipecheckerrc.example.yml"]
+exclude = ["/ml", "/docs", "/site", "/tests/ui", "/.github", "/bin", "/package.json", "/CLAUDE.md", "/.pipecheckerrc.example.yml", "/experimental", "/tests/rattle_experiment.rs"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
