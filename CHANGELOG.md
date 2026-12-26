@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-26
+
+The secret check (PC006) flags a bare UUID or hex value when its name says credential, raises fewer false alarms on
+database addresses, and the dashboard's experiment dialog has a Try it tab.
+
 ### Added
 
-- The dashboard's experiment dialog has a second tab, **Try it**, with two modes. It is not in 0.7.3.
+- The dashboard's experiment dialog has a second tab, **Try it**, with two modes.
   - **Run it** runs the experiment's small model on a line you type, through `POST /api/student` (at most 4,000
     characters; the text is not stored), and draws its hashed features, its 128 hidden units and its eight answers.
     Limits: both models missed their quality gates, an answer under the confidence bar from validation is marked unsure,
