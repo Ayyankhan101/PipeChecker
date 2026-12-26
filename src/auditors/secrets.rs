@@ -51,6 +51,13 @@ pub struct Verdict {
     pub keyed: bool,
 }
 
+impl Verdict {
+    /// The score to rank the finding by: none when only the key rule raised the alarm, since the score did not decide.
+    pub fn deciding_score(&self) -> Option<f32> {
+        self.ml_score.filter(|_| !self.keyed)
+    }
+}
+
 /// Decide whether `key: value` is a hardcoded secret.
 ///
 /// With `use_ml == false` this is the original hand-written heuristic. With `use_ml == true`:
@@ -70,20 +77,24 @@ pub fn hardcoded_secret_verdict(
             keyed: false,
         });
     }
-    let verdict = |(score, keyed), wrapped| Verdict {
-        ml_score: Some(score),
-        wrapped,
-        keyed,
-    };
-    alarm(key, value, where_)
-        .map(|found| verdict(found, false))
+    alarm(key, value, where_, true)
+        .map(|(score, keyed)| Verdict {
+            ml_score: Some(score),
+            wrapped: false,
+            keyed,
+        })
         .or_else(|| {
-            inside_alarm(key, value, where_).map(|(_, score, keyed)| verdict((score, keyed), true))
+            inside_alarm(key, value, where_).map(|(_, score)| Verdict {
+                ml_score: Some(score),
+                wrapped: true,
+                keyed: false,
+            })
         })
 }
 
-/// The score when `value`, taken as written, raises the alarm, and whether only the key rule raised it.
-fn alarm(key: &str, value: &str, where_: &str) -> Option<(f32, bool)> {
+/// The score when `value` raises the alarm, and whether only the key rule raised it. `key_rule` is off for a value
+/// found inside another one: the outer name does not say what an ID inside JSON or a URL is.
+fn alarm(key: &str, value: &str, where_: &str, key_rule: bool) -> Option<(f32, bool)> {
     if clearly_not_secret(key, value) {
         return None;
     }
@@ -91,27 +102,36 @@ fn alarm(key: &str, value: &str, where_: &str) -> Option<(f32, bool)> {
     let by_score = (is_potential_secret(key, value)
         && score >= super::secret_model::confirm_threshold())
         || score >= super::secret_model::sure_threshold();
-    (by_score || is_keyed_secret(key, value)).then_some((score, !by_score))
+    (by_score || (key_rule && is_keyed_secret(key, value))).then_some((score, !by_score))
 }
 
 /// The key rule: a value that is only a UUID or only 32 or more hex characters cannot be told from an identifier by
 /// its characters, so the key decides. Under a key that names a credential (`CODECOV_TOKEN`, `heroku-api-key`) it is
-/// flagged whatever the learned score; under any other key (`TENANT_ID`, `CACHE_KEY`) the rule says nothing.
+/// flagged whatever the learned score; under any other key (`TENANT_ID`, `CACHE_KEY`) the rule says nothing. Spaces
+/// and line ends around the value are ignored, as the exact rules ignore them.
 pub fn is_keyed_secret(key: &str, value: &str) -> bool {
-    is_bare_id(value) && is_credential_named(key)
+    is_bare_id(value.trim()) && is_credential_named(key)
 }
 
-/// Only a UUID (any case, braces allowed) or only 32 or more hex characters.
+/// Only a UUID (any case, braces allowed) or only 32 or more hex characters, and not a placeholder such as all
+/// zeros: a real one has at least four different characters.
 fn is_bare_id(v: &str) -> bool {
     static BARE_ID: OnceLock<Regex> = OnceLock::new();
-    BARE_ID
+    let shaped = BARE_ID
         .get_or_init(|| {
             Regex::new(
                 r"^(?:\{?[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}?|[0-9a-fA-F]{32,})$",
             )
             .unwrap()
         })
-        .is_match(v)
+        .is_match(v);
+    let different = v
+        .bytes()
+        .filter(u8::is_ascii_hexdigit)
+        .map(|b| b.to_ascii_lowercase())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    shaped && different >= 4
 }
 
 /// The key names a credential (`*_TOKEN`, `*_SECRET`, `*_PASSWORD`, `*_API_KEY`, ...) and does not name something
@@ -137,18 +157,18 @@ fn is_credential_named(key: &str) -> bool {
     secretish.is_match(key) && !not_a_credential.is_match(key)
 }
 
-/// The first thing wrapped or encoded inside `value` that raises the alarm, its score, and whether only the key rule
-/// raised it.
-fn inside_alarm(key: &str, value: &str, where_: &str) -> Option<(String, f32, bool)> {
+/// The first thing wrapped or encoded inside `value` that raises the alarm, and its score. The key rule does not
+/// apply inside a value.
+fn inside_alarm(key: &str, value: &str, where_: &str) -> Option<(String, f32)> {
     super::unwrap::inner_values(value)
         .into_iter()
-        .find_map(|inner| alarm(key, &inner, where_).map(|(score, keyed)| (inner, score, keyed)))
+        .find_map(|inner| alarm(key, &inner, where_, false).map(|(score, _)| (inner, score)))
 }
 
 /// The text a verdict on `value` rests on: the value itself, unless only something inside it raises the alarm.
 pub fn judged_value<'a>(key: &str, value: &'a str, where_: &str) -> Cow<'a, str> {
-    if alarm(key, value, where_).is_none() {
-        if let Some((inner, _, _)) = inside_alarm(key, value, where_) {
+    if alarm(key, value, where_, true).is_none() {
+        if let Some((inner, _)) = inside_alarm(key, value, where_) {
             return Cow::Owned(inner);
         }
     }
@@ -175,7 +195,7 @@ pub struct ValueExplanation {
 pub fn explain_value(key: &str, value: &str, where_: &str, use_ml: bool) -> ValueExplanation {
     let plain = explain_as_written(key, value, where_, use_ml);
     if use_ml && !plain.flagged {
-        if let Some((_, score, _)) = inside_alarm(key, value, where_) {
+        if let Some((_, score)) = inside_alarm(key, value, where_) {
             return ValueExplanation {
                 skip_reason: None,
                 heuristic: plain.heuristic,
@@ -290,7 +310,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                     )),
                     rule_codes::HARDCODED_SECRET,
                 )
-                .with_ml_score(verdict.ml_score),
+                .with_ml_score(verdict.deciding_score()),
             );
         }
     }
@@ -329,7 +349,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                         ),
                         rule_codes::HARDCODED_SECRET,
                     )
-                    .with_ml_score(verdict.ml_score),
+                    .with_ml_score(verdict.deciding_score()),
                 );
             }
         }
@@ -356,7 +376,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                             Some("Use repository secrets instead of hardcoded values".to_string()),
                             rule_codes::HARDCODED_SECRET,
                         )
-                        .with_ml_score(verdict.ml_score),
+                        .with_ml_score(verdict.deciding_score()),
                     );
                 }
                 declared_env.insert(env_var.key.clone());
@@ -421,7 +441,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                                 col,
                                 Some("Pass credentials with ${{ secrets.NAME }} instead of writing them in the workflow".to_string()),
                                 rule_codes::HARDCODED_SECRET,
-                            ).with_ml_score(verdict.ml_score));
+                            ).with_ml_score(verdict.deciding_score()));
                         }
                     }
                 }
@@ -834,8 +854,13 @@ fn is_digest_under_digest_key(key: &str, v: &str) -> bool {
         .to_ascii_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric())
         .any(|w| {
-            w.starts_with("sha")
-                || w.starts_with("commit")
+            // `sha`, `sha256`, `shasum`, `sha256sum`, `shas`; not `shared` or `shard`
+            w.strip_prefix("sha").is_some_and(|rest| {
+                matches!(
+                    rest.trim_start_matches(|c: char| c.is_ascii_digit()),
+                    "" | "s" | "sum" | "sums"
+                )
+            }) || w.starts_with("commit")
                 || w.starts_with("hash")
                 || w.starts_with("digest")
                 || w.starts_with("checksum")
@@ -1216,6 +1241,82 @@ mod tests {
             keyed: false,
         });
         assert_eq!(plain, " (learned detector score 0.91)");
+    }
+
+    #[test]
+    fn the_key_rule_judges_only_the_value_as_written() {
+        let id = "3f9a1c7e-5b2d-4e8f-9a6c-0d1e2f3a4b5c";
+        // an ID inside JSON or a URL is not the credential the outer name speaks of
+        let json = format!(
+            r#"{{"clientId":"{id}","tenantId":"{id}","clientSecret":"${{{{ secrets.AZURE_CLIENT_SECRET }}}}"}}"#
+        );
+        for (key, value) in [
+            ("AZURE_CREDENTIALS", json),
+            (
+                "AUTH_SERVER",
+                format!("https://login.example.com/authorize?client_id={id}"),
+            ),
+        ] {
+            let v = hardcoded_secret_verdict(key, &value, "env-job", true);
+            assert!(v.as_ref().is_none_or(|v| !v.keyed), "{key}");
+            assert_ne!(
+                explain_value(key, &value, "env-job", true).path,
+                "keyed",
+                "{key}"
+            );
+        }
+        // spaces and line ends around the value do not hide it (a YAML block scalar ends with a line end)
+        assert!(is_keyed_secret("CODECOV_TOKEN", &format!("{id}\n")));
+        assert!(is_keyed_secret("CODECOV_TOKEN", &format!("  {id}")));
+    }
+
+    #[test]
+    fn a_placeholder_is_not_a_keyed_secret() {
+        for value in [
+            "00000000-0000-0000-0000-000000000000",
+            "ffffffffffffffffffffffffffffffff",
+            "0000000000000000000000000000000000000001",
+        ] {
+            assert!(!is_keyed_secret("CODECOV_TOKEN", value), "{value}");
+        }
+        assert!(is_keyed_secret(
+            "CODECOV_TOKEN",
+            "0123456789abcdef0123456789abcdef"
+        ));
+    }
+
+    #[test]
+    fn an_alarm_from_the_key_rule_alone_carries_no_score_for_ranking() {
+        let keyed = Verdict {
+            ml_score: Some(0.06),
+            wrapped: false,
+            keyed: true,
+        };
+        assert_eq!(keyed.deciding_score(), None);
+        let scored = Verdict {
+            ml_score: Some(0.91),
+            wrapped: false,
+            keyed: false,
+        };
+        assert_eq!(scored.deciding_score(), Some(0.91));
+    }
+
+    #[test]
+    fn a_key_that_only_starts_like_sha_does_not_name_a_hash() {
+        let hex = "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f";
+        for key in ["SHARED_SECRET", "SHARD_KEY", "SHADOW_KEY"] {
+            assert_ne!(exact_skip_reason(key, hex), Some("fingerprint"), "{key}");
+        }
+        for key in [
+            "SHA",
+            "GITLEAKS_SHA256",
+            "sha512",
+            "SHASUM",
+            "SHAS",
+            "COMMIT_SHA1",
+        ] {
+            assert_eq!(exact_skip_reason(key, hex), Some("fingerprint"), "{key}");
+        }
     }
 
     #[test]

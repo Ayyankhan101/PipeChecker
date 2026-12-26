@@ -295,7 +295,8 @@ def exam():
         out[name] = dict(
             exam=exam_table(g, flags),
             real_github=dict(n=len(real), flagged=len(real_hits),
-                             values=sorted([r["key"], mask(r["value"]), len(r["value"])] for r in real_hits)),
+                             # `mask` leaves a value of 8 characters or fewer whole, so those show their length only
+                             values=sorted([r["key"], mask(r["value"]) if len(r["value"]) > 8 else "…", len(r["value"])] for r in real_hits)),
             real_files=dict(flagged=len(files), must_keep_flagged=len(keep & {place(v) for v in files.values()}), must_keep=len(keep),
                             should_flag_flagged=len(should & set(files)), should_flag=len(should),
                             labelled_credential=sum(1 for k in files if labels.get(k) is True),

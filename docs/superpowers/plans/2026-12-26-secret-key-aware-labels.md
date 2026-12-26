@@ -230,5 +230,11 @@ or release without the user's yes.
   secret-sounding key. The 35 idle hidden units were recounted on all 158,826 rows.
 - After the exam, not part of the gate: the alarm message and the dashboard say when the key rule raised the alarm,
   and a baseline file ignores the whole detector note.
+- After a code review, also not part of the gate: the rule judges only the value as written (it had also fired on
+  an ID inside JSON or a URL under a credential name), trims the value, and leaves out placeholders with fewer than
+  four different characters; a rule alarm carries no score for ranking and is not marked unsure; `sha` as a hash
+  name no longer matches `shared` or `shard`. Rechecked against the measured R build: 0 flags differ on G, on 31,667
+  real GitHub values and on the real files; 1 flag differs on the first exam (a generated hex value under a `shard`
+  key is now flagged).
   Found and not changed: `ACCESS_KEY` is not a credential word in the generator or the rule, so one real Sauce Labs
   key (a UUID) is flagged only by B and C.

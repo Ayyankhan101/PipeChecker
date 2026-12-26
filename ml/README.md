@@ -860,7 +860,7 @@ The audit of the shipped detector found one cluster of errors with a cause in th
 only hex characters. The generator put such secrets and such look-alikes under the same kinds of keys, so the label
 was noise for these shapes (the detector missed 40 of 47 Heroku-style UUID keys and 32 of 47 hex keys in the test
 split). The policy tried here: under a credential-named key such a value is a secret, under any other key it is not.
-Four ways to apply it were compared against the shipped detector (with one bug fix: a long key that starts like a
+Three ways to apply it were compared against the shipped detector (with one bug fix: a long key that starts like a
 version, such as a Cloudflare Origin CA key, was skipped as a version number).
 
 - **Rule**: an exact rule in the Rust code (`is_keyed_secret`), no new weights.
@@ -909,5 +909,12 @@ found in the audit, before the rule was written, so the rule has not been measur
 from. What can show its cost is the original test split above (125 more alarms on generated values) and the real
 values (none more on 31,667 GitHub values, three more on the GitLab and CircleCI files, all tokens). The real files
 have 14 known credentials. Of the network's 64 hidden units, 35 are never active on any of 158,826 rows (both
-datasets and both exams). The exam is now
+datasets and both exams; `secrets/wsp.py units`).
+
+After a review of the code, the rule was narrowed and nothing measured above changed (0 flags differ on the exam,
+on 31,667 real GitHub values and on the real files): it judges only the value as written, not an ID found inside
+JSON or a URL under a credential name; it ignores spaces and line ends around the value; it leaves out placeholders
+with fewer than four different characters. A key such as `SHARED_SECRET` is no longer taken for a hash name because
+it starts with `sha`; that changes one flag on the first exam (a generated hex value under a `shard` key is now
+flagged) and none on real values. The exam is now
 used and cannot judge a later change. Results: `ml/results/secret_keyaware*.json`, `ml/results/secret_wsp_log.json`.

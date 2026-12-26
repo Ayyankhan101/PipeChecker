@@ -279,7 +279,9 @@ fn collect_values(pipeline: &Pipeline, use_ml: bool) -> Vec<ValueInfo> {
                 score: e.score,
                 flagged: e.flagged,
                 path: e.path,
+                // not for an alarm from the key rule: a verdict moves the score, and that rule does not look at it
                 unsure: e.skip_reason.is_none()
+                    && e.path != "keyed"
                     && e.score
                         .is_some_and(crate::auditors::secret_model::is_unsure),
                 key,
@@ -453,6 +455,34 @@ mod tests {
             check_docker_images: true,
             ..AuditOptions::default()
         }
+    }
+
+    #[test]
+    fn an_alarm_from_the_key_rule_does_not_ask_for_a_verdict() {
+        // a verdict moves the score, and the key rule does not look at the score
+        let mut keyed = 0;
+        for n in 0..40u32 {
+            let uuid = format!(
+                "{:08x}-4c1d-4e2f-9a3b-{:012x}",
+                n.wrapping_mul(2_654_435_761),
+                u64::from(n) * 97 + 5
+            );
+            let yml = format!("on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    env:\n      CODECOV_TOKEN: {uuid}\n    steps:\n      - run: make\n");
+            let r = build_report(&yml, "ci.yml", options(), &Config::default()).unwrap();
+            let v = r.values.iter().find(|v| v.key == "CODECOV_TOKEN").unwrap();
+            assert!(v.flagged);
+            if v.path == "keyed" {
+                keyed += 1;
+                assert!(!v.unsure, "{uuid}");
+                let issue = r.issues.iter().find(|i| i.code == Some("PC006")).unwrap();
+                assert!(
+                    issue.message.contains("the name says it is a credential"),
+                    "{}",
+                    issue.message
+                );
+            }
+        }
+        assert!(keyed > 0);
     }
 
     #[test]

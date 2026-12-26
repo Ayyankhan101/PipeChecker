@@ -3,7 +3,7 @@ UUID or hex value under a credential-named key scores higher. No optimiser and n
 was chosen by reading `features.py`. The forest is not touched.
 Rules: docs/superpowers/plans/2026-12-26-secret-key-aware-labels.md
 
-    python3 ml/secrets/wsp.py units                 # which hidden units matter least (training rows only)
+    python3 ml/secrets/wsp.py units                 # hidden units that are never active on any row
     python3 ml/secrets/wsp.py build                 # candidates2/C-s0/
     python3 ml/secrets/wsp.py val "note" --base DIR # one logged scoring of dataset v2's val split (at most 50)
 
@@ -107,22 +107,20 @@ def train_rows():
 
 
 def units():
-    """Rank hidden units by how much the network's output moves on training rows when the unit is removed."""
+    """Hidden units of the shipped network that are never active on any row of both datasets and both exams."""
     from evaluate import Model
     net = Model(K.SHIPPED / "secret_model.json")
-    rows = train_rows()[::10]
-    acts = []
+    rows = [r for name in ("dataset.jsonl", "dataset_v2.jsonl", "fresh_test.jsonl", "fresh_test2.jsonl") for r in K.read(K.DATA / name)]
+    active = np.zeros(len(net.b1), dtype=np.int64)
     for r in rows:
-        sparse, dense = F.featurize(r["key"], r["value"], r["where"])
+        sparse, dense = F.featurize(r["key"], r["value"], r.get("where", "env-job"))
         hid = net.b1.copy()
         for i, w in sparse:
             hid += np.float32(w) * net.w1[i]
         hid += np.array(dense, dtype=np.float32) @ net.w1[F.N_SPARSE:]
-        acts.append(np.maximum(hid, 0) * net.w2)
-    a = np.abs(np.array(acts))
-    order = np.argsort(a.mean(0))
-    for u in order[:8]:
-        print(f"unit {int(u):2d}: mean |contribution| {a[:, u].mean():.4f}, largest {a[:, u].max():.3f}, active on {100 * (a[:, u] > 0).mean():.1f}% of rows")
+        active += hid > 0
+    idle = [int(u) for u in np.where(active == 0)[0]]
+    print(f"{len(rows)} rows, {len(idle)} of {len(active)} hidden units never active: {idle}")
 
 
 def build():

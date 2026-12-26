@@ -273,6 +273,29 @@ mod tests {
     }
 
     #[test]
+    fn old_entries_that_differ_only_in_score_add_up() {
+        let dir =
+            std::env::temp_dir().join(format!("pipechecker-baseline-merge-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.json");
+        let note = |s: &str| {
+            format!("env 'X' may contain a hardcoded secret (found inside an encoded or wrapped value; learned detector score {s})")
+        };
+        let entry = |s: &str| serde_json::json!({"file": "a.yml", "code": "PC006", "job": "build", "message": note(s), "count": 1});
+        let doc = serde_json::json!({"version": 1, "findings": [entry("0.91"), entry("0.64")]});
+        std::fs::write(&path, doc.to_string()).unwrap();
+        let mut b = Baseline::read(path.to_str().unwrap()).unwrap();
+        assert_eq!(b.total(), 2);
+        let mut issues = vec![
+            issue("PC006", &note("0.70")),
+            issue("PC006", &note("0.71")),
+            issue("PC006", &note("0.72")),
+        ];
+        assert_eq!(b.filter("a.yml", &mut issues), 2);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn the_model_score_is_not_part_of_the_identity() {
         let a = issue(
             "PC006",

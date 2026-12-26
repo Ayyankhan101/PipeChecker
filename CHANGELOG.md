@@ -37,14 +37,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as `TENANT_ID`, `COMMIT_SHA` or `CACHE_KEY` are not affected. On 4,064 real GitLab and CircleCI files this adds
   three real tokens and no false alarm; on 31,667 real GitHub values nothing changes. Limits: the rule was written
   after reading those files, so it has not been measured on new ones; on generated test data it also flags 125
-  commit hashes and run IDs that the generator put under credential names; `ACCESS_KEY` is not on the list of
-  credential names. The learned models did not change: a retrain and a hand edit of the weights were both tried and
+  commit hashes and run IDs that the generator put under credential names; names such as `ACCESS_KEY`,
+  `ENCRYPTION_KEY` and `GOOGLE_REFRESH_TOKEN` are not covered, and a public ID under `OAUTH_CLIENT` is flagged
+  (`docs/ML_SECRET_DETECTOR.md`, Limits). Such a finding has no score in the SARIF and JSON output. The learned models did not change: a retrain and a hand edit of the weights were both tried and
   both failed their tests (`ml/README.md`).
 - A finding kept quiet by a baseline file no longer comes back when its score changes, for alarms whose message gives
   a reason before the score (found inside a wrapped value, or raised by the rule above). Baseline files written by
   older versions still match.
 - A long key that starts like a version number (a Cloudflare Origin CA key, `v1.0-` followed by 150 characters) is no
-  longer skipped as a version.
+  longer skipped as a version. A hex value under a name such as `SHARED_SECRET` is no longer skipped as a checksum
+  because the name starts with `sha`.
 - With the learned detector on (the default), the secret check (PC006) no longer flags a database address whose
   password is only a variable, such as `mysql://app:$DB_PASSWORD@db/app`. A variable is `${name}`, or `$NAME` in
   capitals. A literal password, a long token as the username, a literal secret parameter (`?password=`, `;password=`)
