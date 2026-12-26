@@ -57,10 +57,13 @@ fn normal_path(file: &str) -> String {
     f.to_string()
 }
 
-/// The message without the learned detector's score, which changes when the model is retrained.
+/// The message without the learned detector's note at its end, which holds a score that changes when the model is
+/// retrained. The note may give a reason before the score (`(found inside ...; learned detector score 0.91)`).
 fn stable_message(message: &str) -> String {
-    match message.rfind(" (learned detector score ") {
-        Some(at) if message.ends_with(')') => message[..at].to_string(),
+    match message.rfind(" (") {
+        Some(at) if message.ends_with(')') && message[at..].contains("learned detector score ") => {
+            message[..at].to_string()
+        }
         _ => message.to_string(),
     }
 }
@@ -98,7 +101,13 @@ impl Baseline {
         let mut counts = HashMap::new();
         for e in doc.findings {
             *counts
-                .entry((normal_path(&e.file), e.code, e.job, e.message))
+                // an older PipeChecker kept the score of some notes in the stored message
+                .entry((
+                    normal_path(&e.file),
+                    e.code,
+                    e.job,
+                    stable_message(&e.message),
+                ))
                 .or_insert(0) += e.count;
         }
         Ok(Baseline { counts })
@@ -220,6 +229,47 @@ mod tests {
         let mut b = baseline_of("a.yml", &[issue("PC011", "no timeout")]);
         let mut now = vec![issue("PC011", "no timeout")];
         assert_eq!(b.filter("b.yml", &mut now), 0);
+    }
+
+    #[test]
+    fn a_reason_before_the_score_does_not_put_the_score_in_the_identity() {
+        let secret = "env 'X' may contain a hardcoded secret";
+        for reason in [
+            "the name says it is a credential and the value is a bare ID or hex string; ",
+            "found inside an encoded or wrapped value; ",
+        ] {
+            let a = issue(
+                "PC006",
+                &format!("{secret} ({reason}learned detector score 0.03)"),
+            );
+            let b = issue(
+                "PC006",
+                &format!("{secret} ({reason}learned detector score 0.11)"),
+            );
+            assert_eq!(key("a.yml", &a), key("a.yml", &b), "{reason}");
+            assert_eq!(key("a.yml", &a), key("a.yml", &issue("PC006", secret)));
+        }
+        // other text in brackets stays
+        let other = issue(
+            "PC011",
+            "job 'build' has no timeout (default is 360 minutes)",
+        );
+        assert_eq!(key("a.yml", &other).3, other.message);
+    }
+
+    #[test]
+    fn an_entry_written_with_a_score_in_it_still_matches() {
+        let dir = std::env::temp_dir().join(format!("pipechecker-baseline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.json");
+        let old = "env 'X' may contain a hardcoded secret (found inside an encoded or wrapped value; learned detector score 0.91)";
+        let doc = serde_json::json!({"version": 1, "findings": [{"file": "a.yml", "code": "PC006", "job": "build", "message": old, "count": 1}]});
+        std::fs::write(&path, doc.to_string()).unwrap();
+        let mut b = Baseline::read(path.to_str().unwrap()).unwrap();
+        let now = old.replace("0.91", "0.88");
+        let mut issues = vec![issue("PC006", &now)];
+        assert_eq!(b.filter("a.yml", &mut issues), 1);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

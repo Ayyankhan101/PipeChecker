@@ -299,7 +299,8 @@ person would call the value a secret.
   (`REVIEWDOG_GITHUB_API_TOKEN` contains `rev`) is not covered; that is about 15 of 694 secret-sounding real keys.
   On generated bare UUID and hex values under other keys the models still raise an alarm for 185 of 600; on real
   files they raised none for 82 such values (64 in GitHub workflows, 18 in GitLab and CircleCI files).
-- Of the network's 64 hidden units, 35 are never active on any data row, so it works with 29.
+- Of the network's 64 hidden units, 35 are never active on any of 158,826 rows (both datasets and both exams), so
+  it works with 29.
 - Passphrases containing spaces are skipped by the exact rules.
 - A secret split over two values, reversed, compressed or encrypted is not found.
 - The `with:` check is new coverage; it only runs when the detector is on.

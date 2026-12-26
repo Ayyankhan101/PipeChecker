@@ -891,7 +891,8 @@ the real data, scored with the real Rust code:
   invented formats. It does learn most of the policy (0.840 without the rule, and 103 fewer flags on values under
   other names). Four more seed pairs, scored in Python, give 0.762 to 0.845 and 0.973 to 0.990 on invented formats.
 - The hand edit fails: 9 more flags on known look-alikes and 2 more on real files. It reaches 0.893 without any
-  training, and it is the only version that catches a real Sauce Labs access key. Its limit is the input: key words
+  training. Like the retrain, it catches a real Sauce Labs access key that the rule misses (`ACCESS_KEY` is not on
+  the rule's word list). Its limit is the input: key words
   share 256 hash buckets, so `secret` cannot be told from `node`, or `password` from `attempt`.
 - With the rule on, neither set of new weights adds anything the bars asked for.
 
@@ -901,6 +902,12 @@ On the original test split, with the original labels, the whole detector with th
 names and labelled harmless; no real value changes (4 flagged). In real files, 4 of 86 bare UUID and hex values are
 under credential names and all 4 are tokens, which is the evidence for the policy.
 
-Limits: the exam's policy rows use the same word list as the rule, so the rule's 1.000 is by construction; what was
-measured is that nothing else moved, plus three real tokens. The real files have 14 known credentials. The exam is now
+Limits: the exam's policy rows use the same word list as the rule, so the rule's 1.000 is by construction. So is
+"nothing else moved" on the exam: it holds no bare UUID or hex value under a secret-sounding key outside its policy
+rows (139 were dropped when it was built), so the rule had nothing else there to flag. The three real tokens were
+found in the audit, before the rule was written, so the rule has not been measured on files it was not written
+from. What can show its cost is the original test split above (125 more alarms on generated values) and the real
+values (none more on 31,667 GitHub values, three more on the GitLab and CircleCI files, all tokens). The real files
+have 14 known credentials. Of the network's 64 hidden units, 35 are never active on any of 158,826 rows (both
+datasets and both exams). The exam is now
 used and cannot judge a later change. Results: `ml/results/secret_keyaware*.json`, `ml/results/secret_wsp_log.json`.

@@ -224,6 +224,11 @@ or release without the user's yes.
     Without the rule it reaches 0.893 on policy secrets; real files 22 (14 credentials, 8 not).
   - **The shipped weights stay.** Seven flagged real values had no label; they were read with model names left out
     (3 credentials, 4 not) and added to the local label file.
-- After the exam, not part of the gate: the alarm message and the dashboard say when the key rule raised the alarm.
+- Checked after the exam: the committed code flags the same rows as the measured R build (0 of 4,900 exam rows and
+  0 real-file flags differ), and the rule changes no flag on all 31,667 real GitHub values (9 before and after). On
+  the exam, R could not have added a flag outside the policy rows: the exam holds no other ambiguous value under a
+  secret-sounding key. The 35 idle hidden units were recounted on all 158,826 rows.
+- After the exam, not part of the gate: the alarm message and the dashboard say when the key rule raised the alarm,
+  and a baseline file ignores the whole detector note.
   Found and not changed: `ACCESS_KEY` is not a credential word in the generator or the rule, so one real Sauce Labs
   key (a UUID) is flagged only by B and C.
