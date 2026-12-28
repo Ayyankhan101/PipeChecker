@@ -283,7 +283,8 @@ const TABLE: &[(&str, &str, &str)] = &[
              change. Pin the full commit SHA and keep the tag in a comment ('uses: owner/tool@<commit> # v4'). \
              In a sample of about 3,300 workflows of popular repositories, about a third used a tag \
              somewhere, so the rule is off by default; turn it on with 'PC032: info' under 'rules:' in \
-             .pipecheckerrc.yml. An action on a branch is reported as PC031 instead, never as both.",
+             .pipecheckerrc.yml. An action on a branch that PC031 names, such as '@main', is reported as \
+             PC031 instead, never as both.",
         ),
 ];
 
