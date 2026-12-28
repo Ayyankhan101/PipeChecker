@@ -88,12 +88,15 @@ pub mod rule_codes {
     pub const GITLAB_INCLUDE: &str = "PC028";
     pub const SCRIPT_INJECTION: &str = "PC029";
     pub const CHECKOUT_CREDENTIALS: &str = "PC030";
+    pub const MOVING_ACTION_REF: &str = "PC031";
+    pub const ACTION_NOT_SHA: &str = "PC032";
 
     /// Every code a finding can carry (PC024 was retired and is not reused). Config checks against this.
     pub const ALL: &[&str] = &[
         "PC001", "PC002", "PC003", "PC004", "PC005", "PC006", "PC007", "PC008", "PC009", "PC010",
         "PC011", "PC012", "PC013", "PC014", "PC015", "PC016", "PC017", "PC018", "PC019", "PC020",
-        "PC021", "PC022", "PC023", "PC025", "PC026", "PC027", "PC028", "PC029", "PC030",
+        "PC021", "PC022", "PC023", "PC025", "PC026", "PC027", "PC028", "PC029", "PC030", "PC031",
+        "PC032",
     ];
 }
 
@@ -243,6 +246,69 @@ impl Pipeline {
 
         (0, 0)
     }
+
+    /// Find the 1-based line and column of one entry inside a job's block: the `occurrence`-th (0-based) line whose
+    /// text, after an optional `- `, starts with `key:` and holds `value`. Use it where the same value can appear
+    /// more than once in a job (the same action in two steps), counting the earlier repeats for `occurrence`.
+    ///
+    /// `value` must stand alone on the line: `owner/tool@main` does not match inside `owner/tool@main-x`. Falls back
+    /// to [`Pipeline::find_job_line`] when no line matches.
+    pub fn find_job_value_line(
+        &self,
+        job_id: &str,
+        key: &str,
+        value: &str,
+        occurrence: usize,
+    ) -> (usize, usize) {
+        // the job's own header line, found the way `find_job_line` finds it
+        let prefix = format!("{job_id}:");
+        let header = self.source.lines().enumerate().find_map(|(idx, line)| {
+            let trimmed = line.trim_start();
+            let rest = trimmed.strip_prefix(&prefix)?;
+            (rest.is_empty() || rest.starts_with(char::is_whitespace))
+                .then_some((idx, line.len() - trimmed.len()))
+        });
+
+        if let Some((job_idx, job_indent)) = header {
+            let mut seen = 0;
+            for (idx, line) in self.source.lines().enumerate().skip(job_idx + 1) {
+                let trimmed = line.trim_start();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+                let indent = line.len() - trimmed.len();
+                if indent <= job_indent {
+                    break;
+                }
+                let entry = trimmed
+                    .strip_prefix("- ")
+                    .map_or(trimmed, |rest| rest.trim_start());
+                let is_key = entry
+                    .strip_prefix(key)
+                    .is_some_and(|rest| rest.starts_with(':'));
+                if is_key && holds_alone(entry, value) {
+                    if seen == occurrence {
+                        return (idx + 1, indent + 1);
+                    }
+                    seen += 1;
+                }
+            }
+        }
+        self.find_job_line(job_id, key)
+    }
+}
+
+/// True when `text` holds `value` and no character of an action reference (a letter, digit or one of `-_./@`) touches
+/// it on either side, so `owner/tool@main` is not found inside `owner/tool@main-x`.
+fn holds_alone(text: &str, value: &str) -> bool {
+    let continues = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | '@');
+    text.match_indices(value).any(|(at, _)| {
+        !text[..at].chars().next_back().is_some_and(continues)
+            && !text[at + value.len()..]
+                .chars()
+                .next()
+                .is_some_and(continues)
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -392,6 +458,22 @@ mod tests {
         assert_eq!(issue.message, "missing step");
         assert!(issue.suggestion.is_none());
         assert!(issue.location.is_some());
+    }
+
+    // --- find_job_value_line ---
+
+    #[test]
+    fn find_job_value_line_counts_repeats_stays_in_its_job_and_falls_back() {
+        let src = "on: push\njobs:\n  a:\n    steps:\n      - uses: x/y@main\n      - uses: x/y@main\n  b:\n    steps:\n      - uses: x/y@main\n";
+        let p = crate::parsers::parse(src, Provider::GitHubActions).unwrap();
+        assert_eq!(p.find_job_value_line("a", "uses", "x/y@main", 0), (5, 7));
+        assert_eq!(p.find_job_value_line("a", "uses", "x/y@main", 1), (6, 7));
+        assert_eq!(p.find_job_value_line("b", "uses", "x/y@main", 0), (9, 7));
+        // a repeat that does not exist, a value that is not there and a job that is not there fall back
+        let header = p.find_job_line("a", "uses");
+        assert_eq!(p.find_job_value_line("a", "uses", "x/y@main", 2), header);
+        assert_eq!(p.find_job_value_line("a", "uses", "x/y@v1", 0), header);
+        assert_eq!(p.find_job_value_line("zzz", "uses", "x/y@main", 0), (0, 0));
     }
 
     // --- Location tests ---

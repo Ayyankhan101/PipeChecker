@@ -1,0 +1,190 @@
+//! PC031 (an action follows a branch) and PC032 (an action is pinned to a tag, not a commit), next to PC009.
+
+use pipechecker::{audit_content, AuditOptions, Config, Issue, Severity};
+
+/// Lines: 6 `checkout@v4` (a tag), 7 `@MAIN`, 8 quoted `@main`, 9 a full commit, 10 a short hash, 11 a local action,
+/// 12 a Docker image, 14 a reusable workflow on `@main`.
+const WF: &str = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: owner/tool@MAIN\n      - uses: \"owner/other@main\"\n      - uses: owner/pinned@0123456789abcdef0123456789abcdef01234567\n      - uses: owner/short@a1b2c3d\n      - uses: ./local\n      - uses: docker://alpine:3.20\n  call:\n    uses: owner/repo/.github/workflows/x.yml@main\n";
+
+const PIN_CODES: [&str; 3] = ["PC009", "PC031", "PC032"];
+
+/// The findings of one workflow, after the config's levels are applied the way the command line applies them
+/// (the default config when none is given, so rules that are off by default are dropped).
+fn issues(yaml: &str, config: Option<&str>, options: AuditOptions) -> Vec<Issue> {
+    let mut result = audit_content(yaml, options).unwrap();
+    let config: Config = match config {
+        Some(text) => serde_yaml::from_str(text).unwrap(),
+        None => Config::default(),
+    };
+    config.apply_levels(&mut result.issues);
+    result.issues
+}
+
+/// `(rule code, line)` of every PC009, PC031 and PC032 finding, sorted by line, then code.
+fn codes(yaml: &str, config: Option<&str>) -> Vec<(String, usize)> {
+    let options = AuditOptions {
+        check_docker_images: true,
+        ..AuditOptions::default()
+    };
+    let mut found: Vec<(String, usize)> = issues(yaml, config, options)
+        .iter()
+        .filter_map(|i| {
+            let code = i.rule_code.filter(|c| PIN_CODES.contains(c))?;
+            Some((code.to_string(), i.location.as_ref()?.line))
+        })
+        .collect();
+    found.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+    found
+}
+
+#[test]
+fn a_branch_ref_is_flagged_once_on_its_own_line() {
+    let found = codes(WF, None);
+    assert_eq!(
+        found,
+        [
+            ("PC031".into(), 7),
+            ("PC031".into(), 8),
+            ("PC031".into(), 14)
+        ]
+    );
+}
+
+#[test]
+fn pc031_is_info_so_strict_runs_do_not_fail() {
+    let options = AuditOptions {
+        check_docker_images: true,
+        ..AuditOptions::default()
+    };
+    let found: Vec<Issue> = issues(WF, None, options)
+        .into_iter()
+        .filter(|i| i.rule_code == Some("PC031"))
+        .collect();
+    assert_eq!(found.len(), 3, "{found:?}");
+    for issue in &found {
+        assert_eq!(issue.severity, Severity::Info, "{issue:?}");
+    }
+    let message = &found[0].message;
+    assert_eq!(
+        message,
+        "Job 'build' uses an action that follows a branch: owner/tool@MAIN"
+    );
+    // `PC031: warning` raises it, for a team that wants a failing check
+    let raised = issues(WF, Some("rules:\n  PC031: warning\n"), options);
+    assert!(raised
+        .iter()
+        .filter(|i| i.rule_code == Some("PC031"))
+        .all(|i| i.severity == Severity::Warning));
+}
+
+#[test]
+fn pc032_is_off_until_asked_and_never_doubles_pc031() {
+    assert!(
+        !codes(WF, None).iter().any(|f| f.0 == "PC032"),
+        "PC032 is off by default"
+    );
+    let found = codes(WF, Some("rules:\n  PC032: info\n"));
+    let pc032: Vec<usize> = found
+        .iter()
+        .filter(|f| f.0 == "PC032")
+        .map(|f| f.1)
+        .collect();
+    assert_eq!(pc032, [6, 10]);
+    assert_eq!(found.iter().filter(|f| f.0 == "PC031").count(), 3);
+}
+
+#[test]
+fn pc032_names_the_tag_and_the_fix() {
+    let options = AuditOptions {
+        check_docker_images: true,
+        ..AuditOptions::default()
+    };
+    let found = issues(WF, Some("rules:\n  PC032: info\n"), options);
+    let first = found
+        .iter()
+        .find(|i| i.rule_code == Some("PC032"))
+        .expect("a PC032 finding");
+    assert_eq!(first.severity, Severity::Info);
+    assert_eq!(
+        first.message,
+        "Job 'build' uses an action pinned to a tag, not a commit: actions/checkout@v4"
+    );
+    let suggestion = first.suggestion.as_deref().unwrap();
+    assert!(
+        suggestion.contains("uses: actions/checkout@<40-character commit> # v4"),
+        "{suggestion}"
+    );
+}
+
+#[test]
+fn the_same_action_twice_gets_two_different_lines() {
+    let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@main\n      - run: echo hi\n      - uses: owner/tool@main\n";
+    assert_eq!(codes(wf, None), [("PC031".into(), 6), ("PC031".into(), 8)]);
+}
+
+#[test]
+fn a_step_with_a_name_first_is_found_on_its_uses_line() {
+    let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Build\n        uses: owner/tool@main\n";
+    assert_eq!(codes(wf, None), [("PC031".into(), 7)]);
+}
+
+#[test]
+fn a_longer_ref_with_the_same_start_does_not_take_the_line() {
+    let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@main-x\n      - uses: owner/tool@main\n";
+    assert_eq!(
+        codes(wf, Some("rules:\n  PC032: info\n")),
+        [("PC032".into(), 6), ("PC031".into(), 7)]
+    );
+}
+
+#[test]
+fn no_pinning_switches_the_new_rules_off() {
+    let on = AuditOptions {
+        check_docker_images: true,
+        ..AuditOptions::default()
+    };
+    let both = Some("rules:\n  PC032: info\n");
+    let seen = |options: AuditOptions| -> Vec<&'static str> {
+        issues(WF, both, options)
+            .iter()
+            .filter_map(|i| i.rule_code)
+            .filter(|c| PIN_CODES.contains(c))
+            .collect()
+    };
+    let with_pinning = seen(on);
+    assert!(with_pinning.contains(&"PC031"), "{with_pinning:?}");
+    assert!(with_pinning.contains(&"PC032"), "{with_pinning:?}");
+
+    // `--no-pinning`
+    let off = AuditOptions {
+        check_docker_images: false,
+        ..on
+    };
+    assert_eq!(seen(off), Vec::<&str>::new());
+
+    // `docker_latest_tag: false` in the config
+    let mut rules = Config::default().rules;
+    rules.docker_latest_tag = false;
+    let off = AuditOptions {
+        rules: Some(rules),
+        ..on
+    };
+    assert_eq!(seen(off), Vec::<&str>::new());
+}
+
+#[test]
+fn an_action_without_any_version_is_still_pc009_only() {
+    let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/setup-node\n";
+    let found = codes(wf, Some("rules:\n  PC032: info\n"));
+    assert_eq!(
+        found.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(),
+        ["PC009"]
+    );
+}
+
+#[test]
+fn refs_that_cannot_be_judged_are_left_alone() {
+    // an expression, an empty ref, and a full commit written in capitals
+    let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@${{ matrix.ref }}\n      - uses: owner/empty@\n      - uses: owner/up@0123456789ABCDEF0123456789ABCDEF01234567\n";
+    assert_eq!(codes(wf, Some("rules:\n  PC032: info\n")), []);
+}

@@ -5,6 +5,15 @@
 //! - Warns about actions without version specifications
 //! - Warns about Docker images using `:latest` tag in `container:` blocks
 //! - Warns about Docker images using `:latest` tag in `services:` blocks
+//! - PC031 (Info, on by default): an action or reusable workflow whose `@ref` is a branch that moves, such as `@main`
+//! - PC032 (Info, off by default): any other ref that is not a full 40-character commit, so a tag that can be moved
+//!
+//! Volume of PC031, measured for the record (it did not pick the level): of the 3,302 workflows in the training
+//! corpus, 3,301 could be audited (one is not valid YAML) and 168 of those (5.1%) get at least one PC031, 319
+//! findings in all. The most flagged actions, by the number of files: `dtolnay/rust-toolchain` (30, on `@stable` or
+//! `@master`), `grafana/shared-workflows/actions/get-vault-secrets` (7) and
+//! `huggingface/transformers-ci/.github/workflows/daily-ci_reusable.yml` (6). For comparison, PC032 (off by default)
+//! would flag 1,147 of the 3,301 (34.7%); the rest have no action pinned to a tag.
 
 use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Severity};
@@ -16,6 +25,7 @@ use crate::models::{rule_codes, Issue, Pipeline, Severity};
 /// - Actions without version pinning
 /// - Docker images in `container:` using :latest
 /// - Docker images in `services:` using :latest
+/// - Actions and reusable workflows on a branch (PC031) or on a tag (PC032, off by default)
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
 
@@ -117,7 +127,74 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                 }
             }
         }
+
+        // PC031 / PC032: what the action is pinned to. A repeated action gets the line of its own step.
+        for (index, step) in job.steps.iter().enumerate() {
+            if let Some(uses) = &step.uses {
+                let earlier = job.steps[..index]
+                    .iter()
+                    .filter(|s| s.uses.as_deref() == Some(uses.as_str()))
+                    .count();
+                issues.extend(ref_issue(pipeline, &job.id, uses, earlier));
+            }
+        }
+        if let Some(uses) = &job.reusable_workflow {
+            issues.extend(ref_issue(pipeline, &job.id, uses, 0));
+        }
     }
 
     Ok(issues)
+}
+
+/// Refs that name a branch which moves. The ref is compared in lower case.
+const MOVING_REFS: &[&str] = &[
+    "main", "master", "develop", "dev", "trunk", "head", "latest", "nightly", "stable", "beta",
+    "canary", "next", "edge",
+];
+
+/// Split a `uses:` value at its last `@` into the action's name and its ref. `None` for a value that has no ref to
+/// judge: a local action, a Docker image, an expression, no `@` (PC009 covers that) or an empty ref.
+fn split_ref(uses: &str) -> Option<(&str, &str)> {
+    if uses.starts_with("./") || uses.starts_with("docker://") || uses.contains("${{") {
+        return None;
+    }
+    let (name, git_ref) = uses.rsplit_once('@')?;
+    (!git_ref.is_empty()).then_some((name, git_ref))
+}
+
+/// A full commit: 40 hexadecimal characters.
+fn is_commit(git_ref: &str) -> bool {
+    git_ref.len() == 40 && git_ref.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// PC031 when the ref is a branch that moves, PC032 for any other ref that is not a full commit.
+/// `earlier` is how many steps before this one in the job use the identical value.
+fn ref_issue(pipeline: &Pipeline, job_id: &str, uses: &str, earlier: usize) -> Option<Issue> {
+    let (name, git_ref) = split_ref(uses)?;
+    if is_commit(git_ref) {
+        return None;
+    }
+    let (line, col) = pipeline.find_job_value_line(job_id, "uses", uses, earlier);
+    let (message, suggestion, code) = if MOVING_REFS.contains(&git_ref.to_lowercase().as_str()) {
+        (
+            format!("Job '{job_id}' uses an action that follows a branch: {uses}"),
+            "Pin it to a release tag, or better a full commit SHA: the branch can change under you, and the new code runs with this job's token.".to_string(),
+            rule_codes::MOVING_ACTION_REF,
+        )
+    } else {
+        (
+            format!("Job '{job_id}' uses an action pinned to a tag, not a commit: {uses}"),
+            format!("A tag can be moved to different code. Pin the full commit SHA and keep the tag in a comment, for example: uses: {name}@<40-character commit> # {git_ref}"),
+            rule_codes::ACTION_NOT_SHA,
+        )
+    };
+    Some(Issue::for_job_with_code(
+        Severity::Info,
+        &message,
+        job_id,
+        line,
+        col,
+        Some(suggestion),
+        code,
+    ))
 }

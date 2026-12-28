@@ -143,7 +143,7 @@ Files go through a parser into one common `Pipeline` model; every auditor reads 
 flowchart LR
   A[".github/workflows/*.yml<br/>.gitlab-ci.yml<br/>.circleci/config.yml"] --> B[parser]
   B --> C["Pipeline<br/>jobs · steps · env"]
-  C --> D["auditors PC001 … PC030<br/>syntax · job graph · pins · timeouts<br/>permissions · cost · secrets"]
+  C --> D["auditors PC001 … PC032<br/>syntax · job graph · pins · timeouts<br/>permissions · cost · secrets"]
   C -- "every env: / with: value" --> E["learned secret<br/>detector (PC006)"]
   E --> D
   D --> F["report<br/>text · JSON · SARIF · annotations<br/>terminal UI · dashboard"]
@@ -240,13 +240,13 @@ The ranked plan is in [docs/ML_ROADMAP.md](docs/ML_ROADMAP.md). The first two st
 ## What it checks
 
 ```mermaid
-pie showData title 29 rules by group
+pie showData title 31 rules by group
   "Structure" : 9
   "Job graph" : 2
   "Secrets" : 5
   "Reproducibility" : 3
   "Time and cost" : 5
-  "Safety" : 5
+  "Safety" : 7
 ```
 
 | Group | Rules |
@@ -256,7 +256,7 @@ pie showData title 29 rules by group
 | Secrets | PC006 hardcoded secret (learned) · PC007 secret reference (off unless you set `PC007: info`) · PC008 undeclared env var · PC023 insecure `pull_request_target` · PC029 script injection (`${{ github.event… }}` written into a `run:` script) |
 | Reproducibility | PC009 unpinned action · PC010 Docker `:latest` · PC019 deprecated action or command |
 | Time and cost | PC011 no timeout (info; not checked on CircleCI, which has no job timeout) · PC020 timeout over 60 min · PC025 timeout far above real run times (`--run-history`) · PC021 no concurrency · PC022 large matrix without `fail-fast` |
-| Safety | PC014 no `permissions:` · PC016 no `cancel-in-progress` · PC017 static cache key · PC018 artifact without retention · PC030 checkout keeps the job token (off unless you set `PC030: info`) |
+| Safety | PC014 no `permissions:` · PC016 no `cancel-in-progress` · PC017 static cache key · PC018 artifact without retention · PC030 checkout keeps the job token (off unless you set `PC030: info`) · PC031 action follows a branch such as `@main` (info) · PC032 action pinned to a tag, not a full commit (off unless you set `PC032: info`) |
 
 GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
 
@@ -273,6 +273,7 @@ rules:
   PC011: warning               # set one rule by its code: off, info, warning or error
   PC007: info                  # off until you ask for it
   PC030: info                  # also off until you ask for it
+  PC032: info                  # also off until you ask for it
 ```
 
 The file is found in the current folder or any parent folder up to the git root. A broken file or a misspelled key stops the run (exit code 2) instead of being ignored. To silence one finding where it happens, comment the job:

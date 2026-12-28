@@ -41,7 +41,7 @@ when unsure, original line numbers, and a suggested next step. The bundled class
 
 ## What it checks
 
-29 rules, PC001 to PC030 (PC024 is retired; PC007 and PC030 are off until you turn them on): pipeline structure, the `needs:` job graph (missing and circular dependencies), hardcoded secrets (PC006, learned), unpinned actions and images, time limits, permissions, caches, artifacts and cost. GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
+31 rules, PC001 to PC032 (PC024 is retired; PC007, PC030 and PC032 are off until you turn them on): pipeline structure, the `needs:` job graph (missing and circular dependencies), hardcoded secrets (PC006, learned), unpinned actions and images, time limits, permissions, caches, artifacts and cost. GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
 
 ## The learned secret detector
 

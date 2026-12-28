@@ -261,6 +261,29 @@ const TABLE: &[(&str, &str, &str)] = &[
              public workflows would be flagged and the rule was not gated on a precision review, so \
              it is off by default; turn it on with 'PC030: info' under 'rules:' in .pipecheckerrc.yml.",
         ),
+        (
+            rule_codes::MOVING_ACTION_REF,
+            "Action follows a branch",
+            "A step or a reusable-workflow call is pinned to a branch name such as '@main', '@master', \
+             '@develop', '@latest' or '@stable'. A branch moves: whoever can push to it changes the code \
+             your job runs, and that code runs with the job's token and secrets. Pin it to a release \
+             tag, or better to a full 40-character commit SHA with the tag in a comment \
+             ('uses: owner/tool@<commit> # v1.2.3'). Local actions ('./path'), 'docker://' images and \
+             refs written as expressions are not checked. It is an Info finding, so a strict run does \
+             not fail on it; raise it with 'PC031: warning' under 'rules:' in .pipecheckerrc.yml, or \
+             turn it off with 'PC031: off'.",
+        ),
+        (
+            rule_codes::ACTION_NOT_SHA,
+            "Action pinned to a tag, not a commit",
+            "A step or a reusable-workflow call is pinned to a tag or a short hash ('@v4', '@v1.2.3') \
+             and not to a full 40-character commit SHA. The owner of the action can move a tag to \
+             different code, and the job's token and secrets go to whatever the tag points at later. \
+             Pin the full commit SHA and keep the tag in a comment ('uses: owner/tool@<commit> # v4'). \
+             About a third of public workflows use a tag somewhere (35% of a 3,300-workflow sample), so \
+             the rule is off by default; turn it on with 'PC032: info' under 'rules:' in \
+             .pipecheckerrc.yml. An action on a branch is reported as PC031 instead, never as both.",
+        ),
 ];
 
 /// The explanation for a rule code (any letter case), or `None` for a code that does not exist.

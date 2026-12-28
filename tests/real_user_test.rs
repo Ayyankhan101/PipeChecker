@@ -1250,6 +1250,24 @@ fn a_checkout_that_keeps_its_token_is_not_reported_unless_asked_for() {
     assert!(!seen(&p), "setting it to false clears the finding");
 }
 
+#[test]
+fn an_action_that_follows_a_branch_is_pointed_out_but_never_fails_a_strict_run() {
+    // CLEAN, plus one step on a moving branch. PC031 is Info: a team on `pipecheck@main` with `strict: "true"`
+    // must not turn red the day the rule ships.
+    let p = Proj::new();
+    p.wf(
+        "ci.yml",
+        &CLEAN.replace(
+            "      - run: echo hi\n",
+            "      - uses: owner/tool@main\n      - run: echo hi\n",
+        ),
+    );
+    let o = p.run(&["--strict", ".github/workflows/ci.yml"]);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    assert!(out(&o).contains("PC031"), "{}", out(&o));
+    assert_eq!(p.run(&["--strict", "--all"]).status.code(), Some(0));
+}
+
 // ---------------------------------------------------------------------------
 // Housekeeping that protects users
 // ---------------------------------------------------------------------------
