@@ -343,19 +343,36 @@ fn the_explain_error_prints_the_short_range_from_the_table() {
     );
 }
 
-/// The codes the constants of `rule_codes` give, read from the source: `pub const NAME: &str = "PC123";`.
-fn codes_of_the_constants() -> Vec<String> {
-    let source = include_str!("../src/models.rs");
-    let module = &source[source.find("pub mod rule_codes").expect("rule_codes")..];
-    let module = &module[..module.find("\n}\n").expect("end of rule_codes")];
-    module
-        .lines()
+/// The codes that the constants of the `rule_codes` module in `text` (the source of `models.rs`) give, read from
+/// lines like `pub const NAME: &str = "PC123";`.
+fn codes_of_the_constants_in(text: &str) -> Vec<String> {
+    let module = &text[text.find("pub mod rule_codes").expect("rule_codes")..];
+    // the module ends at the first line that is only a closing brace, whatever the line ending
+    let lines: Vec<&str> = module.lines().collect();
+    let end = lines.iter().position(|line| line.trim() == "}");
+    lines[1..end.expect("end of rule_codes")]
+        .iter()
         .filter_map(|line| {
             let rest = line.trim().strip_prefix("pub const ")?;
             let value = rest.split_once(": &str = \"")?.1;
             Some(value.strip_suffix("\";")?.to_string())
         })
         .collect()
+}
+
+fn codes_of_the_constants() -> Vec<String> {
+    codes_of_the_constants_in(include_str!("../src/models.rs"))
+}
+
+#[test]
+fn the_constants_are_read_the_same_from_a_file_with_windows_line_endings() {
+    // a checkout on Windows may turn every line ending into \r\n
+    let source = include_str!("../src/models.rs");
+    let as_on_windows = source.replace("\r\n", "\n").replace('\n', "\r\n");
+    assert!(as_on_windows.contains("\r\n"));
+    let codes = codes_of_the_constants_in(source);
+    assert!(codes.len() > 20, "read only {} codes", codes.len());
+    assert_eq!(codes_of_the_constants_in(&as_on_windows), codes);
 }
 
 #[test]

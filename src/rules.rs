@@ -7,8 +7,9 @@
 //! [`crate::explain`]), and a test keeps its heading the same as the title here.
 //!
 //! To add a rule: give it a constant in [`rule_codes`], a row in [`RULES`] (in code order) and an entry in
-//! `explain.rs`. The tests in `tests/rule_table_test.rs` fail until all three agree: one reads the constants in
-//! `src/models.rs`, one the `--explain` entries.
+//! `explain.rs`. A test fails until all three agree: `tests/rule_table_test.rs` catches a constant without a row,
+//! a row without a constant and a row without an `--explain` entry; the unit test in `src/explain.rs` catches an
+//! `--explain` entry without a row (it counts the entries against [`rule_codes::ALL`]).
 
 use crate::models::rule_codes;
 
