@@ -14,8 +14,7 @@
 //! findings in all. The most flagged actions, by the number of files: `dtolnay/rust-toolchain` (30, on `@stable` or
 //! `@master`), `grafana/shared-workflows/actions/get-vault-secrets` (7) and
 //! `huggingface/transformers-ci/.github/workflows/daily-ci_reusable.yml` (6). For comparison, PC032 (off by default)
-//! would flag 1,147 of the 3,301 (34.7%); the rest have no action that is neither pinned to a full commit nor on a
-//! branch that PC031 names.
+//! would flag 1,147 of the 3,301 (34.7%); the rest use only full commits or branches that PC031 names.
 
 use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Severity};
