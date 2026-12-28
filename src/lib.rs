@@ -30,6 +30,8 @@ pub mod config;
 pub mod error;
 pub mod explain;
 pub mod fix;
+#[doc(hidden)]
+pub mod lines;
 pub mod models;
 pub mod parsers;
 #[doc(hidden)]

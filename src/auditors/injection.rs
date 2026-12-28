@@ -79,7 +79,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         return Ok(issues);
     }
     for job in &pipeline.jobs {
-        for step in &job.steps {
+        for (index, step) in job.steps.iter().enumerate() {
             let github_script = step
                 .uses
                 .as_deref()
@@ -109,7 +109,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                     .into_iter()
                     .flat_map(|(limited, list)| list.into_iter().map(move |e| (limited, e)))
                 {
-                    let (line, col) = pipeline.find_job_line(&job.id, field);
+                    let (line, col) = pipeline.step_line(&job.id, index, field);
                     issues.push(Issue::for_job_with_code(
                         if limited {
                             Severity::Info

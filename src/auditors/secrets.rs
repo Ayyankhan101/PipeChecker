@@ -292,7 +292,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
         if let Some(verdict) =
             hardcoded_secret_verdict(&env_var.key, &env_var.value, "env-workflow", use_ml)
         {
-            let (line, col) = pipeline.find_line(&format!("  {}", env_var.key));
+            let (line, col) = pipeline.top_entry_line("env", &env_var.key);
             issues.push(
                 Issue::for_job_with_code(
                     Severity::Warning,
@@ -331,7 +331,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
             if let Some(verdict) =
                 hardcoded_secret_verdict(&env_var.key, &env_var.value, "env-job", use_ml)
             {
-                let (line, col) = pipeline.find_job_line(&job.id, "env");
+                let (line, col) = pipeline.job_entry_line(&job.id, "env", &env_var.key);
                 issues.push(
                     Issue::for_job_with_code(
                         Severity::Warning,
@@ -354,13 +354,14 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
             }
         }
 
-        for step in &job.steps {
+        for (step_index, step) in job.steps.iter().enumerate() {
             // Check step-level env vars for hardcoded secrets
             for env_var in &step.env {
                 if let Some(verdict) =
                     hardcoded_secret_verdict(&env_var.key, &env_var.value, "env-step", use_ml)
                 {
-                    let (line, col) = pipeline.find_job_line(&job.id, "env");
+                    let (line, col) =
+                        pipeline.step_entry_line(&job.id, step_index, "env", &env_var.key);
                     issues.push(
                         Issue::for_job_with_code(
                             Severity::Warning,
@@ -386,7 +387,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
             if let Some(run) = &step.run {
                 for cap in secret_pattern.captures_iter(run) {
                     let secret_name = &cap[1];
-                    let (line, col) = pipeline.find_job_line(&job.id, "run");
+                    let (line, col) = pipeline.step_line(&job.id, step_index, "run");
                     issues.push(Issue::for_job_with_code(
                         Severity::Info,
                         &format!("Job '{}' uses secret: {}", job.id, secret_name),
@@ -401,7 +402,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                 for cap in env_pattern.captures_iter(run) {
                     let env_name = &cap[1];
                     if !env_names_unreadable && !declared_env.contains(env_name) {
-                        let (line, col) = pipeline.find_job_line(&job.id, "run");
+                        let (line, col) = pipeline.step_line(&job.id, step_index, "run");
                         issues.push(Issue::for_job_with_code(
                             Severity::Warning,
                             &format!(
@@ -427,7 +428,8 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                             continue;
                         };
                         if let Some(verdict) = hardcoded_secret_verdict(k, v, "with", true) {
-                            let (line, col) = pipeline.find_job_line(&job.id, "with");
+                            let (line, col) =
+                                pipeline.step_entry_line(&job.id, step_index, "with", k);
                             issues.push(Issue::for_job_with_code(
                                 Severity::Warning,
                                 &format!(
@@ -452,6 +454,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                 scan_yaml_for_secrets(
                     with_val,
                     &job.id,
+                    step_index,
                     secret_pattern,
                     env_pattern,
                     &declared_env,
@@ -529,6 +532,7 @@ fn github_env_writes(script: &str) -> (Vec<String>, bool) {
 fn scan_yaml_for_secrets(
     val: &serde_yaml::Value,
     job_id: &str,
+    step_index: usize,
     secret_pattern: &Regex,
     env_pattern: &Regex,
     declared_env: &HashSet<String>,
@@ -540,7 +544,7 @@ fn scan_yaml_for_secrets(
         serde_yaml::Value::String(s) => {
             for cap in secret_pattern.captures_iter(s) {
                 let secret_name = &cap[1];
-                let (line, col) = pipeline.find_job_line(job_id, "with");
+                let (line, col) = pipeline.step_line(job_id, step_index, "with");
                 issues.push(Issue::for_job_with_code(
                     Severity::Info,
                     &format!("Job '{}' uses secret: {}", job_id, secret_name),
@@ -554,7 +558,7 @@ fn scan_yaml_for_secrets(
             for cap in env_pattern.captures_iter(s) {
                 let env_name = &cap[1];
                 if check_env && !declared_env.contains(env_name) {
-                    let (line, col) = pipeline.find_job_line(job_id, "with");
+                    let (line, col) = pipeline.step_line(job_id, step_index, "with");
                     issues.push(Issue::for_job_with_code(
                         Severity::Warning,
                         &format!(
@@ -575,6 +579,7 @@ fn scan_yaml_for_secrets(
                 scan_yaml_for_secrets(
                     v,
                     job_id,
+                    step_index,
                     secret_pattern,
                     env_pattern,
                     declared_env,
@@ -589,6 +594,7 @@ fn scan_yaml_for_secrets(
                 scan_yaml_for_secrets(
                     item,
                     job_id,
+                    step_index,
                     secret_pattern,
                     env_pattern,
                     declared_env,
@@ -981,7 +987,7 @@ fn check_pull_request_target(pipeline: &Pipeline, issues: &mut Vec<Issue>) {
     // base repository's secrets and a token that can write, and any later step can run it.
     let mut has_pr_head_checkout = false;
     for job in &pipeline.jobs {
-        for step in &job.steps {
+        for (step_index, step) in job.steps.iter().enumerate() {
             let Some(uses) = &step.uses else { continue };
             if !uses.starts_with("actions/checkout") {
                 continue;
@@ -995,7 +1001,7 @@ fn check_pull_request_target(pipeline: &Pipeline, issues: &mut Vec<Issue>) {
             });
             if names_pr_code {
                 has_pr_head_checkout = true;
-                let (line, col) = pipeline.find_job_line(&job.id, "uses");
+                let (line, col) = pipeline.step_line(&job.id, step_index, "uses");
                 issues.push(Issue::for_job_with_code(
                     Severity::Warning,
                     &format!(

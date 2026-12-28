@@ -10,14 +10,14 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     }
 
     for job in &pipeline.jobs {
-        for step in &job.steps {
+        for (index, step) in job.steps.iter().enumerate() {
             if let Some(uses) = &step.uses {
                 // Check actions/cache
                 if uses.starts_with("actions/cache") {
                     if let Some(with) = &step.with_inputs {
                         if let Some(key) = with.get("key") {
                             if key.as_str().is_none_or(|s| !s.contains("hashFiles")) {
-                                let (line, col) = pipeline.find_job_line(&job.id, "uses:");
+                                let (line, col) = pipeline.step_line(&job.id, index, "uses");
                                 issues.push(Issue::for_job_with_code(
                                     Severity::Warning,
                                     "Cache action uses a static key without 'hashFiles'",
@@ -41,7 +41,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                         .is_some_and(|m| m.contains_key("retention-days"));
 
                     if !has_retention {
-                        let (line, col) = pipeline.find_job_line(&job.id, "uses:");
+                        let (line, col) = pipeline.step_line(&job.id, index, "uses");
                         issues.push(Issue::for_job_with_code(
                             Severity::Info,
                             "Upload-artifact action is missing 'retention-days'",
