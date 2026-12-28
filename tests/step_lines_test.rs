@@ -402,14 +402,21 @@ fn an_ignore_comment_above_a_job_named_like_a_trigger_reaches_that_job() {
 #[test]
 fn a_job_level_ignore_comment_behaves_as_before_in_gitlab_and_circleci_files() {
     // recorded with the build of 9e4b32a (before this task): the comment silences the job's findings, the rest stay
-    let circleci = fixture("tests/fixtures/circleci/secrets.yml").replace(
-        "  deploy:\n    docker:",
-        "  # pipechecker: ignore PC006\n  deploy:\n    docker:",
+    // a checkout on Windows has \r\n line ends; the patterns below have \n
+    let original = fixture("tests/fixtures/circleci/secrets.yml").replace("\r\n", "\n");
+    let job = "  deploy:\n    docker:";
+    assert!(
+        original.contains(job),
+        "the circleci fixture has no job `deploy`"
     );
+    let circleci = original.replace(job, "  # pipechecker: ignore PC006\n  deploy:\n    docker:");
     assert_eq!(code_lines_of(&circleci), expected(&[]));
-    let gitlab = fixture("tests/fixtures/gitlab/secrets.yml").replace(
-        "deploy_job:\n",
-        "# pipechecker: ignore PC006, PC011\ndeploy_job:\n",
+    let original = fixture("tests/fixtures/gitlab/secrets.yml").replace("\r\n", "\n");
+    let job = "deploy_job:\n";
+    assert!(
+        original.contains(job),
+        "the gitlab fixture has no job `deploy_job`"
     );
+    let gitlab = original.replace(job, "# pipechecker: ignore PC006, PC011\ndeploy_job:\n");
     assert_eq!(code_lines_of(&gitlab), expected(&[("PC006", 0)]));
 }

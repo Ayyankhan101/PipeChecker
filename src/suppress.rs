@@ -545,10 +545,11 @@ mod tests {
     #[test]
     fn a_circleci_file_keeps_its_job_level_ignore_comment() {
         // CircleCI has a top-level `jobs:` key too; the workflow of the same name comes after the job
-        let src = include_str!("../tests/fixtures/circleci/secrets.yml").replace(
-            "  deploy:\n    docker:",
-            "  # pipechecker: ignore PC006\n  deploy:\n    docker:",
-        );
+        // a checkout on Windows has \r\n line ends; the pattern below has \n
+        let original = include_str!("../tests/fixtures/circleci/secrets.yml").replace("\r\n", "\n");
+        let job = "  deploy:\n    docker:";
+        assert!(original.contains(job), "the fixture has no job `deploy`");
+        let src = original.replace(job, "  # pipechecker: ignore PC006\n  deploy:\n    docker:");
         let mut v = vec![found("PC006", "deploy"), found("PC011", "deploy")];
         apply(&src, &mut v);
         let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
@@ -558,10 +559,13 @@ mod tests {
     #[test]
     fn a_gitlab_file_keeps_its_job_level_ignore_comment() {
         // no top-level `jobs:` key: the job is found the old way
-        let src = include_str!("../tests/fixtures/gitlab/secrets.yml").replace(
-            "deploy_job:\n",
-            "# pipechecker: ignore PC006\ndeploy_job:\n",
+        let original = include_str!("../tests/fixtures/gitlab/secrets.yml").replace("\r\n", "\n");
+        let job = "deploy_job:\n";
+        assert!(
+            original.contains(job),
+            "the fixture has no job `deploy_job`"
         );
+        let src = original.replace(job, "# pipechecker: ignore PC006\ndeploy_job:\n");
         let mut v = vec![found("PC006", "deploy_job"), found("PC011", "deploy_job")];
         apply(&src, &mut v);
         let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
