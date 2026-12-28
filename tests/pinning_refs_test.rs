@@ -148,6 +148,44 @@ fn pc032_advice_is_the_same_for_a_tag_a_short_commit_and_a_branch() {
     }
 }
 
+/// The starter files `--init` writes for GitHub Actions. The two other templates are GitLab and CircleCI.
+const GITHUB_STARTERS: [&str; 6] = ["node", "rust", "docker", "python", "go", "java"];
+
+fn template(name: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("templates")
+        .join(format!("{name}.yml"));
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        .replace("\r\n", "\n")
+}
+
+#[test]
+fn the_starter_templates_follow_no_branch_and_name_no_release_branch() {
+    for name in GITHUB_STARTERS {
+        let text = template(name);
+        let result = audit_content(&text, AuditOptions::default()).unwrap();
+        let moving: Vec<&str> = result
+            .issues
+            .iter()
+            .filter(|i| i.rule_code == Some("PC031"))
+            .map(|i| i.message.as_str())
+            .collect();
+        assert!(moving.is_empty(), "{name}.yml: {moving:?}");
+    }
+    // no starter, for any provider, tells a user to follow a `release/...` branch: it is not a pin
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("templates");
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("@release/"),
+            "{} names a release branch",
+            path.display()
+        );
+    }
+}
+
 #[test]
 fn the_same_action_twice_gets_two_different_lines() {
     let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@main\n      - run: echo hi\n      - uses: owner/tool@main\n";
