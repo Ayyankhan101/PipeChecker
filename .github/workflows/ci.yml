@@ -39,6 +39,7 @@ jobs:
       # The library without the command-line program, the dashboard and the watcher (feature `app`).
       - run: cargo check --lib --no-default-features
       - run: cargo clippy --lib --no-default-features -- -D warnings
+      - run: cargo test --lib --no-default-features
       - name: Docs build
         run: cargo doc --no-deps --document-private-items
         env:
@@ -188,8 +189,43 @@ jobs:
       # The release profile is what the release job ships; a failure in it shows on the pull request and not after the tag.
       - name: Release build
         run: cargo build --release --locked
+      # The release job runs this same script on the binary it builds, and only after the tag.
+      - name: Release smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          version=$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)
+          node tests/release_smoke.mjs "target/release/pipechecker$ext" "$version"
       - name: CLI smoke test
         shell: bash
         run: |
           cargo run -- tests/fixtures/github/valid.yml
           cargo run -- tests/fixtures/github/circular.yml || true
+
+  # The one release target no other job builds: Windows on ARM64, the way release.yml builds and checks it. Only for pull
+  # requests, because that runner is scarce and a push to develop should not wait for it.
+  release-windows-arm64:
+    name: Release build (windows-arm64)
+    if: github.event_name == 'pull_request'
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          architecture: arm64
+      - name: Release build and smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-pc-windows-msvc
+          cargo build --release --locked --target aarch64-pc-windows-msvc
+          test "$(node -p 'process.arch')" = arm64
+          version=$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)
+          node tests/release_smoke.mjs target/aarch64-pc-windows-msvc/release/pipechecker.exe "$version"

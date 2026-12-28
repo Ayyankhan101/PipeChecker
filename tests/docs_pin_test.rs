@@ -123,6 +123,82 @@ fn the_pin_check_catches_a_missing_loose_or_wrong_pin() {
     }
 }
 
+/// The places that show a library user the `pipechecker = { version = "X", default-features = false }` line.
+const LIBRARY_DOCS: &[&str] = &["README.md", "docs/PACKAGE_README.md", "src/lib.rs"];
+
+/// Why the `pipechecker = { version = "X" ... }` lines of `text` are not all at `version`, or `None` when they are.
+/// The text must hold at least one such line, so removing the library note fails too. A crate docs line starts with
+/// `//!`, which the pattern allows.
+fn library_line_problem(doc: &str, text: &str, version: &str) -> Option<String> {
+    let line = regex::Regex::new(
+        r#"(?m)^[\s/!]*pipechecker\s*=\s*(?:\{[^}\n]*?\bversion\s*=\s*)?"([^"]*)""#,
+    )
+    .unwrap();
+    let mut seen = 0;
+    for caps in line.captures_iter(text) {
+        seen += 1;
+        let named = caps.get(1).unwrap().as_str();
+        if named != version {
+            return Some(format!(
+                "{doc}: the library line names version {named} ({}), not {version}",
+                caps.get(0).unwrap().as_str().trim()
+            ));
+        }
+    }
+    (seen == 0)
+        .then(|| format!("{doc} has no `pipechecker = {{ version = \"{version}\" ... }}` line"))
+}
+
+#[test]
+fn the_library_dependency_line_is_at_this_version_in_every_doc_that_shows_it() {
+    let version = env!("CARGO_PKG_VERSION");
+    for doc in LIBRARY_DOCS {
+        if let Some(problem) = library_line_problem(doc, &read(doc), version) {
+            panic!("{problem}");
+        }
+    }
+}
+
+#[test]
+fn the_library_line_check_catches_a_missing_or_old_version() {
+    let good = "```toml\npipechecker = { version = \"0.7.5\", default-features = false }\n```\n";
+    assert_eq!(library_line_problem("t", good, "0.7.5"), None);
+    assert_eq!(
+        library_line_problem(
+            "t",
+            "//! pipechecker = { version = \"0.7.5\", default-features = false }\n",
+            "0.7.5"
+        ),
+        None
+    );
+    assert_eq!(
+        library_line_problem(
+            "t",
+            "pipechecker = { default-features = false, version = \"0.7.5\" }\n",
+            "0.7.5"
+        ),
+        None
+    );
+    assert_eq!(
+        library_line_problem("t", "pipechecker = \"0.7.5\"\n", "0.7.5"),
+        None
+    );
+    for bad in [
+        "no dependency line here",
+        "pipechecker = { version = \"0.7.4\", default-features = false }\n",
+        "//! pipechecker = { version = \"0.7.50\" }\n",
+        "pipechecker = \"0.7\"\n",
+        "pipechecker = { version = \"0.7.5\" }\npipechecker = { version = \"0.7.4\" }\n",
+    ] {
+        assert!(
+            library_line_problem("t", bad, "0.7.5").is_some(),
+            "accepted: {bad}"
+        );
+    }
+    // another crate's line is not this line
+    assert!(library_line_problem("t", "serde = { version = \"1.0\" }\n", "0.7.5").is_some());
+}
+
 /// A scratch folder holding the one file `path`; true when `discover_workflows` (what `--all` uses) finds that file.
 fn pipechecker_reads(path: &str) -> bool {
     static N: AtomicUsize = AtomicUsize::new(0);

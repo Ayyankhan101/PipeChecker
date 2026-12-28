@@ -51,8 +51,8 @@ pub mod why;
 // The dashboard, the animated terminal screen and the ML data export are part of the command-line
 // program. They are public only because the binary lives in the same package, so they are not
 // documented and carry no stability promise. The dashboard, the terminal screens and `hack` exist
-// only with the `app` feature (on by default); `artifact_trace` and `graph_dump` are plain code
-// that the checks and `why` use, so they stay.
+// only with the `app` feature (on by default). `artifact_trace` and `graph_dump` need none of the
+// app crates, so they stay.
 #[doc(hidden)]
 pub mod artifact_trace;
 #[doc(hidden)]
