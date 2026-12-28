@@ -117,6 +117,37 @@ fn pc032_names_the_tag_and_the_fix() {
     );
 }
 
+/// A tag, a branch and a short commit cannot be told apart from the text of the ref, so the advice names all of them.
+#[test]
+fn pc032_advice_is_the_same_for_a_tag_a_short_commit_and_a_branch() {
+    let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/one@v4\n      - uses: owner/two@a1b2c3d\n      - uses: owner/three@release/v1\n";
+    let options = AuditOptions::default();
+    let found: Vec<Issue> = issues(wf, Some("rules:\n  PC032: info\n"), options)
+        .into_iter()
+        .filter(|i| i.rule_code == Some("PC032"))
+        .collect();
+    let advice: Vec<(&str, &str)> = found
+        .iter()
+        .map(|i| (i.message.as_str(), i.suggestion.as_deref().unwrap()))
+        .collect();
+    let expected = |name: &str, git_ref: &str| {
+        (
+            format!("Job 'a' uses an action that is not pinned to a full commit: {name}@{git_ref}"),
+            format!("A tag or a branch can be moved to different code, and a short commit is not a fixed pin. Pin the full commit SHA and keep the ref in a comment, for example: uses: {name}@<40-character commit> # {git_ref}"),
+        )
+    };
+    let expected = [
+        expected("owner/one", "v4"),
+        expected("owner/two", "a1b2c3d"),
+        expected("owner/three", "release/v1"),
+    ];
+    assert_eq!(advice.len(), 3, "{advice:?}");
+    for (got, want) in advice.iter().zip(&expected) {
+        assert_eq!(got.0, want.0);
+        assert_eq!(got.1, want.1);
+    }
+}
+
 #[test]
 fn the_same_action_twice_gets_two_different_lines() {
     let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@main\n      - run: echo hi\n      - uses: owner/tool@main\n";
