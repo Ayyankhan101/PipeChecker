@@ -18,7 +18,7 @@ jobs:
       - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
 ```
 
-The tag after the `@` also decides which PipeChecker release is installed: `@v0.7.5` installs PipeChecker 0.7.5. You get a new release only when you change the tag. For the strictest setup, pin the Action to the full commit of the release and set `version: v0.7.5` too (see [Which release is installed](#which-release-is-installed)).
+The tag after the `@` also decides which PipeChecker release is installed: `@v0.7.5` installs PipeChecker 0.7.5. You get a new release only when you change the tag. For the strictest setup, pin the Action to the full commit of the release and add `with: { version: v0.7.5 }` too (see [Which release is installed](#which-release-is-installed)).
 
 If you already use `@main`: PipeChecker 0.7.5 shows you a PC031 note on that line. It does not fail your run. Change `@main` to `@v0.7.5` and the note goes away.
 
@@ -29,10 +29,10 @@ If you already use `@main`: PipeChecker 0.7.5 shows you a PC031 note on that lin
 | `path` | `.github/workflows` | File or folder to check |
 | `strict` | `false` | Fail on warnings too |
 | `fail-on-warning` | `false` | Same as `strict` |
-| `format` | `github` | How the findings are shown: `github` (annotations on the pull request), `text`, `json` or `sarif`. An `--format` in `args` wins |
+| `format` | `github` | How the findings are shown: `github` (annotations on the pull request), `text`, `json` or `sarif`. A `--format` (or `-f`) in `args` wins |
 | `baseline` | `''` | A baseline file made with `--write-baseline`: fail only on findings that are not in it |
 | `diff` | `false` | Check only files changed in this pull request (check out with `fetch-depth: 0`) |
-| `diff-branch` | `''` | Base branch for `diff`. Empty: the target of the pull request |
+| `diff-branch` | `''` | Base branch for `diff`. Empty: the target of the pull request; on a push there is no pull request, so the remote's default branch is used |
 | `args` | `''` | Extra arguments, for example `--quiet` |
 | `version` | the tag the action is used at, else the latest release | Release to install, for example `v0.7.5` (a missing `v` is added) |
 
@@ -61,7 +61,7 @@ By the time this step runs, the Action has already run `pipechecker` once on you
 2. Otherwise the tag the action is used at: `uses: ...pipecheck@v0.7.5` installs release `v0.7.5`.
 3. Otherwise (a branch or a commit) the latest release. The log says so: `not pinned to a release tag, installing the latest release`.
 
-If you pin the action to a full commit (`@<40 characters>`), also set `version`, for example `version: v0.7.5`. Otherwise the commit tells the action nothing about a release, and the latest release is installed.
+If you pin the action to a full commit (`@<40 characters>`), also set `version`, for example `with: { version: v0.7.5 }`. Otherwise the commit tells the action nothing about a release, and the latest release is installed. You find a release's commit on its tag page on GitHub, or with `git rev-parse v0.7.5^{commit}` in a clone.
 
 ## Checksums
 

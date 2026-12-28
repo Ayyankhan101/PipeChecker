@@ -311,7 +311,7 @@ jobs:
         with: { strict: "true" }      # path (file or folder), strict, format, baseline, diff, diff-branch, version
 ```
 
-The tag after the `@` also decides which PipeChecker release the Action installs: `@v0.7.5` installs PipeChecker 0.7.5, and checks the download against the release's `SHA256SUMS` list. For the strictest setup, pin the Action to the full commit of the release (40 characters) and add `version: v0.7.5` under `with:`, because a commit does not tell the Action which release you mean. If you already use `@main`: PipeChecker 0.7.5 shows you a PC031 note on that line. It does not fail your run. Change `@main` to `@v0.7.5` and the note goes away.
+The tag after the `@` also decides which PipeChecker release the Action installs: `@v0.7.5` installs PipeChecker 0.7.5, and checks the download against the release's `SHA256SUMS` list. For the strictest setup, pin the Action to the full commit of the release (40 characters) and name the release yourself on the `with:` line, because a commit does not tell the Action which release you mean: `with: { strict: "true", version: v0.7.5 }`. You find the commit on the release's tag page on GitHub, or with `git rev-parse v0.7.5^{commit}` in a clone. If you already use `@main`: PipeChecker 0.7.5 shows you a PC031 note on that line. It does not fail your run. Change `@main` to `@v0.7.5` and the note goes away.
 
 Findings appear as annotations on the pull request (`format: github`, the default). For `diff: "true"`, check out with `fetch-depth: 0` so the base branch is there; the pull request's target is used automatically.
 
@@ -325,7 +325,15 @@ repos:
       - id: pipechecker
 ```
 
-The first run builds PipeChecker from source, so it needs Rust installed and takes a few minutes.
+The hook stops a commit on errors and on warnings, like `--install-hook` does (a value that could be a password is a warning). Info notes never stop a commit. To stop on errors only, set the arguments yourself under the hook in your own `.pre-commit-config.yaml`:
+
+```yaml
+    hooks:
+      - id: pipechecker
+        args: [--all]
+```
+
+A rule can also be given another level, or be switched off, in `.pipecheckerrc.yml` (see [Configure](#configure)). The first run builds PipeChecker from source, which takes a few minutes (pre-commit installs Rust for this if it is not there).
 
 `pipechecker --install-hook` adds a pre-commit hook. `pipechecker --watch` re-checks on every save. `pipechecker --init --template node` writes a starter workflow (`node`, `rust`, `docker`, `gitlab-node`).
 

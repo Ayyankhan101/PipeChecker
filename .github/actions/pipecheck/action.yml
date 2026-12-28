@@ -27,7 +27,7 @@ inputs:
     required: false
     default: 'false'
   diff-branch:
-    description: 'Base branch for diff mode (default: the pull request target)'
+    description: 'Base branch for diff mode (default: the pull request target; on a push, the default branch of the remote)'
     required: false
     default: ''
   args:
