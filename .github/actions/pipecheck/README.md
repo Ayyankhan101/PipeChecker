@@ -53,7 +53,7 @@ The Action puts `pipechecker` on the `PATH` for the steps after it. To stop the 
   run: exit 1
 ```
 
-The Action runs its own check before this step, so the guard protects the steps that come after it.
+By the time this step runs, the Action has already run `pipechecker` once on your pipeline files. The guard stops the steps that come after it, not that first run.
 
 ## Which release is installed
 
