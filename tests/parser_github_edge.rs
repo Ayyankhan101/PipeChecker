@@ -176,3 +176,49 @@ jobs:
     let pipeline = parse(yaml, provider).unwrap();
     assert_eq!(pipeline.jobs.len(), 1);
 }
+
+#[test]
+fn the_workflow_level_env_comes_out_in_one_order_sorted_by_name() {
+    // The keys are written out of order on purpose. A parser that reads them through a hash map gives a
+    // different order on each parse, even inside one process.
+    let yaml = r#"
+name: CI
+on: push
+env:
+  ZETA_SETTING: value-that-must-not-print
+  MIKE_SETTING: value-that-must-not-print
+  ALPHA_SETTING: value-that-must-not-print
+  QUEBEC_SETTING: value-that-must-not-print
+  BRAVO_SETTING: value-that-must-not-print
+  XRAY_SETTING: value-that-must-not-print
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo test
+"#;
+    let provider = detect_provider(yaml).unwrap();
+    let names = || -> Vec<String> {
+        parse(yaml, provider)
+            .unwrap()
+            .env
+            .into_iter()
+            .map(|e| e.key)
+            .collect()
+    };
+    let first = names();
+    assert_eq!(first.len(), 6);
+    let mut by_name = first.clone();
+    by_name.sort();
+    assert_eq!(
+        first, by_name,
+        "the workflow-level env is not sorted by name"
+    );
+    for _ in 0..20 {
+        assert_eq!(
+            names(),
+            first,
+            "the order of the workflow-level env changed"
+        );
+    }
+}
