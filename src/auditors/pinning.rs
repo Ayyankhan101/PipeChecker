@@ -6,7 +6,8 @@
 //! - Warns about Docker images using `:latest` tag in `container:` blocks
 //! - Warns about Docker images using `:latest` tag in `services:` blocks
 //! - PC031 (Info, on by default): an action or reusable workflow whose `@ref` is a branch that moves, such as `@main`
-//! - PC032 (Info, off by default): any other ref that is not a full 40-character commit, so a tag that can be moved
+//! - PC032 (Info, off by default): any other ref that is not a full 40-character commit: a tag, a short commit or a
+//!   branch that PC031 does not name
 //!
 //! Volume of PC031, measured for the record (it did not pick the level): of the 3,302 workflows in the training
 //! corpus, 3,301 could be audited (one is not valid YAML) and 168 of those (5.1%) get at least one PC031, 319
@@ -186,7 +187,7 @@ fn ref_issue(job_id: &str, uses: &str, locate: impl FnOnce() -> (usize, usize)) 
         )
     } else {
         (
-            format!("Job '{job_id}' uses an action pinned to a tag, not a commit: {uses}"),
+            format!("Job '{job_id}' uses an action that is not pinned to a full commit: {uses}"),
             format!("A tag can be moved to different code. Pin the full commit SHA and keep the tag in a comment, for example: uses: {name}@<40-character commit> # {git_ref}"),
             rule_codes::ACTION_NOT_SHA,
         )

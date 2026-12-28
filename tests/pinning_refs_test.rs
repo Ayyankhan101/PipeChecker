@@ -1,4 +1,4 @@
-//! PC031 (an action follows a branch) and PC032 (an action is pinned to a tag, not a commit), next to PC009.
+//! PC031 (an action follows a branch) and PC032 (an action is not pinned to a full commit), next to PC009.
 
 use pipechecker::{audit_content, AuditOptions, Config, Issue, Severity};
 
@@ -108,7 +108,7 @@ fn pc032_names_the_tag_and_the_fix() {
     assert_eq!(first.severity, Severity::Info);
     assert_eq!(
         first.message,
-        "Job 'build' uses an action pinned to a tag, not a commit: actions/checkout@v4"
+        "Job 'build' uses an action that is not pinned to a full commit: actions/checkout@v4"
     );
     let suggestion = first.suggestion.as_deref().unwrap();
     assert!(

@@ -264,7 +264,7 @@ pie showData title 31 rules by group
 | Secrets | PC006 hardcoded secret (learned) · PC007 secret reference (off unless you set `PC007: info`) · PC008 undeclared env var · PC023 insecure `pull_request_target` · PC029 script injection (`${{ github.event… }}` written into a `run:` script) |
 | Reproducibility | PC009 unpinned action · PC010 Docker `:latest` · PC019 deprecated action or command |
 | Time and cost | PC011 no timeout (info; not checked on CircleCI, which has no job timeout) · PC020 timeout over 60 min · PC025 timeout far above real run times (`--run-history`) · PC021 no concurrency · PC022 large matrix without `fail-fast` |
-| Safety | PC014 no `permissions:` · PC016 no `cancel-in-progress` · PC017 static cache key · PC018 artifact without retention · PC030 checkout keeps the job token (off unless you set `PC030: info`) · PC031 action follows a branch such as `@main` (info) · PC032 action pinned to a tag, not a full commit (off unless you set `PC032: info`) |
+| Safety | PC014 no `permissions:` · PC016 no `cancel-in-progress` · PC017 static cache key · PC018 artifact without retention · PC030 checkout keeps the job token (off unless you set `PC030: info`) · PC031 action follows a branch such as `@main` (info) · PC032 action not pinned to a full commit: a tag, a short commit or a branch that PC031 does not name (off unless you set `PC032: info`) |
 
 GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
 
@@ -319,7 +319,7 @@ jobs:
         with: { strict: "true" }      # path (file or folder), strict, format, baseline, diff, diff-branch, version
 ```
 
-The tag after the `@` also decides which PipeChecker release the Action installs: `@v0.7.5` installs PipeChecker 0.7.5, and checks the download against the release's `SHA256SUMS` list. For the strictest setup, pin the Action to the full commit of the release (40 characters) and name the release yourself on the `with:` line, because a commit does not tell the Action which release you mean: `with: { strict: "true", version: v0.7.5 }`. You find the commit on the release's tag page on GitHub, or with `git rev-parse v0.7.5^{commit}` in a clone. If you already use `@main`: PipeChecker 0.7.5 shows you a PC031 note on that line. It does not fail your run. Change `@main` to `@v0.7.5` and the note goes away.
+The tag after the `@` also decides which PipeChecker release the Action installs: `@v0.7.5` installs PipeChecker 0.7.5, and checks the download against the release's `SHA256SUMS` list. For the strictest setup, pin the Action to the full commit of the release (40 characters) and name the release yourself on the `with:` line, because a commit does not tell the Action which release you mean: `with: { strict: "true", version: v0.7.5 }`. You find the commit on the release's tag page on GitHub, or with `git rev-list -n 1 v0.7.5` in a clone. If you already use `@main`: PipeChecker 0.7.5 shows you a PC031 note on that line. It does not fail your run. Change `@main` to `@v0.7.5` and the note goes away.
 
 Findings appear as annotations on the pull request (`format: github`, the default). For `diff: "true"`, check out with `fetch-depth: 0` so the base branch is there; the pull request's target is used automatically.
 
@@ -343,7 +343,7 @@ The hook stops a commit on errors and on warnings, like `--install-hook` does (a
 
 Many existing workflows have at least one warning, most often a missing `permissions:` block (PC014), so the first commit that touches a workflow may be stopped. Fix the warning, give the rule another level in `.pipecheckerrc.yml` (see [Configure](#configure)), or use the `args: [--all]` override above.
 
-The first run builds PipeChecker from source, which takes a few minutes (pre-commit installs Rust for this if it is not there).
+The first run builds PipeChecker from source, which takes a few minutes (pre-commit installs Rust for this if it is not there). It builds with freshly resolved dependencies, not the ones pinned in the repository's `Cargo.lock`.
 
 `pipechecker --install-hook` adds a pre-commit hook. `pipechecker --watch` re-checks on every save. `pipechecker --init --template node` writes a starter workflow (`node`, `rust`, `docker`, `gitlab-node`).
 

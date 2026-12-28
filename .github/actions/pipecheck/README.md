@@ -61,7 +61,7 @@ By the time this step runs, the Action has already run `pipechecker` once on you
 2. Otherwise the tag the action is used at: `uses: ...pipecheck@v0.7.5` installs release `v0.7.5`.
 3. Otherwise (a branch or a commit) the latest release. The log says so: `not pinned to a release tag, installing the latest release`.
 
-If you pin the action to a full commit (`@<40 characters>`), also set `version`, for example `with: { version: v0.7.5 }`. Otherwise the commit tells the action nothing about a release, and the latest release is installed. You find a release's commit on its tag page on GitHub, or with `git rev-parse v0.7.5^{commit}` in a clone.
+If you pin the action to a full commit (`@<40 characters>`), also set `version`, for example `with: { version: v0.7.5 }`. Otherwise the commit tells the action nothing about a release, and the latest release is installed. You find a release's commit on its tag page on GitHub, or with `git rev-list -n 1 v0.7.5` in a clone.
 
 ## Checksums
 

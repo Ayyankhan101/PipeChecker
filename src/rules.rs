@@ -178,7 +178,7 @@ pub const RULES: &[RuleInfo] = &[
     },
     RuleInfo {
         code: rule_codes::ACTION_NOT_SHA,
-        title: "Action pinned to a tag, not a commit",
+        title: "Action not pinned to a full commit",
         off_by_default: true,
     },
 ];

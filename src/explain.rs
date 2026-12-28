@@ -275,11 +275,12 @@ const TABLE: &[(&str, &str, &str)] = &[
         ),
         (
             rule_codes::ACTION_NOT_SHA,
-            "Action pinned to a tag, not a commit",
-            "A step or a reusable-workflow call is pinned to a tag or a short hash ('@v4', '@v1.2.3') \
-             and not to a full 40-character commit SHA. The owner of the action can move a tag to \
-             different code, and the job's token and secrets go to whatever the tag points at later. \
-             Pin the full commit SHA and keep the tag in a comment ('uses: owner/tool@<commit> # v4'). \
+            "Action not pinned to a full commit",
+            "A step or a reusable-workflow call is not pinned to a full 40-character commit SHA. It uses \
+             a tag ('@v4', '@v1.2.3'), a short commit ('@a1b2c3d') or a branch that PC031 does not name \
+             ('@release/v1'). The owner of the action can move a tag or a branch to different code, and the \
+             job's token and secrets go to whatever the ref points at later. Only the full commit SHA cannot \
+             change. Pin the full commit SHA and keep the tag in a comment ('uses: owner/tool@<commit> # v4'). \
              In a sample of about 3,300 workflows of popular repositories, about a third used a tag \
              somewhere, so the rule is off by default; turn it on with 'PC032: info' under 'rules:' in \
              .pipecheckerrc.yml. An action on a branch is reported as PC031 instead, never as both.",

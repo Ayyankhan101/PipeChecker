@@ -123,6 +123,27 @@ fn the_pin_check_catches_a_missing_loose_or_wrong_pin() {
     }
 }
 
+/// The command that finds a release's commit names this release in both documents that show it. It is `git rev-list`
+/// and not `git rev-parse v0.7.5^{commit}`, which cmd.exe and zsh with EXTENDED_GLOB do not read as written.
+#[test]
+fn the_command_that_finds_the_release_commit_names_this_release() {
+    let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let command = regex::Regex::new(r"git rev-list -n 1 (v\d+\.\d+\.\d+)").unwrap();
+    for doc in ["README.md", ".github/actions/pipecheck/README.md"] {
+        let text = read(doc);
+        assert!(!text.contains("^{commit}"), "{doc} uses `^{{commit}}`");
+        let named: Vec<&str> = command
+            .captures_iter(&text)
+            .map(|c| c.get(1).unwrap().as_str())
+            .collect();
+        assert!(!named.is_empty(), "{doc} has no `git rev-list -n 1 {tag}`");
+        assert!(
+            named.iter().all(|n| *n == tag),
+            "{doc}: `git rev-list -n 1` names {named:?}, not {tag}"
+        );
+    }
+}
+
 /// The places that show a library user the `pipechecker = { version = "X", default-features = false }` line.
 const LIBRARY_DOCS: &[&str] = &["README.md", "docs/PACKAGE_README.md", "src/lib.rs"];
 
