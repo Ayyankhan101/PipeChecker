@@ -3,7 +3,7 @@
 use pipechecker::auditors::CHECKS;
 use pipechecker::config::{self, OFF_BY_DEFAULT};
 use pipechecker::models::Provider;
-use pipechecker::rules::{known_codes_text, rule, RULES};
+use pipechecker::rules::{known_codes_short, known_codes_text, rule, RULES};
 use pipechecker::{audit_file, explain, rule_codes, AuditOptions, Rules};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -93,10 +93,14 @@ fn every_finding_on_a_fixture_carries_a_listed_rule() {
     assert!(files.len() >= 10, "found only {} fixtures", files.len());
 
     let mut with_code = 0;
+    let mut not_audited = Vec::new();
     for file in &files {
-        // a fixture that is not valid enough to read has no findings to check
-        let Ok(result) = audit_file(file.to_str().unwrap(), AuditOptions::default()) else {
-            continue;
+        let result = match audit_file(file.to_str().unwrap(), AuditOptions::default()) {
+            Ok(result) => result,
+            Err(e) => {
+                not_audited.push(format!("{}: {e}", file.display()));
+                continue;
+            }
         };
         for issue in result.issues {
             if let Some(code) = issue.rule_code {
@@ -109,6 +113,11 @@ fn every_finding_on_a_fixture_carries_a_listed_rule() {
             }
         }
     }
+    // every fixture is a file the program reads today; one that stops being audited must not just drop out of this check
+    assert!(
+        not_audited.is_empty(),
+        "fixtures that no longer audit: {not_audited:#?}"
+    );
     assert!(
         with_code > 10,
         "the fixtures gave only {with_code} coded findings"
@@ -286,18 +295,73 @@ fn a_config_with_an_unknown_code_is_refused_and_names_the_known_ones() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The codes between the first and the last of `RULES` that have no row: worked out here, apart from `rules.rs`.
+fn retired_codes() -> Vec<String> {
+    let number = |code: &str| code[2..].parse::<u32>().unwrap();
+    (number(RULES[0].code)..=number(RULES[RULES.len() - 1].code))
+        .filter(|n| !RULES.iter().any(|r| number(r.code) == *n))
+        .map(|n| format!("PC{n:03}"))
+        .collect()
+}
+
 #[test]
-fn the_explain_error_names_the_same_range_of_codes() {
-    // This message is worded differently from the config one, so it stays a literal in main.rs; the table pins it.
+fn the_short_range_text_is_pinned_and_follows_the_table() {
+    // the exact text `--explain` has always printed for a code that does not exist
+    assert_eq!(known_codes_short(), "PC001-PC032 (PC024 is retired)");
+
+    // and it is built from the table: every code the table skips is named, no other code is
+    let retired = retired_codes();
+    assert!(!retired.is_empty());
+    let (first, last) = (RULES[0].code, RULES[RULES.len() - 1].code);
+    let text = known_codes_short();
+    assert!(text.starts_with(&format!("{first}-{last} (")), "{text}");
+    for code in &retired {
+        assert!(text.contains(code.as_str()), "{text} leaves out {code}");
+        assert!(known_codes_text().contains(code.as_str()));
+    }
+    assert_eq!(
+        text.matches("PC").count(),
+        2 + retired.len(),
+        "{text} names a code that is not retired"
+    );
+}
+
+#[test]
+fn the_explain_error_prints_the_short_range_from_the_table() {
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_pipechecker"))
         .args(["--explain", "PC999"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1));
-    let err = String::from_utf8_lossy(&out.stderr);
-    let (first, last) = (RULES[0].code, RULES[RULES.len() - 1].code);
-    assert!(
-        err.contains(&format!("Known codes: {first}-{last} (PC024 is retired)")),
-        "{err}"
+    assert!(out.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        format!(
+            "Unknown rule code: 'PC999'\nKnown codes: {}\n",
+            known_codes_short()
+        )
     );
+}
+
+/// The codes the constants of `rule_codes` give, read from the source: `pub const NAME: &str = "PC123";`.
+fn codes_of_the_constants() -> Vec<String> {
+    let source = include_str!("../src/models.rs");
+    let module = &source[source.find("pub mod rule_codes").expect("rule_codes")..];
+    let module = &module[..module.find("\n}\n").expect("end of rule_codes")];
+    module
+        .lines()
+        .filter_map(|line| {
+            let rest = line.trim().strip_prefix("pub const ")?;
+            let value = rest.split_once(": &str = \"")?.1;
+            Some(value.strip_suffix("\";")?.to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn every_rule_code_constant_has_a_row_and_every_row_a_constant() {
+    let mut constants = codes_of_the_constants();
+    constants.sort();
+    let rows: Vec<&str> = RULES.iter().map(|r| r.code).collect();
+    assert_eq!(constants, rows, "rule_codes in models.rs against RULES");
 }

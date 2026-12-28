@@ -75,6 +75,7 @@ pub const CHECKS: &[Check] = &[
         enabled: |o| toggle(o, |r| r.missing_secrets),
         run: run_secrets,
     },
+    // Timeout auditor — respect config toggle
     Check {
         name: "timeout",
         providers: &[],
@@ -130,6 +131,7 @@ pub const CHECKS: &[Check] = &[
         enabled: always,
         run: |pipeline, _| credentials::audit(pipeline),
     },
+    // Matrix strategy auditor — GitHub Actions only
     Check {
         name: "matrix",
         providers: &[Provider::GitHubActions],
@@ -143,6 +145,7 @@ pub const CHECKS: &[Check] = &[
         enabled: |o| o.check_docker_images && toggle(o, |r| r.docker_latest_tag),
         run: |pipeline, _| pinning::audit(pipeline),
     },
+    // Deprecated features auditor — respect config toggle
     Check {
         name: "deprecated",
         providers: &[],

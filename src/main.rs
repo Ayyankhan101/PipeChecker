@@ -247,7 +247,7 @@ fn explain_rule(code: &str) {
         }
         None => {
             eprintln!("Unknown rule code: '{}'", code);
-            eprintln!("Known codes: PC001-PC032 (PC024 is retired)");
+            eprintln!("Known codes: {}", pipechecker::rules::known_codes_short());
             process::exit(1);
         }
     }

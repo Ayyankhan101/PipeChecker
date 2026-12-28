@@ -2,11 +2,13 @@
 //!
 //! Every code a finding can carry is listed here once, with its short name and whether the command line leaves it
 //! out until the config gives it a level. The other lists are built from this table: [`rule_codes::ALL`] (the codes
-//! the config accepts), [`crate::config::OFF_BY_DEFAULT`] and the "known codes" text in the config error. `--explain` has
-//! the long text of each rule (see [`crate::explain`]), and a test keeps its heading the same as the title here.
+//! the config accepts), [`crate::config::OFF_BY_DEFAULT`] and the "known codes" texts in the errors for an unknown
+//! code in the config and for `--explain` with an unknown code. `--explain` has the long text of each rule (see
+//! [`crate::explain`]), and a test keeps its heading the same as the title here.
 //!
 //! To add a rule: give it a constant in [`rule_codes`], a row in [`RULES`] (in code order) and an entry in
-//! `explain.rs`. The tests in `tests/rule_table_test.rs` fail until all three agree.
+//! `explain.rs`. The tests in `tests/rule_table_test.rs` fail until all three agree: one reads the constants in
+//! `src/models.rs`, one the `--explain` entries.
 
 use crate::models::rule_codes;
 
@@ -230,17 +232,72 @@ pub fn rule(code: &str) -> Option<&'static RuleInfo> {
 /// The range of codes, for error messages: `PC001 to PC032, without PC024`. Built from [`RULES`], so it
 /// follows when a rule is added.
 pub fn known_codes_text() -> String {
-    fn number(code: &str) -> u32 {
-        code[2..].parse().unwrap_or(0)
-    }
-    let (first, last) = (RULES[0].code, RULES[RULES.len() - 1].code);
-    let missing: Vec<String> = (number(first)..=number(last))
-        .filter(|n| !RULES.iter().any(|r| number(r.code) == *n))
-        .map(|n| format!("PC{n:03}"))
-        .collect();
+    let (first, last, missing) = code_range(&CODES);
     if missing.is_empty() {
         format!("{first} to {last}")
     } else {
         format!("{first} to {last}, without {}", missing.join(", "))
+    }
+}
+
+/// The same range in the short form that `--explain` prints for a code that does not exist:
+/// `PC001-PC032 (PC024 is retired)`. Built from [`RULES`], so a newly retired code shows up in it. With more than
+/// one gap it reads `PC024 and PC030 are retired`; with none, just `PC001-PC032`.
+pub fn known_codes_short() -> String {
+    short_range(&CODES)
+}
+
+/// The first code, the last code and every code in between that the list leaves out, for codes of the form
+/// `PC` and three digits, in order.
+fn code_range(codes: &[&str]) -> (String, String, Vec<String>) {
+    fn number(code: &str) -> u32 {
+        code[2..].parse().unwrap_or(0)
+    }
+    let (first, last) = (codes[0], codes[codes.len() - 1]);
+    let missing = (number(first)..=number(last))
+        .filter(|n| !codes.iter().any(|c| number(c) == *n))
+        .map(|n| format!("PC{n:03}"))
+        .collect();
+    (first.to_string(), last.to_string(), missing)
+}
+
+fn short_range(codes: &[&str]) -> String {
+    let (first, last, mut missing) = code_range(codes);
+    let Some(last_gap) = missing.pop() else {
+        return format!("{first}-{last}");
+    };
+    if missing.is_empty() {
+        format!("{first}-{last} ({last_gap} is retired)")
+    } else {
+        format!(
+            "{first}-{last} ({} and {last_gap} are retired)",
+            missing.join(", ")
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_short_range_names_every_gap_in_plain_words() {
+        assert_eq!(
+            short_range(&["PC001", "PC002", "PC003"]),
+            "PC001-PC003",
+            "no gap, nothing retired"
+        );
+        assert_eq!(
+            short_range(&["PC001", "PC002", "PC004"]),
+            "PC001-PC004 (PC003 is retired)"
+        );
+        assert_eq!(
+            short_range(&["PC001", "PC003", "PC005"]),
+            "PC001-PC005 (PC002 and PC004 are retired)"
+        );
+        assert_eq!(
+            short_range(&["PC001", "PC003", "PC005", "PC007"]),
+            "PC001-PC007 (PC002, PC004 and PC006 are retired)"
+        );
     }
 }
