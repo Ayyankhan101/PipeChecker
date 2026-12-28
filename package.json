@@ -1,6 +1,6 @@
 {
   "name": "pipechecker",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "CI/CD Pipeline Auditor - Catch errors before you push",
   "readme": "README.md",
   "bin": {

@@ -8,7 +8,7 @@
 #   RUNNER_TEMP             where the binary is put
 #   GITHUB_PATH             the folder is appended here
 #   GITHUB_OUTPUT           `version=<tag or latest>` and `verified=true|false` are appended here
-#   ACTION_REF              github.action_ref (a tag when the Action is used as `...@v0.7.5`)
+#   ACTION_REF              github.action_ref (a tag when the Action is used as `...@v0.7.6`)
 #   IN_VERSION              the `version` input, empty when not given
 #   PIPECHECKER_RELEASE_BASE  tests only: replaces https://github.com/Ayyankhan101/PipeChecker/releases
 #                             (action.yml sets it to an empty string, which means the default)

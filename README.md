@@ -30,7 +30,7 @@ New to CI/CD pipelines? [Start here](docs/START_HERE.md) explains what PipeCheck
 The checks are also a Rust crate. The command-line program, the dashboard, the animated terminal screen and the file watcher sit behind the `app` feature, which is on by default. A project that only wants the checks turns it off and builds just serde, serde_yaml_ng, serde_json, petgraph, thiserror and regex:
 
 ```toml
-pipechecker = { version = "0.7.5", default-features = false }
+pipechecker = { version = "0.7.6", default-features = false }
 ```
 
 ## Use it
@@ -315,11 +315,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
+      - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.6
         with: { strict: "true" }      # path (file or folder), strict, format, baseline, diff, diff-branch, version
 ```
 
-The tag after the `@` also decides which PipeChecker release the Action installs: `@v0.7.5` installs PipeChecker 0.7.5, and checks the download against the release's `SHA256SUMS` list. For the strictest setup, pin the Action to the full commit of the release (40 characters) and name the release yourself on the `with:` line, because a commit does not tell the Action which release you mean: `with: { strict: "true", version: v0.7.5 }`. You find the commit on the release's tag page on GitHub, or with `git rev-list -n 1 v0.7.5` in a clone. If you already use `@main`: PipeChecker 0.7.5 finds that line as PC031, an Info note. It does not fail your run. The Action's default output (`format: github`) shows Info notes only when you add `args: --verbose`. Change `@main` to `@v0.7.5` and the note goes away.
+The tag after the `@` also decides which PipeChecker release the Action installs: `@v0.7.6` installs PipeChecker 0.7.6, and checks the download against the release's `SHA256SUMS` list. For the strictest setup, pin the Action to the full commit of the release (40 characters) and name the release yourself on the `with:` line, because a commit does not tell the Action which release you mean: `with: { strict: "true", version: v0.7.6 }`. You find the commit on the release's tag page on GitHub, or with `git rev-list -n 1 v0.7.6` in a clone. If you already use `@main`: PipeChecker 0.7.6 finds that line as PC031, an Info note. It does not fail your run. The Action's default output (`format: github`) shows Info notes only when you add `args: --verbose`. Change `@main` to `@v0.7.6` and the note goes away.
 
 Errors and warnings appear as annotations on the pull request (`format: github`, the default). Info notes are annotated only when you add `args: --verbose`; without it, the job log says how many were not shown. For `diff: "true"`, check out with `fetch-depth: 0` so the base branch is there; the pull request's target is used automatically.
 
@@ -328,7 +328,7 @@ To run PipeChecker through the [pre-commit](https://pre-commit.com) tool, add th
 ```yaml
 repos:
   - repo: https://github.com/Ayyankhan101/PipeChecker
-    rev: v0.7.5
+    rev: v0.7.6
     hooks:
       - id: pipechecker
 ```
