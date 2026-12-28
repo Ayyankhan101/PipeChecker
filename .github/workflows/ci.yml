@@ -189,6 +189,9 @@ jobs:
       # The release profile is what the release job ships; a failure in it shows on the pull request and not after the tag.
       - name: Release build
         run: cargo build --release --locked
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
       # The release job runs this same script on the binary it builds, and only after the tag.
       - name: Release smoke test
         shell: bash
@@ -224,6 +227,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # release.yml smoke-tests only the host target and fails when none matches, so this job must run on an ARM64 host.
+          test "$(rustc -vV | awk '$1 == "host:" { print $2 }')" = aarch64-pc-windows-msvc
           rustup target add aarch64-pc-windows-msvc
           cargo build --release --locked --target aarch64-pc-windows-msvc
           test "$(node -p 'process.arch')" = arm64
