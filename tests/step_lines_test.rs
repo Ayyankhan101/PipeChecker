@@ -1,6 +1,7 @@
 //! A finding about one step, or about one `env:` or `with:` entry, carries the line of that step or entry, not the
 //! line of its job. GitLab CI and CircleCI findings keep the lines they always had.
 
+#[cfg(feature = "app")]
 use pipechecker::gui_report::build_report;
 use pipechecker::{audit_content, AuditOptions, Config};
 use proptest::prelude::*;
@@ -72,6 +73,8 @@ fn a_hardcoded_secret_is_on_the_line_of_its_own_entry() {
     assert_eq!(at(WF, "PC006"), [3, 8, 17, 22]);
 }
 
+// The dashboard report exists only with the `app` feature.
+#[cfg(feature = "app")]
 #[test]
 fn the_dashboard_shows_the_line_of_a_workflow_env_secret_and_not_line_one() {
     let report = build_report(WF, "ci.yml", AuditOptions::default(), &Config::default()).unwrap();

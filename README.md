@@ -25,6 +25,14 @@ Prebuilt binaries for Linux, macOS and Windows, each on x64 and ARM64, are on th
 
 New to CI/CD pipelines? [Start here](docs/START_HERE.md) explains what PipeChecker does, how it works and how to use it in plain words.
 
+### Use it as a library
+
+The checks are also a Rust crate. The command-line program, the dashboard, the animated terminal screen and the file watcher sit behind the `app` feature, which is on by default. A project that only wants the checks turns it off and builds just serde, serde_yaml_ng, serde_json, petgraph, thiserror and regex:
+
+```toml
+pipechecker = { version = "0.7.5", default-features = false }
+```
+
 ## Use it
 
 ```bash

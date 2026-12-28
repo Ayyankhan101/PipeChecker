@@ -8,6 +8,15 @@
 //! - Secrets and environment variable auditing
 //! - Docker image and action pinning validation
 //!
+//! # As a library
+//! The command-line program, the dashboard, the animated terminal screen and the file watcher sit
+//! behind the `app` feature, which is on by default. A project that only wants the checks turns it
+//! off, and then builds only serde, serde_yaml_ng, serde_json, petgraph, thiserror and regex:
+//!
+//! ```toml
+//! pipechecker = { version = "0.7.5", default-features = false }
+//! ```
+//!
 //! # Example
 //! ```no_run
 //! use pipechecker::{audit_file, AuditOptions};
@@ -41,21 +50,29 @@ pub mod why;
 
 // The dashboard, the animated terminal screen and the ML data export are part of the command-line
 // program. They are public only because the binary lives in the same package, so they are not
-// documented and carry no stability promise.
+// documented and carry no stability promise. The dashboard, the terminal screens and `hack` exist
+// only with the `app` feature (on by default); `artifact_trace` and `graph_dump` are plain code
+// that the checks and `why` use, so they stay.
 #[doc(hidden)]
 pub mod artifact_trace;
 #[doc(hidden)]
 pub mod graph_dump;
+#[cfg(feature = "app")]
 #[doc(hidden)]
 pub mod gui;
+#[cfg(feature = "app")]
 #[doc(hidden)]
 pub mod gui_ops;
+#[cfg(feature = "app")]
 #[doc(hidden)]
 pub mod gui_proof;
+#[cfg(feature = "app")]
 #[doc(hidden)]
 pub mod gui_report;
+#[cfg(feature = "app")]
 #[doc(hidden)]
 pub mod hack;
+#[cfg(feature = "app")]
 #[doc(hidden)]
 pub mod tui;
 
