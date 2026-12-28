@@ -103,7 +103,15 @@ pub(crate) fn known_pin(action: &str) -> Option<&'static str> {
 #[derive(Debug)]
 pub struct FixResult {
     pub fixed: usize,
+    /// The older mixed list: the new text of every line of the input, with a `⚠️` warning line placed before
+    /// the line it is about. It is kept as it was for existing users of the library. Use `lines` for the file
+    /// text and `warnings` for the warnings: a file line that happens to start with `⚠️` is not a warning.
     pub changes: Vec<String>,
+    /// The new text of each line of the input: exactly one entry per input line, and no warnings.
+    pub lines: Vec<String>,
+    /// What could not be fixed, as plain text with no leading spaces and no marker, for example
+    /// `Unknown action (no auto-fix available): some/action`.
+    pub warnings: Vec<String>,
 }
 
 /// Known Docker image mappings (image:latest -> pinned reference), each a release line still supported on 2026-12-01
@@ -129,6 +137,12 @@ const KNOWN_DOCKER_IMAGES: &[(&str, &str)] = &[
 /// When `dry_run` is true, reports what would change without writing to disk.
 /// Returns the number of fixes applied and a description of each change.
 pub fn fix_file(path: &str, dry_run: bool) -> std::io::Result<FixResult> {
+    fix_source(path, dry_run).map(|(_, result)| result)
+}
+
+/// Like `fix_file`, and also returns the text it read, which is the text from before any write.
+/// The fix preview needs that text to show which lines changed.
+pub fn fix_source(path: &str, dry_run: bool) -> std::io::Result<(String, FixResult)> {
     let content = fs::read_to_string(path)?;
     let result = fix_content(&content);
 
@@ -136,18 +150,14 @@ pub fn fix_file(path: &str, dry_run: bool) -> std::io::Result<FixResult> {
         fs::write(path, fixed_text(&content, &result))?;
     }
 
-    Ok(result)
+    Ok((content, result))
 }
 
-/// The file's new text for a fix of `content`: what `fix_file` writes, without the warning lines.
+/// The file's new text for a fix of `content`: what `fix_file` writes.
 /// Every line keeps the ending it had (`\n`, `\r\n` or none), so only the lines that were fixed change.
 /// The terminal browser previews and writes exactly this.
 pub fn fixed_text(content: &str, result: &FixResult) -> String {
-    let lines: Vec<&String> = result
-        .changes
-        .iter()
-        .filter(|line| !line.trim_start().starts_with("⚠️"))
-        .collect();
+    let lines = &result.lines;
     let segments: Vec<&str> = content.split_inclusive('\n').collect();
     // `fix_content` returns one line for each line of `content`, so these always match. If they ever did not,
     // writing a zipped result would cut the file short; leave it as it was instead.
@@ -186,19 +196,11 @@ pub fn changed_lines(content: &str, result: &FixResult) -> Vec<(usize, String)> 
         .collect()
 }
 
-/// The text of each warning in `result`, without its leading spaces and the `⚠️` marker.
-pub fn warnings(result: &FixResult) -> Vec<String> {
-    result
-        .changes
-        .iter()
-        .filter_map(|line| line.trim_start().strip_prefix("⚠️"))
-        .map(|text| text.trim().to_string())
-        .collect()
-}
-
 /// Attempt to auto-fix workflow content
 pub fn fix_content(content: &str) -> FixResult {
     let mut changes = Vec::new();
+    let mut lines = Vec::new();
+    let mut warnings = Vec::new();
     let mut fixed = 0;
 
     // Build a lookup map for known actions
@@ -227,16 +229,17 @@ pub fn fix_content(content: &str) -> FixResult {
                     // keep the list dash of `- uses:`, or the file stops being valid YAML
                     let dash = if trimmed.starts_with("- ") { "- " } else { "" };
                     let new_line = format!("{}{}uses: {}", " ".repeat(indent), dash, pinned);
-                    changes.push(new_line);
+                    changes.push(new_line.clone());
+                    lines.push(new_line);
                     fixed += 1;
                     continue;
                 } else {
-                    changes.push(format!(
-                        "  ⚠️  Unknown action (no auto-fix available): {}",
-                        uses_value
-                    ));
-                    // The line itself stays: only the warning is dropped when the file is written.
+                    let warning = format!("Unknown action (no auto-fix available): {}", uses_value);
+                    changes.push(format!("  ⚠️  {}", warning));
+                    warnings.push(warning);
+                    // The line itself stays; `changes` also lists it, after the warning.
                     changes.push(line.to_string());
+                    lines.push(line.to_string());
                     continue;
                 }
             }
@@ -253,16 +256,23 @@ pub fn fix_content(content: &str) -> FixResult {
                 .trim_matches('\'');
             if let Some(pinned) = docker_map.get(image_val) {
                 let new_line = format!("{}{} {}", " ".repeat(indent), key, pinned);
-                changes.push(new_line);
+                changes.push(new_line.clone());
+                lines.push(new_line);
                 fixed += 1;
                 continue;
             }
         }
 
         changes.push(line.to_string());
+        lines.push(line.to_string());
     }
 
-    FixResult { fixed, changes }
+    FixResult {
+        fixed,
+        changes,
+        lines,
+        warnings,
+    }
 }
 
 #[cfg(test)]
@@ -422,8 +432,57 @@ jobs:
         assert_eq!(changed.len(), 1);
         assert_eq!(changed[0].0, 6);
         assert!(changed[0].1.starts_with("- uses: actions/checkout@"));
-        assert_eq!(warnings(&r).len(), 1);
-        assert!(warnings(&r)[0].contains("unknown-org/unknown-action"));
+        assert_eq!(
+            r.warnings,
+            ["Unknown action (no auto-fix available): unknown-org/unknown-action"]
+        );
+    }
+
+    #[test]
+    fn a_file_line_that_looks_like_a_warning_is_neither_a_warning_nor_dropped() {
+        let src = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout\n      - run: |\n          ⚠️ deploy value-that-must-not-print\n";
+        let r = fix_content(src);
+        assert!(r.warnings.is_empty());
+        let changed = changed_lines(src, &r);
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].0, 4);
+        assert!(changed[0].1.starts_with("- uses: actions/checkout@"));
+        let text = fixed_text(src, &r);
+        assert!(text.contains("\n          ⚠️ deploy value-that-must-not-print\n"));
+        assert!(text.contains("- uses: actions/checkout@"));
+    }
+
+    #[test]
+    fn fix_file_writes_when_a_file_line_looks_like_a_warning() {
+        let dir =
+            std::env::temp_dir().join(format!("pipechecker_warn_lookalike_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ci.yml");
+        let input = "jobs:\n  a:\n    steps:\n      - uses: actions/checkout\n      - run: |\n          ⚠️ deploy value-that-must-not-print\n";
+        std::fs::write(&path, input).unwrap();
+        fix_file(path.to_str().unwrap(), false).unwrap();
+        let after = std::fs::read_to_string(&path).unwrap();
+        assert!(after.contains("- uses: actions/checkout@"), "{after}");
+        assert!(
+            after.contains("          ⚠️ deploy value-that-must-not-print\n"),
+            "{after}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fix_source_returns_the_text_it_read_from_before_the_write() {
+        let dir =
+            std::env::temp_dir().join(format!("pipechecker_fix_source_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ci.yml");
+        let input = "steps:\n  - uses: actions/checkout\n";
+        std::fs::write(&path, input).unwrap();
+        let (before, result) = fix_source(path.to_str().unwrap(), false).unwrap();
+        assert_eq!(before, input);
+        assert_eq!(changed_lines(&before, &result).len(), 1);
+        assert_ne!(std::fs::read_to_string(&path).unwrap(), input);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

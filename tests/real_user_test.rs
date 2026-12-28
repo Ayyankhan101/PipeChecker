@@ -1403,3 +1403,23 @@ fn fix_preview_and_fix_print_changed_lines_only() {
         assert!(text.contains("line 9: - uses: actions/checkout@"), "{text}");
     }
 }
+
+#[test]
+fn fix_preview_lists_warnings_and_never_prints_a_file_line_that_looks_like_one() {
+    let p = Proj::new();
+    p.wf(
+        "ci.yml",
+        "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    env:\n      DB_PASSWORD: value-that-must-not-print\n    steps:\n      - uses: unknown-org/unknown-action\n      - uses: actions/checkout\n      - run: |\n          ⚠️ deploy value-that-must-not-print\n",
+    );
+    let o = p.run(&["--fix", "--fix-dry-run"]);
+    let text = format!("{}{}", out(&o), err(&o));
+    assert!(
+        text.contains("Unknown action (no auto-fix available): unknown-org/unknown-action"),
+        "{text}"
+    );
+    assert!(
+        text.contains("line 10: - uses: actions/checkout@"),
+        "{text}"
+    );
+    assert!(!text.contains("value-that-must-not-print"), "{text}");
+}
