@@ -333,7 +333,9 @@ The hook stops a commit on errors and on warnings, like `--install-hook` does (a
         args: [--all]
 ```
 
-A rule can also be given another level, or be switched off, in `.pipecheckerrc.yml` (see [Configure](#configure)). The first run builds PipeChecker from source, which takes a few minutes (pre-commit installs Rust for this if it is not there).
+Many existing workflows have at least one warning, most often a missing `permissions:` block (PC014), so the first commit that touches a workflow may be stopped. Fix the warning, give the rule another level in `.pipecheckerrc.yml` (see [Configure](#configure)), or use the `args: [--all]` override above.
+
+The first run builds PipeChecker from source, which takes a few minutes (pre-commit installs Rust for this if it is not there).
 
 `pipechecker --install-hook` adds a pre-commit hook. `pipechecker --watch` re-checks on every save. `pipechecker --init --template node` writes a starter workflow (`node`, `rust`, `docker`, `gitlab-node`).
 
