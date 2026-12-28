@@ -54,6 +54,8 @@ struct Run {
     ok: bool,
     /// stdout and stderr together
     text: String,
+    /// stdout alone
+    stdout: String,
 }
 
 impl Fixture {
@@ -164,6 +166,7 @@ impl Fixture {
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)
             ),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
         }
     }
 }
@@ -563,6 +566,131 @@ fn a_branch_or_commit_ref_means_latest() {
             BODY
         );
     }
+}
+
+#[test]
+fn the_log_says_which_ref_the_action_is_used_at_before_anything_else() {
+    // a tag, a branch, a branch with a slash, a commit: the line shows the ref as given
+    for (reference, release_dir) in [
+        ("v9.9.9", "v9.9.9"),
+        ("main", "latest"),
+        ("release/v1", "latest"),
+        ("d915a31d3cb64096b97269d1c7dd6373c82e7d31", "latest"),
+    ] {
+        let fx = Fixture::new();
+        let dir = if release_dir == "latest" {
+            fx.latest_dir()
+        } else {
+            fx.tag_dir(release_dir)
+        };
+        put_asset(&dir, ASSET);
+
+        let run = fx.run(&[("ACTION_REF", reference)]);
+
+        assert!(run.ok, "ref '{reference}': {}", run.text);
+        assert_eq!(
+            run.stdout.lines().next(),
+            Some(format!("pipecheck: Action ref '{reference}'").as_str()),
+            "ref '{reference}': {}",
+            run.text
+        );
+        assert_eq!(
+            run.text.matches("Action ref").count(),
+            1,
+            "ref '{reference}': {}",
+            run.text
+        );
+    }
+}
+
+#[test]
+fn the_log_says_when_the_action_ref_is_not_set() {
+    for env in [&[][..], &[("ACTION_REF", "")][..]] {
+        let fx = Fixture::new();
+        put_asset(&fx.latest_dir(), ASSET);
+
+        let run = fx.run(env);
+
+        assert!(run.ok, "{}", run.text);
+        assert_eq!(
+            run.stdout.lines().next(),
+            Some("pipecheck: Action ref not set"),
+            "{}",
+            run.text
+        );
+        assert!(!run.text.contains("Action ref '"), "{}", run.text);
+    }
+}
+
+#[test]
+fn a_ref_with_control_characters_cannot_start_a_workflow_command() {
+    for (reference, shown) in [
+        ("v1\n::error::x", "v1::error::x"),
+        ("v1\r::warning::x", "v1::warning::x"),
+        ("a\n::set-output name=x::y\n", "a::set-output name=x::y"),
+        ("b\u{1b}[31mred\u{7}", "b[31mred"),
+        ("c\td", "cd"),
+    ] {
+        let fx = Fixture::new();
+        put_asset(&fx.latest_dir(), ASSET);
+
+        let run = fx.run(&[("ACTION_REF", reference)]);
+
+        assert!(run.ok, "ref {reference:?}: {}", run.text);
+        assert_eq!(
+            run.stdout.lines().next(),
+            Some(format!("pipecheck: Action ref '{shown}'").as_str()),
+            "ref {reference:?}: {}",
+            run.text
+        );
+        for line in run.text.lines() {
+            assert!(
+                !line.starts_with("::"),
+                "ref {reference:?}: a line that starts a workflow command: {line:?}"
+            );
+        }
+        for line in run.stdout.lines() {
+            assert!(
+                line.starts_with("pipecheck: "),
+                "ref {reference:?}: a line that does not start with the script's own prefix: {line:?}"
+            );
+        }
+        assert!(
+            !run.text.contains(['\r', '\u{1b}', '\u{7}']),
+            "ref {reference:?}: {:?}",
+            run.text
+        );
+    }
+}
+
+#[test]
+fn the_ref_line_is_the_only_new_line_in_the_log() {
+    // the whole stdout of a run on a branch, for a release with no list: the ref line, then the lines the script
+    // printed before it learned to say the ref
+    let fx = Fixture::new();
+    put_asset(&fx.latest_dir(), ASSET);
+
+    let run = fx.run(&[("ACTION_REF", "main")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert_eq!(
+        run.stdout,
+        "pipecheck: Action ref 'main'\n\
+         pipecheck: not pinned to a release tag, installing the latest release\n\
+         pipecheck: this release has no SHA256SUMS (releases before 0.7.5), the download was not verified\n\
+         pipecheck: installed pipechecker-linux-x64 (latest, not verified)\n"
+    );
+    // and a bad version still stops with its own message, after the ref line
+    let fx = Fixture::new();
+    let run = fx.run(&[("IN_VERSION", "banana"), ("ACTION_REF", "v9.9.9")]);
+    assert!(!run.ok, "{}", run.text);
+    assert_eq!(run.stdout, "pipecheck: Action ref 'v9.9.9'\n");
+    assert!(
+        run.text
+            .ends_with("pipecheck: version must look like v0.7.5, got 'banana'\n"),
+        "{}",
+        run.text
+    );
 }
 
 #[test]

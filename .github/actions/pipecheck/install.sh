@@ -28,6 +28,15 @@ ACTION_REF="${ACTION_REF:-}"
 IN_VERSION="${IN_VERSION:-}"
 RELEASES="${PIPECHECKER_RELEASE_BASE:-https://github.com/Ayyankhan101/PipeChecker/releases}"
 
+# Say which ref the Action is used at, so the log shows what the choice below saw. Printable characters only, so the
+# value cannot start a workflow command on a line of its own.
+if [ -n "$ACTION_REF" ]; then
+  REF_SHOWN=$(printf '%s' "$ACTION_REF" | tr -cd '[:print:]')
+  echo "pipecheck: Action ref '$REF_SHOWN'"
+else
+  echo "pipecheck: Action ref not set"
+fi
+
 DEST="$RUNNER_TEMP/pipechecker-bin"
 BIN="$DEST/pipechecker"
 if [ "$OS_NAME" = "Windows" ]; then BIN="$BIN.exe"; fi
