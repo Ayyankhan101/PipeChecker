@@ -133,7 +133,7 @@ rules:
   ml_secret_detection: true      # the learned detector for PC006
 ```
 
-Silence one finding where it happens with a comment on the job's line or the line above it, `# pipechecker: ignore PC011`. To adopt the tool on a project that already has findings, record them once and fail only on new ones:
+Silence one finding where it happens with a comment on the job's line or the line above it, `# pipechecker: ignore PC011`. In a GitHub Actions file, a comment on or above the first line of a step works for that whole step. To adopt the tool on a project that already has findings, record them once and fail only on new ones:
 
 ```bash
 pipechecker --all --write-baseline .pipechecker-baseline.json

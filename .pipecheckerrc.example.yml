@@ -29,3 +29,5 @@ rules:
 #     # pipechecker: ignore PC011        <- on the job's line or the comment lines directly above it
 #     build:
 # or a whole file:   # pipechecker: ignore-file PC011
+# In a GitHub Actions file the comment can also be on or directly above the first line of a step (for example above
+# "- name:"): it silences that code for the whole step.

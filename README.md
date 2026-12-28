@@ -292,7 +292,7 @@ jobs:
   build:
 ```
 
-`# pipechecker: ignore-file PC011` silences a code for the whole file. There is no "ignore everything" form on purpose.
+In a GitHub Actions file, a comment on the first line of a step, or in the comment lines directly above it (for example above `- name:`), silences that code for the whole step. `# pipechecker: ignore-file PC011` silences a code for the whole file. There is no "ignore everything" form on purpose.
 
 ### Adopt it on a project that already has findings
 
@@ -321,7 +321,7 @@ jobs:
 
 The tag after the `@` also decides which PipeChecker release the Action installs: `@v0.7.5` installs PipeChecker 0.7.5, and checks the download against the release's `SHA256SUMS` list. For the strictest setup, pin the Action to the full commit of the release (40 characters) and name the release yourself on the `with:` line, because a commit does not tell the Action which release you mean: `with: { strict: "true", version: v0.7.5 }`. You find the commit on the release's tag page on GitHub, or with `git rev-list -n 1 v0.7.5` in a clone. If you already use `@main`: PipeChecker 0.7.5 finds that line as PC031, an Info note. It does not fail your run. The Action's default output (`format: github`) shows Info notes only when you add `args: --verbose`. Change `@main` to `@v0.7.5` and the note goes away.
 
-Findings appear as annotations on the pull request (`format: github`, the default). For `diff: "true"`, check out with `fetch-depth: 0` so the base branch is there; the pull request's target is used automatically.
+Errors and warnings appear as annotations on the pull request (`format: github`, the default). Info notes are annotated only when you add `args: --verbose`; without it, the job log says how many were not shown. For `diff: "true"`, check out with `fetch-depth: 0` so the base branch is there; the pull request's target is used automatically.
 
 To run PipeChecker through the [pre-commit](https://pre-commit.com) tool, add this to `.pre-commit-config.yaml`:
 
