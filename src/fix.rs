@@ -62,7 +62,6 @@ const KNOWN_ACTIONS: &[(&str, &str)] = &[
     ),
     ("ruby/setup-ruby", "ruby/setup-ruby@v1"),
     ("erlef/setup-beam", "erlef/setup-beam@v1"),
-    ("dtolnay/rust-toolchain", "dtolnay/rust-toolchain@stable"),
     ("arduino/setup-arduino-cli", "arduino/setup-arduino-cli@v2"),
     (
         "aws-actions/amazon-ecr-login",
@@ -791,6 +790,44 @@ jobs:
                 prop_assert!(!in_block[line - 1], "line {} is inside a block", line);
             }
         }
+    }
+
+    /// A commit pin of `dtolnay/rust-toolchain` needs a `toolchain:` input that the fixer cannot add, and `@stable` is a
+    /// branch (PC031), so the action is left alone and `--fix` says so.
+    #[test]
+    fn a_bare_rust_toolchain_is_left_alone_with_a_warning() {
+        let input = "steps:\n  - uses: dtolnay/rust-toolchain\n";
+        let result = fix_content(input);
+        assert_eq!(result.fixed, 0);
+        assert_eq!(fixed_text(input, &result), input);
+        assert_eq!(
+            result.warnings,
+            ["Unknown action (no auto-fix available): dtolnay/rust-toolchain"]
+        );
+    }
+
+    /// `--fix` must not write a pin that the linter then flags as PC031 (an action that follows a branch). The
+    /// real audit runs on a one-step workflow for every target in the table, not a lookup in a list of branch names.
+    #[test]
+    fn no_pin_in_the_table_follows_a_branch() {
+        let mut flagged = Vec::new();
+        for (name, target) in KNOWN_ACTIONS {
+            let yaml = format!(
+                "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: {target}\n"
+            );
+            let result = crate::audit_content(&yaml, crate::AuditOptions::default()).unwrap();
+            if result
+                .issues
+                .iter()
+                .any(|i| i.rule_code == Some(crate::rule_codes::MOVING_ACTION_REF))
+            {
+                flagged.push(format!("{name} -> {target}"));
+            }
+        }
+        assert!(
+            flagged.is_empty(),
+            "`--fix` writes a pin the linter flags as PC031: {flagged:?}"
+        );
     }
 
     #[test]
