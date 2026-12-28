@@ -521,6 +521,11 @@ fn circleci_and_gitlab_files_keep_the_findings_a_comment_above_a_step_does_not_s
         "      # pipechecker: ignore PC006\n      - run: ./deploy.sh\n",
     );
     assert_eq!(code_lines_of(&circleci), expected(&[("PC006", 5)]));
+    // a CircleCI finding that really is inside a step: PC008 is on the `run:` line, line 9, in the span of the one step.
+    // The comment above that step (line 7) is not read as a step comment there, as before.
+    let inside = "version: 2.1\njobs:\n  build:\n    docker:\n      - image: cimg/base:stable\n    steps:\n      # pipechecker: ignore PC008\n      -\n        run: echo ${{ env.NOT_DECLARED }}\nworkflows:\n  main:\n    jobs:\n      - build\n";
+    assert_eq!(at(&muted(inside), "PC008"), [9]);
+    assert_eq!(at(inside, "PC008"), [9]);
     let original = fixture("tests/fixtures/gitlab/secrets.yml").replace("\r\n", "\n");
     let item = "    - ./deploy.sh\n";
     assert!(

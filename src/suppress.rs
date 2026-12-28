@@ -583,7 +583,8 @@ mod tests {
         assert!(original.contains(job), "the fixture has no job `deploy`");
         let src = original.replace(job, "  # pipechecker: ignore PC006\n  deploy:\n    docker:");
         let mut v = vec![found("PC006", "deploy"), found("PC011", "deploy")];
-        apply(&src, &mut v);
+        // production never turns the step rule on for these providers
+        super::apply(&src, &mut v, false);
         let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
         assert_eq!(left, ["PC011"]);
     }
@@ -599,7 +600,8 @@ mod tests {
         );
         let src = original.replace(job, "# pipechecker: ignore PC006\ndeploy_job:\n");
         let mut v = vec![found("PC006", "deploy_job"), found("PC011", "deploy_job")];
-        apply(&src, &mut v);
+        // production never turns the step rule on for these providers
+        super::apply(&src, &mut v, false);
         let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
         assert_eq!(left, ["PC011"]);
     }
@@ -682,7 +684,7 @@ mod tests {
     fn many_findings_in_one_big_job_each_get_the_answer_of_their_own_step() {
         // every second step has the comment above it; the finding of each is on its `with:` line
         let mut src = String::from("jobs:\n  build:\n    steps:\n");
-        let (mut list, mut written) = (Vec::new(), 3);
+        let (mut list, mut kept_lines, mut written) = (Vec::new(), Vec::new(), 3);
         for n in 0..300 {
             if n % 2 == 0 {
                 src.push_str("      # pipechecker: ignore PC009\n");
@@ -690,9 +692,16 @@ mod tests {
             }
             src.push_str(&format!("      - uses: a{n}\n        with:\n"));
             list.push(issue("PC009", "build", written + 2));
+            if n % 2 == 1 {
+                kept_lines.push(written + 2);
+            }
             written += 2;
         }
         let kept = left(&src, true, list);
         assert_eq!(kept.len(), 150, "the steps without a comment keep theirs");
+        assert_eq!(
+            kept, kept_lines,
+            "exactly the findings of the uncommented steps"
+        );
     }
 }
