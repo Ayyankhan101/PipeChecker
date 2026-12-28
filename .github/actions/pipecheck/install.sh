@@ -127,9 +127,31 @@ listed_hash() {
   return 1
 }
 
-# Check the download against SHA256SUMS of the same release. For a release without the list curl prints a 404
-# here; the message below says what that means. Any other curl error is shown too, so it can be told apart.
-if curl -fsSL --retry 2 -o "$SUMS" "$BASE/SHA256SUMS"; then
+# Fetch SHA256SUMS of the same release. curl is not run with -f: the HTTP status is read instead, so that "the
+# release has no list" can be told apart from every other failure. Only a list that is not there (HTTP 404) lets
+# the install go on unverified; any other failure stops it, and nothing is built from source in its place.
+no_list() {
+  echo "pipecheck: could not download SHA256SUMS ($1), not installing an unverified binary" >&2
+  exit 1
+}
+HAVE_SUMS=no
+RC=0
+CODE=$(curl -sSL --retry 2 -o "$SUMS" -w '%{http_code}' "$BASE/SHA256SUMS") || RC=$?
+CODE="${CODE: -3}"
+if [ "$RC" -eq 37 ]; then
+  : # a file:// base (tests only) and the file is not there; curl does not give an HTTP status for it
+elif [ "$RC" -ne 0 ]; then
+  no_list "curl exit $RC"
+elif [ "$CODE" = "404" ]; then
+  : # the release has no list
+elif [[ "$CODE" =~ ^2[0-9][0-9]$ ]] || { [ "$CODE" = "000" ] && [[ "$BASE" == file://* ]]; }; then
+  if [ ! -s "$SUMS" ]; then no_list "empty reply"; fi
+  HAVE_SUMS=yes
+else
+  no_list "HTTP $CODE"
+fi
+
+if [ "$HAVE_SUMS" = "yes" ]; then
   WANT=$(listed_hash) || {
     echo "pipecheck: $ASSET is not listed in SHA256SUMS" >&2
     exit 1

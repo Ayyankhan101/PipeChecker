@@ -48,8 +48,10 @@ Pin to a release tag (for example `@v0.6.9`) instead of `@main` if you want upda
 
 Releases from 0.7.5 on carry a `SHA256SUMS` file. The action downloads it with the binary and compares the SHA-256 of the binary with the line for that file.
 
+- The list is there and the hash matches: the binary is installed and the log says `verified`.
+- The release has no `SHA256SUMS` (the server answers "not found", as for releases before 0.7.5): the step goes on, and the log says `the download was not verified`.
 - The hash differs, or the file is not listed: the step fails, the binary is removed, and nothing is built from source in its place.
-- The release has no `SHA256SUMS` (releases before 0.7.5): the step goes on and the log says `the download was not verified`.
+- The list cannot be fetched for any other reason (no network, a time-out, a server error, an empty or cut-off reply): the step fails with `could not download SHA256SUMS`, and nothing is installed or built. Run the job again.
 
 The list comes from the same release, so it catches a damaged or incomplete download and a file that does not belong to the release. It is not a signature.
 

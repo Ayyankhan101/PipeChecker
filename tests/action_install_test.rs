@@ -4,10 +4,14 @@
 #![cfg(unix)]
 
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 
 const SCRIPT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -103,6 +107,8 @@ impl Fixture {
             .env("GITHUB_PATH", self.root.join("github-path"))
             .env("GITHUB_OUTPUT", self.root.join("github-output"))
             .env("CARGO_LOG", self.root.join("cargo-log"))
+            .env("no_proxy", "127.0.0.1")
+            .env("NO_PROXY", "127.0.0.1")
             .env(
                 "PIPECHECKER_RELEASE_BASE",
                 format!("file://{}/releases", self.root.display()),
@@ -587,4 +593,247 @@ fn a_failed_download_falls_back_to_cargo_install() {
         "{:?}",
         fx.installed_files()
     );
+}
+
+// ---- SHA256SUMS that cannot be fetched -------------------------------------------------------------------
+//
+// "The release has no list" (it is not there: HTTP 404, or a missing file) installs with a notice. Every other
+// failure stops the install: nothing is installed and nothing is built from source.
+
+/// Assert that the install stopped because the list could not be fetched, and left nothing behind.
+fn assert_stopped_for_the_list(fx: &Fixture, run: &Run, reason: &str) {
+    assert!(!run.ok, "{}", run.text);
+    assert!(
+        run.text.contains(&format!(
+            "could not download SHA256SUMS ({reason}), not installing an unverified binary"
+        )),
+        "{}",
+        run.text
+    );
+    assert!(!fx.bin_dir().join("pipechecker").exists());
+    assert!(
+        fx.installed_files().is_empty(),
+        "{:?}",
+        fx.installed_files()
+    );
+    assert!(
+        fx.github_path().is_empty(),
+        "the folder must not reach PATH"
+    );
+    assert!(
+        fx.cargo_calls().is_empty(),
+        "must not fall back to building from source: {}",
+        fx.cargo_calls()
+    );
+}
+
+#[test]
+fn a_sums_file_that_cannot_be_read_stops_the_install() {
+    let fx = Fixture::new();
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    // Something is at the address, but it is not a list. (curl reports a directory as an empty reply. A file
+    // with mode 000 is reported like a missing file, curl exit 37, so that case cannot be told apart.)
+    fs::create_dir_all(dir.join("SHA256SUMS")).unwrap();
+
+    let run = fx.run(&[("IN_VERSION", "v9.9.9")]);
+
+    assert_stopped_for_the_list(&fx, &run, "empty reply");
+}
+
+/// What the fake server answers for `SHA256SUMS`. The release file itself is always served.
+enum Sums {
+    Status(u16),
+    Body(&'static str),
+    /// promises 500 bytes and sends 3
+    Truncated,
+}
+
+/// A tiny HTTP server on an ephemeral local port (bound before the script starts, so there is no race).
+struct Server {
+    port: u16,
+    hits: Arc<Mutex<Vec<String>>>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+fn reply(code: u16, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {code} Reply\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+fn answer(mut stream: TcpStream, sums: &Sums, hits: &Mutex<Vec<String>>) {
+    let mut request = Vec::new();
+    let mut chunk = [0u8; 1024];
+    while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+        match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => request.extend_from_slice(&chunk[..n]),
+        }
+    }
+    let request = String::from_utf8_lossy(&request).into_owned();
+    let path = request.split_whitespace().nth(1).unwrap_or("").to_string();
+    hits.lock().unwrap().push(path.clone());
+    let text = if path.ends_with(&format!("/{ASSET}")) {
+        reply(200, BODY)
+    } else if path.ends_with("/SHA256SUMS") {
+        match sums {
+            Sums::Status(code) => reply(*code, "no\n"),
+            Sums::Body(text) => reply(200, text),
+            Sums::Truncated => {
+                "HTTP/1.1 200 Reply\r\nContent-Length: 500\r\nConnection: close\r\n\r\nabc"
+                    .to_string()
+            }
+        }
+    } else {
+        reply(404, "")
+    };
+    let _ = stream.write_all(text.as_bytes());
+}
+
+impl Server {
+    fn start(sums: Sums) -> Server {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (hits, stop) = (hits.clone(), stop.clone());
+            std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    if stop.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if let Ok(stream) = stream {
+                        answer(stream, &sums, &hits);
+                    }
+                }
+            })
+        };
+        Server {
+            port,
+            hits,
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    /// The value for `PIPECHECKER_RELEASE_BASE`.
+    fn base(&self) -> String {
+        format!("http://127.0.0.1:{}/releases", self.port)
+    }
+
+    /// How many requests ended in `name`.
+    fn requests_for(&self, name: &str) -> usize {
+        let hits = self.hits.lock().unwrap();
+        hits.iter().filter(|p| p.ends_with(name)).count()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        // wake the accept loop so it sees the flag
+        let _ = TcpStream::connect(("127.0.0.1", self.port));
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[test]
+fn an_http_404_for_the_sums_means_the_release_has_none() {
+    let fx = Fixture::new();
+    let server = Server::start(Sums::Status(404));
+
+    let run = fx.run(&[
+        ("PIPECHECKER_RELEASE_BASE", &server.base()),
+        ("IN_VERSION", "v9.9.9"),
+    ]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(
+        run.text.contains("this release has no SHA256SUMS"),
+        "{}",
+        run.text
+    );
+    assert!(run.text.contains("not verified"), "{}", run.text);
+    assert_eq!(fx.installed_files(), ["pipechecker"]);
+    assert_eq!(server.requests_for("SHA256SUMS"), 1, "a 404 is not retried");
+}
+
+#[test]
+fn an_http_500_for_the_sums_stops_the_install_after_the_retries() {
+    let fx = Fixture::new();
+    let server = Server::start(Sums::Status(500));
+
+    let run = fx.run(&[
+        ("PIPECHECKER_RELEASE_BASE", &server.base()),
+        ("IN_VERSION", "v9.9.9"),
+    ]);
+
+    assert_stopped_for_the_list(&fx, &run, "HTTP 500");
+    assert_eq!(
+        server.requests_for("SHA256SUMS"),
+        3,
+        "one try and two retries"
+    );
+}
+
+#[test]
+fn an_http_403_for_the_sums_stops_the_install() {
+    let fx = Fixture::new();
+    let server = Server::start(Sums::Status(403));
+
+    let run = fx.run(&[
+        ("PIPECHECKER_RELEASE_BASE", &server.base()),
+        ("IN_VERSION", "v9.9.9"),
+    ]);
+
+    assert_stopped_for_the_list(&fx, &run, "HTTP 403");
+    assert_eq!(server.requests_for("SHA256SUMS"), 1, "a 403 is not retried");
+}
+
+#[test]
+fn an_empty_sums_reply_stops_the_install() {
+    let fx = Fixture::new();
+    let server = Server::start(Sums::Body(""));
+
+    let run = fx.run(&[
+        ("PIPECHECKER_RELEASE_BASE", &server.base()),
+        ("IN_VERSION", "v9.9.9"),
+    ]);
+
+    assert_stopped_for_the_list(&fx, &run, "empty reply");
+}
+
+#[test]
+fn a_truncated_sums_reply_stops_the_install() {
+    let fx = Fixture::new();
+    let server = Server::start(Sums::Truncated);
+
+    let run = fx.run(&[
+        ("PIPECHECKER_RELEASE_BASE", &server.base()),
+        ("IN_VERSION", "v9.9.9"),
+    ]);
+
+    assert_stopped_for_the_list(&fx, &run, "curl exit 18");
+}
+
+#[test]
+fn a_sums_list_over_http_is_checked() {
+    let fx = Fixture::new();
+    let listed: &'static str = Box::leak(format!("{BODY_SHA256}  {ASSET}\n").into_boxed_str());
+    let server = Server::start(Sums::Body(listed));
+
+    let run = fx.run(&[
+        ("PIPECHECKER_RELEASE_BASE", &server.base()),
+        ("IN_VERSION", "v9.9.9"),
+    ]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(run.text.contains(", verified)"), "{}", run.text);
+    assert_eq!(fx.installed_files(), ["pipechecker"]);
 }
