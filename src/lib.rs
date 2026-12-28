@@ -34,6 +34,7 @@ pub mod fix;
 pub mod lines;
 pub mod models;
 pub mod parsers;
+pub mod rules;
 #[doc(hidden)]
 pub mod suppress;
 pub mod why;
@@ -100,134 +101,13 @@ fn audit_content_and_suppressed(
 
     let mut issues = Vec::new();
 
-    // Run all auditors
-    issues.extend(auditors::syntax::audit(&pipeline)?);
-
-    // DAG / cycle detection — respect config toggle
-    if options
-        .rules
-        .as_ref()
-        .map(|r| r.circular_dependencies)
-        .unwrap_or(true)
-    {
-        issues.extend(auditors::dag::audit(&pipeline)?);
-    }
-
-    // Secrets — respect config toggle
-    if options
-        .rules
-        .as_ref()
-        .map(|r| r.missing_secrets)
-        .unwrap_or(true)
-    {
-        let use_ml = options
-            .rules
-            .as_ref()
-            .map(|r| r.ml_secret_detection)
-            .unwrap_or(true);
-        issues.extend(auditors::secrets::audit_with(&pipeline, use_ml)?);
-    }
-
-    // Timeout auditor — respect config toggle
-    if options
-        .rules
-        .as_ref()
-        .map(|r| r.timeout_validation)
-        .unwrap_or(true)
-    {
-        issues.extend(auditors::timeout::audit(&pipeline)?);
-    }
-
-    // Permissions auditor — respect config toggle (GitHub Actions only)
-    if options
-        .rules
-        .as_ref()
-        .map(|r| r.permissions_check)
-        .unwrap_or(true)
-    {
-        issues.extend(auditors::permissions::audit(&pipeline)?);
-    }
-
-    // Include auditor — GitLab include: blocks (always runs for GitLab)
-    if pipeline.provider == crate::models::Provider::GitLabCI {
-        issues.extend(auditors::include::audit(&pipeline)?);
-    }
-
-    // Schema auditor — structural validation (runs after syntax, needs valid YAML)
-    if options
-        .rules
-        .as_ref()
-        .map(|r| r.schema_validation)
-        .unwrap_or(true)
-    {
-        issues.extend(auditors::schema::audit(&pipeline)?);
-    }
-
-    // Concurrency auditor — checks for cancel-in-progress (GitHub Actions only)
-    if options
-        .rules
-        .as_ref()
-        .map(|r| r.concurrency_validation)
-        .unwrap_or(true)
-    {
-        issues.extend(auditors::concurrency::audit(&pipeline)?);
-    }
-
-    // Artifacts & Cache auditor
-    if options
-        .rules
-        .as_ref()
-        .map(|r| r.artifacts_check)
-        .unwrap_or(true)
-    {
-        issues.extend(auditors::artifacts::audit(&pipeline)?);
-    }
-
-    // Script injection (PC029) — GitHub Actions only; switch it off with `PC029: off`
-    if pipeline.provider == crate::models::Provider::GitHubActions {
-        issues.extend(auditors::injection::audit(&pipeline)?);
-    }
-
-    // Checkout credentials (PC030) — GitHub Actions only, off unless `PC030: info` is set
-    if pipeline.provider == crate::models::Provider::GitHubActions {
-        issues.extend(auditors::credentials::audit(&pipeline)?);
-    }
-
-    // Matrix strategy auditor — GitHub Actions only
-    if pipeline.provider == crate::models::Provider::GitHubActions {
-        issues.extend(auditors::matrix::audit(&pipeline)?);
-    }
-
-    if options.check_docker_images {
-        // Pinning auditor — respect docker_latest_tag toggle
-        if options
-            .rules
-            .as_ref()
-            .map(|r| r.docker_latest_tag)
-            .unwrap_or(true)
-        {
-            issues.extend(auditors::pinning::audit(&pipeline)?);
+    // Run the checks of the table, in its order; the first one that fails ends the audit
+    for check in auditors::CHECKS {
+        let for_this_provider =
+            check.providers.is_empty() || check.providers.contains(&pipeline.provider);
+        if for_this_provider && (check.enabled)(&options) {
+            issues.extend((check.run)(&pipeline, &options)?);
         }
-    }
-
-    // Deprecated features auditor — respect config toggle
-    if options
-        .rules
-        .as_ref()
-        .map(|r| r.deprecated_feature_check)
-        .unwrap_or(true)
-    {
-        issues.extend(auditors::deprecated::audit(&pipeline)?);
-    }
-
-    // Cost/efficiency auditor — respect config toggle
-    if options
-        .rules
-        .as_ref()
-        .map(|r| r.cost_efficiency_check)
-        .unwrap_or(true)
-    {
-        issues.extend(auditors::cost::audit(&pipeline)?);
     }
 
     // comments in the file itself ("# pipechecker: ignore PC011") get the last word

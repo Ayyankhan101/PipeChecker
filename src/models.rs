@@ -93,12 +93,8 @@ pub mod rule_codes {
     pub const ACTION_NOT_SHA: &str = "PC032";
 
     /// Every code a finding can carry (PC024 was retired and is not reused). Config checks against this.
-    pub const ALL: &[&str] = &[
-        "PC001", "PC002", "PC003", "PC004", "PC005", "PC006", "PC007", "PC008", "PC009", "PC010",
-        "PC011", "PC012", "PC013", "PC014", "PC015", "PC016", "PC017", "PC018", "PC019", "PC020",
-        "PC021", "PC022", "PC023", "PC025", "PC026", "PC027", "PC028", "PC029", "PC030", "PC031",
-        "PC032",
-    ];
+    /// Built from [`crate::rules::RULES`], the one list of rules.
+    pub const ALL: &[&str] = &crate::rules::CODES;
 }
 
 impl Issue {
