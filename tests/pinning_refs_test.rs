@@ -161,7 +161,7 @@ fn template(name: &str) -> String {
 }
 
 #[test]
-fn the_starter_templates_follow_no_branch_and_name_no_release_branch() {
+fn no_starter_follows_a_branch_pc031_names_or_a_release_branch() {
     for name in GITHUB_STARTERS {
         let text = template(name);
         let result = audit_content(&text, AuditOptions::default()).unwrap();
@@ -184,6 +184,40 @@ fn the_starter_templates_follow_no_branch_and_name_no_release_branch() {
             path.display()
         );
     }
+}
+
+/// PC031 only knows the branches in `MOVING_REFS`, so `@v1.14.3` or `@release/v1` would pass the test above. With PC032
+/// on, the publish action of the Python starter must not be reported at all: it is pinned to a full commit.
+#[test]
+fn the_python_starter_pins_its_publish_action_to_a_full_commit() {
+    let text = template("python");
+    assert!(text.contains("pypa/gh-action-pypi-publish@"), "{text}");
+    let found = issues(
+        &text,
+        Some("rules:\n  PC032: info\n"),
+        AuditOptions::default(),
+    );
+    let loose: Vec<&str> = found
+        .iter()
+        .filter(|i| i.message.contains("pypa/gh-action-pypi-publish"))
+        .map(|i| i.message.as_str())
+        .collect();
+    assert!(loose.is_empty(), "{loose:?}");
+    // the same audit does see a loose ref, so the check above is not blind
+    let loose_text = text.replace(
+        "gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086",
+        "gh-action-pypi-publish@v1.14.3",
+    );
+    let found = issues(
+        &loose_text,
+        Some("rules:\n  PC032: info\n"),
+        AuditOptions::default(),
+    );
+    assert!(
+        found.iter().any(|i| i.rule_code == Some("PC032")
+            && i.message.contains("gh-action-pypi-publish@v1.14.3")),
+        "{found:?}"
+    );
 }
 
 #[test]
