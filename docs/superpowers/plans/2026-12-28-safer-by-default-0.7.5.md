@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** PipeChecker 0.7.5 stops printing file contents in the fix preview, points out actions that follow a branch, and makes its own GitHub Action and install paths follow the advice the tool gives.
+**Goal:** PipeChecker 0.7.5 stops printing file contents in the fix preview, points out actions that follow a branch, makes its own GitHub Action and install paths follow the advice the tool gives, puts findings on the right line, and tidies how rules and the library are wired.
 
-**Architecture:** Four independent changes on `develop`, each with its own tests, then one release. No new dependency, no change to the secret detector, and no change to any finding an existing rule produces (text, level or line).
+**Architecture:** Eight changes on `develop`, each with its own tests and review, then one release. No new dependency and no change to the secret detector's scores. Until Task 5 no existing finding changes; Task 5 changes the line of step-level findings and nothing else about them; Task 6 must leave the output byte-identical.
 
 **Tech Stack:** Rust 2021 (clap, serde_yaml_ng, regex), bash for the composite Action, GitHub Actions workflows, pre-commit's `rust` hook language.
 
@@ -18,31 +18,27 @@
 | C2 | The project's own Action is installed from a moving branch and fetches an unverified, unversioned binary | `README.md:309` says `pipecheck@main`; `action.yml` downloads `releases/latest` with no checksum; no Windows ARM64 mapping | 0.7.5 |
 | A1 | An action that follows a branch passes every rule | PC009 fires only when there is no `@` at all (`src/auditors/pinning.rs:107`); 0.7.4 on the README snippet reports no pinning finding | 0.7.5 |
 | A3 | No entry for the pre-commit framework | no `.pre-commit-hooks.yaml`; `--install-hook` covers one local repository | 0.7.5 |
-| C3 | Findings get their line by text search, so several point at the wrong line | `find_job_line(job, "uses")` returns the job's first `uses:` for every step; `.max(1)` in `src/gui_report.rs:349` shows `L1` | 0.7.6 |
-| C4 | Rules are wired by a hand-written if-chain with two switch styles | `src/lib.rs:100-235` | 0.7.7 |
-| C5 | Library users compile the terminal UI, dashboard and file watcher; no release profile | `Cargo.toml` has no `[features]` and no `[profile.release]` | 0.7.7 |
+| C3 | Findings get their line by text search, so several point at the wrong line | `find_job_line(job, "uses")` returns the job's first `uses:` for every step; `.max(1)` in `src/gui_report.rs:349` shows `L1` | 0.7.5 |
+| C4 | Rules are wired by a hand-written if-chain with two switch styles | `src/lib.rs:100-235` | 0.7.5 |
+| C5 | Library users compile the terminal UI, dashboard and file watcher; no release profile | `Cargo.toml` has no `[features]` and no `[profile.release]` | 0.7.5 |
 
-## Release sequence
+## Release
 
-Version numbers are sequential from the published 0.7.4. Each release is one pull request `develop` → `main`, merged only after the user names it, then an annotated tag. 0.7.5 carries four of the seven findings; the work is not finished until 0.7.7.
+One release, 0.7.5, the next number after the published 0.7.4. It carries all seven findings. The first version of this plan spread them over 0.7.5, 0.7.6 and 0.7.7; on 2026-12-28 the user asked for "a released new version with all of the things that we discussed to add in it", so Tasks 5 to 8 were added and the release became Task 9.
 
-- **0.7.5, this plan:** C1, C2, A1, A3.
-- **0.7.6, own plan written when 0.7.5 is out:** C3. Findings carry the line of their own step (PC009 included); the dashboard's `L1` bug goes away. The line change is announced, because an ignore comment placed above a finding's old line stops matching.
-- **0.7.7, own plan written when 0.7.6 is out:** C4 and C5. Gate: the JSON output for every file under `tests/fixtures` is byte-identical before and after.
+Left out, with the reason:
 
-Held out, with the reason:
-
-- **Trusted publishing** (no stored `NPM_TOKEN` / `CARGO_TOKEN`): the user has to register the repository as a publisher on npmjs.com and crates.io first. A mistake breaks publishing. Offered after 0.7.5.
-- **Fresh real-file exam for the secret detector:** needs the user's yes for a crawl.
-- **More CI providers, editor integration:** only if asked.
+- **Trusted publishing** (no stored `NPM_TOKEN` / `CARGO_TOKEN`): the user has to register the repository as a publisher on npmjs.com and crates.io with their own logins.
+- **Fresh real-file exam for the secret detector:** it is a crawl of public files and changes nothing in the program. The user's approval covers commit, push and release, not a crawl.
+- **More CI providers, editor integration:** agreed as "only if users ask".
 
 ## Global Constraints
 
-- Work on `develop`. Never commit to `main`. Do not push, open a pull request, merge or tag without the step in Task 5 that says so.
+- Work on `develop`. Never commit to `main`. Only Task 9 pushes, opens the pull request, merges and tags.
 - No new crate dependency. `cargo deny` and `cargo audit` stay clean.
-- `src/ml/*`, `src/auditors/secret_model.rs`, `src/auditors/trees.rs` and `src/auditors/secrets.rs` are not edited. PC006 scores do not change.
-- Existing findings do not move: PC009 keeps its text, level and line. Only the new rules use the new line lookup.
-- No existing test is deleted or loosened. A test that counts findings, or embedded sample data that lists them, may gain the new PC031 findings; the report names each such change.
+- `src/ml/*`, `src/auditors/secret_model.rs` and `src/auditors/trees.rs` are not edited. `src/auditors/secrets.rs` is edited only in Task 5, and only where a finding's line is looked up. PC006 scores and verdicts do not change.
+- Tasks 1 to 4: existing findings do not move (PC009 keeps its text, level and line). Task 5 changes the line of step-level findings, PC009 included, and nothing else about them.
+- No existing test is deleted or loosened, with three named exceptions, each listed in the task's report: a test that counts findings, or embedded sample data that lists them, may gain the new PC031 findings; Task 5 corrects an expected line that described the old wrong line; Task 5 removes `find_job_value_line` (added in Task 2) together with that helper's own tests.
 - Test values must not look like real credentials (GitHub push protection blocks token-shaped strings). Use plain words such as `value-that-must-not-print`.
 - `cargo fmt -- --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass at the end of every task.
 - One build or test job at a time on this laptop.
@@ -56,6 +52,9 @@ Held out, with the reason:
 3. A short commit such as `@a1b2c3d` is not a full pin: it gets PC032 when PC032 is on, and never PC031. (Task 2)
 4. The Action is pinned to a commit or a branch, not a tag: it installs the latest release and says so. `version: 0.7.5` without the `v` works; `version: banana` stops with a clear message. (Task 3)
 5. `SHA256SUMS` exists but does not list the downloaded file, or lists a different hash: the Action fails and does not fall back to building from source. (Task 3)
+6. A job-level ignore comment keeps working after lines move; a comment right above the offending step now works too. (Task 5)
+7. A script line that starts with `uses:` or `image:` inside `run: |` is script text: `--fix` neither rewrites it nor reports it. (Task 8)
+8. The library builds with `default-features = false` and pulls none of clap, ratatui, crossterm, notify. (Task 7)
 
 ---
 
@@ -482,7 +481,341 @@ Expected: the hook fails and names the missing job. Replace the file with a vali
 
 ---
 
-### Task 5: Release 0.7.5
+### Task 5: A finding carries the line of its own step
+
+**Files:**
+- Create: `src/lines.rs` (pure functions over the source text; `pub mod lines;` in `src/lib.rs`, `#[doc(hidden)]`)
+- Modify: `src/models.rs` (four `Pipeline` methods; remove `find_job_value_line` from Task 2)
+- Modify: `src/auditors/pinning.rs`, `deprecated.rs`, `injection.rs`, `artifacts.rs`, `credentials.rs`, `secrets.rs` (location lookups only)
+- Modify: `src/gui_report.rs` only if a test shows it still needs it
+- Test: `src/lines.rs` unit tests; `tests/step_lines_test.rs` (new)
+
+**Scope:** GitHub Actions only. GitLab CI and CircleCI findings keep exactly the lines they have today. For another provider each new method returns what its call site computes today: `step_line` returns `find_job_line(job_id, key)`, `step_entry_line` and `job_entry_line` return `find_job_line(job_id, parent)`, and `top_entry_line` returns `(0, 0)` (today's `find_line("  KEY")` never matches). If a check that runs for other providers passes a different hint today (`artifacts.rs` passes `"uses:"`), keep that exact call for the non-GitHub branch.
+
+**Why the old lookup is wrong:** `find_job_line(job, "uses")` looks for a line whose text starts with `uses:`. A step written `- uses: x` starts with `- `, so it never matches, and every step of the job gets the same line. `find_line("  KEY")` for a workflow-level `env:` entry can never match (the line is trimmed first), so those findings have line 0 and the dashboard shows `L1`.
+
+**Interfaces (`src/lines.rs`):**
+
+```rust
+/// 1-based (first, last) line of each item of the `steps:` list of job `job_id`, in order.
+/// Empty when the job, or a block-style `steps:` list in it, cannot be found.
+pub fn step_spans(source: &str, job_id: &str) -> Vec<(usize, usize)>;
+
+/// 1-based (line, column) of the first line in `first..=last` that is the key `key`
+/// (the line's text, after an optional `- `, starts with `key:`).
+pub fn key_in(source: &str, first: usize, last: usize, key: &str) -> Option<(usize, usize)>;
+
+/// Like `key_in`, for `key` nested one level under `parent:` inside `first..=last`
+/// (an entry of `env:` or `with:`): more indented than `parent`, before the block of `parent` ends.
+pub fn entry_in(source: &str, first: usize, last: usize, parent: &str, key: &str) -> Option<(usize, usize)>;
+```
+
+Rules for `step_spans`: the job's header line is found with `job_header` (added to `src/models.rs` by Task 2's fix round): under the top-level `jobs:` key, at the indent of its first child, never by the first matching line in the file (a trigger `on: release:`, an `outputs:` key or a `workflow_dispatch` input can carry the job's name). Move `job_header` into `src/lines.rs`. For GitHub Actions `find_job_line` uses it too, so job-level findings of such files land on the job; other providers keep today's search. Inside it, `steps:` is the first line at any deeper indent whose text is exactly `steps:` (a trailing comment is allowed). The list's items are the following lines whose first non-space text is `- ` (or a lone `-`) at one same indent, the indent of the first such line; an item ends on the line before the next item, and the list ends at the first non-blank, non-comment line indented less than the items. Blank and comment lines never start or end an item. Lines inside a block scalar are more indented than the items, so `- uses: fake` inside `run: |` is not an item. `steps: [...]` on one line gives an empty result.
+
+**Interfaces (`Pipeline`, `src/models.rs`):**
+
+```rust
+/// Line of `key:` in step `step_index` (0-based) of job `job_id`; if the step has no such key, the step's first line.
+/// Falls back to `find_job_line(job_id, key)` when the provider is not GitHub Actions or the number of step
+/// spans differs from the number of parsed steps of that job.
+pub fn step_line(&self, job_id: &str, step_index: usize, key: &str) -> (usize, usize);
+
+/// Line of the entry `key` under `parent:` (`env` or `with`) in that step; falls back to `step_line(job_id, step_index, parent)`.
+pub fn step_entry_line(&self, job_id: &str, step_index: usize, parent: &str, key: &str) -> (usize, usize);
+
+/// Line of the entry `key` under the job's own `parent:` block (not inside its steps); falls back to `find_job_line(job_id, parent)`.
+pub fn job_entry_line(&self, job_id: &str, parent: &str, key: &str) -> (usize, usize);
+
+/// Line of the entry `key` under the top-level `parent:` block. GitHub Actions: falls back to the line of `parent:`.
+/// Other providers: `(0, 0)`, as today.
+pub fn top_entry_line(&self, parent: &str, key: &str) -> (usize, usize);
+```
+
+**Call sites to move** (each loop over `job.steps` becomes `.iter().enumerate()`):
+
+| File | Today | Becomes |
+|---|---|---|
+| `pinning.rs` PC009 (both), PC031, PC032 for a step | `find_job_line(job, "uses")` / `find_job_value_line` | `step_line(job, i, "uses")` |
+| `pinning.rs` PC031, PC032 for a job-level `uses:` | `find_job_value_line` | `find_job_line(job, "uses")` |
+| `deprecated.rs:80,96` | `find_job_line(job, "run")` | `step_line(job, i, "run")` |
+| `deprecated.rs:118`, `artifacts.rs:20,44`, `secrets.rs:998` (PC023) | `find_job_line(job, "uses")` or `"uses:"` | `step_line(job, i, "uses")` |
+| `injection.rs:112` | `find_job_line(job, field)` | `step_line(job, i, field)` |
+| `credentials.rs:120` (PC030) | `find_job_line(job, "steps")` | `step_line(job, i, "uses")` of the checkout step it reports |
+| `secrets.rs:295` | `find_line("  KEY")` | `top_entry_line("env", key)` |
+| `secrets.rs:334` | `find_job_line(job, "env")` | `job_entry_line(job, "env", key)` |
+| `secrets.rs:363` | `find_job_line(job, "env")` | `step_entry_line(job, i, "env", key)` |
+| `secrets.rs:389,404` | `find_job_line(job, "run")` | `step_line(job, i, "run")` |
+| `secrets.rs:430` | `find_job_line(job, "with")` | `step_entry_line(job, i, "with", k)` |
+| `secrets.rs:543,557` (nested `with` values) | `find_job_line(job, "with")` | `step_line(job, i, "with")` (pass the step index down) |
+
+`find_job_value_line` has no caller left: delete it and its tests.
+
+**`secrets.rs` is edited for locations only.** The diff there may touch nothing but the `let (line, col) = ...` lines, the loop headers that gain an index, and the parameter that carries the step index. `hardcoded_secret_verdict`, the filters and the thresholds are not touched. `tests/ml_secret_test.rs` and `tests/secrets_test.rs` prove the scores and the verdicts are the same.
+
+- [ ] **Step 1: Write the failing tests**
+
+`src/lines.rs` unit tests, one per rule above: a workflow with `on: release:` and a job named `release` (the job's steps, and a job-level PC011, are found on the job, not on the trigger); three plain steps; a step whose first key is `name:`; blank and comment lines between steps; a `run: |` block holding `- uses: fake`; `steps: [{uses: a/b}]` gives empty; a second job with its own steps; Windows line endings; a job id that is a prefix of another (`build` and `build-docs`); `entry_in` finds `KEY:` under `env:` and does not find the same key name under a later `with:`.
+
+`tests/step_lines_test.rs`, with a helper `at(yaml, code) -> Vec<usize>` (lines of the findings with that code, sorted; default config applied):
+
+```rust
+const WF: &str = "\
+on: push
+env:
+  TOP_PASSWORD: K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      JOB_PASSWORD: K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge
+    steps:
+      - uses: actions/checkout@v4
+      # a comment between steps
+
+      - name: second
+        uses: owner/unpinned
+        with:
+          registry: ghcr.io
+          password: K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge
+      - run: |
+          echo one
+          - uses: fake/step
+        env:
+          STEP_PASSWORD: K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge
+      - uses: owner/tool@main
+";
+```
+
+(`K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge` is the value `tests/ml_secret_test.rs` already uses. Checked with 0.7.4 on this exact file: all four are flagged, scores 0.95 to 0.96, and today's lines are 0, 7, 15 and 7.)
+
+- `at(WF, "PC009") == [14]`
+- `at(WF, "PC031") == [23]`
+- `at(WF, "PC006") == [3, 8, 17, 22]`
+- through the dashboard's report (`gui_report::build_report`, called the way its own tests call it): the PC006 finding for `TOP_PASSWORD` has line 3, where the dashboard showed `L1`
+- the same file with `\r\n` endings gives the same lines
+- a flow-style job (`steps: [{uses: owner/unpinned}]`) still reports PC009 with a line inside the file (`>= 1`), and does not panic
+- a GitLab fixture and a CircleCI fixture from `tests/fixtures`: the full list of `(code, line)` is the same as on the commit before this task. Record the expected lists in the test from a run on the base commit.
+- a property test (`proptest` is a dev-dependency): for 1 to 8 steps `- uses: owner/aN` (no version), the PC009 lines are strictly increasing and line `k` of the file holds `owner/a{k}`.
+- a job-level `# pipechecker: ignore PC009` comment still silences every PC009 of that job, and a comment placed directly above the offending step now silences that step's finding.
+
+- [ ] **Step 2: Run them and see them fail**
+
+Run: `cargo test --test step_lines_test 2>&1 | tail -20`
+Expected: the line assertions fail (today: the job header line, or 0).
+
+- [ ] **Step 3: Implement `src/lines.rs`, the four `Pipeline` methods, and move the call sites**
+
+- [ ] **Step 4: Run the whole suite**
+
+Run: `cargo test 2>&1 | grep -E "^test result|FAILED|panicked"`
+Expected: every line `ok`. A test that expected the old line of a step-level finding gets the real line; list each one in the report with the old and the new value. No message, level or count changes.
+
+- [ ] **Step 5: Compare against the base on real files**
+
+With the release binary of the base commit and of this commit, dump `--format json` for every file under `tests/fixtures` and under `~/PipeChecker-Samples` (if it exists) into two scratch folders. Per file, take the findings without their `line` and `column`, sort both lists, and compare: they are identical (same findings, same text; the printed order may differ where it depends on the line). List how many findings changed line, and check 10 of them by eye against the file: the new line holds the thing the finding is about.
+
+- [ ] **Step 6: Run the dashboard tests** (they read finding lines)
+
+Run: the commands of the `dashboard` job in `.github/workflows/ci.yml`. Correct an expected line only if it was the old wrong one; list it.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add -A src tests
+git commit -m "fix: a finding about a step, or about one env or with entry, carries that line and not the job's"
+```
+
+---
+
+### Task 6: One table for the rules and one for the checks
+
+**Files:**
+- Create: `src/rules.rs` (`pub mod rules;` in `src/lib.rs`)
+- Modify: `src/lib.rs:95-235` (the if-chain becomes a loop), `src/auditors/mod.rs`
+- Modify: `src/models.rs` (`rule_codes::ALL`), `src/config.rs` (`OFF_BY_DEFAULT`, the unknown-code message), `src/main.rs:250` (message)
+- Test: `tests/rule_table_test.rs` (new)
+
+**Interfaces:**
+
+```rust
+// src/rules.rs
+pub struct RuleInfo {
+    pub code: &'static str,
+    /// The rule's short name, as `--explain` shows it.
+    pub title: &'static str,
+    /// Left out of the results until the config gives the code a level.
+    pub off_by_default: bool,
+}
+/// Every rule a finding can carry, in code order. PC024 is retired and absent.
+pub const RULES: &[RuleInfo];
+pub fn rule(code: &str) -> Option<&'static RuleInfo>;
+/// "PC001 to PC032, without PC024": built from RULES for error messages.
+pub fn known_codes_text() -> String;
+
+// src/auditors/mod.rs
+pub struct Check {
+    pub name: &'static str,
+    /// Providers it runs for; empty means all.
+    pub providers: &'static [Provider],
+    pub enabled: fn(&AuditOptions) -> bool,
+    pub run: fn(&Pipeline, &AuditOptions) -> Result<Vec<Issue>>,
+}
+/// The checks `audit_content` runs, in this order.
+pub const CHECKS: &[Check];
+```
+
+- `CHECKS` lists today's checks in today's order with today's conditions, one row each: syntax, dag, secrets, timeout, permissions, include (GitLab), schema, concurrency, artifacts, injection (GitHub), credentials (GitHub), matrix (GitHub), pinning, deprecated, cost. `audit_content_and_suppressed` becomes a loop over it. The run-history path (PC025) stays as it is.
+- `rule_codes::ALL` and `config::OFF_BY_DEFAULT` keep their names and types and are built from `RULES` (a `const` loop, or a `static` built once). The two "known codes" messages come from `known_codes_text()`.
+- `title` is taken from the heading each rule has in `src/explain.rs` today.
+- The two config styles (`timeout_validation: false` and `PC011: off`) both keep working exactly as today. This task does not merge them.
+
+**Gate, fixed before the change:** the output is byte-identical. Before the first edit, build the release binary and dump, for every file under `tests/fixtures` and `~/PipeChecker-Samples` (if it exists): `--format json`, `--format sarif`, and `--format json --no-pinning`, plus `--format json` with a config that sets `timeout_validation: false`, `PC011: off` and `PC032: info`. Take the "before" dumps twice and `diff -r` them first: they must already be identical (checked on 0.7.4: JSON and SARIF carry no time). After the change, the same dumps are identical byte for byte (`diff -r` prints nothing).
+
+- [ ] **Step 1: Write the failing tests** in `tests/rule_table_test.rs`
+
+- `RULES` codes are unique, sorted, all of the form `PC` + three digits, and do not contain `PC024`.
+- `rule_codes::ALL` equals the codes of `RULES`; `OFF_BY_DEFAULT` equals the codes with `off_by_default` (`PC007`, `PC030`, `PC032`).
+- `known_codes_text() == "PC001 to PC032, without PC024"`.
+- Every `RULES` code has an `--explain` entry, and its `title` is that entry's heading.
+- Every `rule_code` on a finding from any file under `tests/fixtures` is in `RULES`.
+- `CHECKS` names, in order, are exactly the fifteen above.
+- A config with an unknown code is refused and the message contains `known_codes_text()`.
+
+- [ ] **Step 2: Take the "before" dumps**, then run the tests and see them fail (no `rules` module).
+
+- [ ] **Step 3: Implement.**
+
+- [ ] **Step 4: Run the suite, then the gate**
+
+Run: `cargo test 2>&1 | grep -E "^test result|FAILED|panicked"`, then the "after" dumps and `diff -r before after`.
+Expected: all `ok`; `diff` prints nothing. If it prints anything, the task is not done.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A src tests
+git commit -m "refactor: one table lists the rules and one the checks; output unchanged"
+```
+
+---
+
+### Task 7: The library builds without the apps; release profile
+
+**Files:**
+- Modify: `Cargo.toml` (`[features]`, optional dependencies, `[[bin]]` and `[[example]]` `required-features`, `[profile.release]`)
+- Modify: `src/lib.rs` (module gates), `src/why/mod.rs` (`student` gate)
+- Modify: `.github/workflows/ci.yml` (`lint` job: two more commands)
+- Modify: `README.md` or `docs/PACKAGE_README.md` (one short "as a library" note), the crate docs at the top of `src/lib.rs`
+
+**Design:**
+
+- One feature, `app`, on by default: `default = ["app"]`, `app = ["dep:clap", "dep:ratatui", "dep:crossterm", "dep:notify"]`. Those four dependencies become `optional = true`.
+- Behind `#[cfg(feature = "app")]`: the modules `gui`, `gui_ops`, `gui_proof`, `gui_report`, `hack`, `tui`, and `why::student` (its 2.1 MB weights serve only the dashboard's Try it tab). `artifact_trace` and `graph_dump` stay in the core (`why::model` uses `graph_dump::fnv1a`).
+- `[[bin]] name = "pipechecker"` gets `required-features = ["app"]`; so does every example or test target that uses a gated module (`examples/values_report.rs`, `tests/tui_test.rs`, and any other the compiler names).
+- With default features nothing changes for anyone: `cargo install pipechecker`, the npm binary and `cargo test` build exactly what they build today.
+- A library user writes `pipechecker = { version = "0.7.5", default-features = false }` and compiles serde, serde_yaml_ng, serde_json, petgraph, thiserror and regex only.
+
+**Release profile, decided by measurement fixed here:** measure the size of `target/release/pipechecker` on this Mac and the wall time of `pipechecker ~/PipeChecker-Samples --format json > /dev/null` (median of 5 runs) at three settings: (a) today, (b) `strip = true`, (c) `strip = true`, `lto = "thin"`, `codegen-units = 1`. Keep `strip = true` if (b) is at least 5% smaller than (a). Keep the `lto` and `codegen-units` pair only if (c) is at least 5% smaller than (b) and not slower than (a) by more than 5%. `panic` is not changed. Write the three sizes and times into the CHANGELOG entry.
+
+- [ ] **Step 1: Write the failing check**
+
+Run: `cargo check --lib --no-default-features 2>&1 | tail -5`
+Expected today: it builds everything (there is no feature yet), so first add the feature list with nothing gated and see `cargo tree -e normal --no-default-features | grep -c -E "ratatui|crossterm|notify|clap"` print a number above 0.
+
+- [ ] **Step 2: Implement the feature and the gates**
+
+- [ ] **Step 3: Verify**
+
+```bash
+cargo check --lib --no-default-features
+cargo clippy --lib --no-default-features -- -D warnings
+cargo tree -e normal --no-default-features | grep -c -E "ratatui|crossterm|notify|clap"    # expected: 0
+cargo test --lib --no-default-features 2>&1 | grep -E "^test result|FAILED"
+cargo test 2>&1 | grep -E "^test result|FAILED|panicked"                                   # default features: as before
+cargo doc --no-deps --document-private-items
+```
+
+- [ ] **Step 4: Measure and set the release profile** as described; then `node tests/release_smoke.mjs target/release/pipechecker <version in Cargo.toml>` passes.
+
+- [ ] **Step 5: Check the package the registry will build**
+
+Run: `cargo package --locked --allow-dirty 2>&1 | tail -5`
+Expected: `Verifying pipechecker ...` then `Finished`. (It builds the packed crate with default features, so a missing file or a wrong gate shows here and not after the tag.)
+
+- [ ] **Step 6: CI and the note.** Add the two `--no-default-features` commands (`cargo check --lib`, `cargo clippy --lib ... -D warnings`) to the `lint` job in `ci.yml`. Add `cargo build --release --locked` as a step of the `test` matrix job, so a release-profile or feature-gate failure shows on the pull request on all three systems and not after the tag. Write the library note.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add -A Cargo.toml Cargo.lock src .github/workflows/ci.yml README.md docs/PACKAGE_README.md
+git commit -m "build: the library builds without the terminal UI, dashboard and watcher (feature app, on by default); release profile"
+```
+
+---
+
+### Task 8: The fixer leaves script text alone
+
+**Files:**
+- Modify: `src/fix.rs` (`fix_content`)
+- Test: `src/fix.rs` unit tests
+
+**Why:** `fix_content` treats every line whose text starts with `uses:`, `image:` or `container:` as a workflow key, also inside a `run: |` block. There it rewrites script text, or prints it in an "Unknown action" warning. Found by the Task 1 review; it is older than this plan.
+
+**Behaviour:** a line that opens a block scalar is one whose text, after an optional `- `, is `key:` followed by `|` or `>`, then optional `+`, `-` and one digit in any order, then nothing but an optional comment. Its key column is the line's indent, plus 2 when the line starts with `- `. Every following line that is blank, or indented more than the key column, is the scalar's content, up to the first non-blank line that is not. `fix_content` copies content lines unchanged: no fix, no warning, not counted. A plain multi-line value with no `|` or `>` is not handled; say so in the doc comment.
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn text_inside_a_block_scalar_is_never_fixed_or_reported() {
+    let src = "jobs:\n  build:\n    steps:\n      - run: |\n          uses: actions/checkout\n          image: node:latest\n          uses: unknown-org/unknown-action\n\n          container: node:latest\n        env:\n          A: b\n      - uses: actions/checkout\n";
+    let r = fix_content(src);
+    assert_eq!(r.fixed, 1);
+    assert!(r.warnings.is_empty());
+    assert_eq!(changed_lines(src, &r).iter().map(|c| c.0).collect::<Vec<_>>(), [12]);
+}
+
+#[test]
+fn block_scalar_forms_are_all_recognised() {
+    for opener in ["run: |", "run: >", "run: |-", "run: >+", "run: |2", "run: |-2", "run: | # note", "script: |"] {
+        let src = format!("job:\n  {opener}\n    uses: actions/checkout\n  image: node:latest\n");
+        let r = fix_content(&src);
+        assert_eq!(r.fixed, 1, "{opener}");
+        assert_eq!(changed_lines(&src, &r).iter().map(|c| c.0).collect::<Vec<_>>(), [4], "{opener}");
+    }
+}
+
+#[test]
+fn a_value_that_only_contains_a_pipe_does_not_open_a_block() {
+    let src = "steps:\n  - run: echo a | cat\n  - uses: actions/checkout\n";
+    assert_eq!(changed_lines(src, &fix_content(src)).iter().map(|c| c.0).collect::<Vec<_>>(), [3]);
+}
+```
+
+- [ ] **Step 2: Run them and see them fail**
+
+Run: `cargo test --lib fix:: 2>&1 | tail -12`
+Expected: the first two fail (`fixed` is 3 or more, warnings not empty).
+
+- [ ] **Step 3: Implement** in `fix_content`. `lines` keeps one entry per input line.
+
+- [ ] **Step 4: Run the tests**
+
+Run: `cargo test --lib fix:: && cargo test --test coverage_tests fix && cargo test --test real_user_test`
+Expected: all pass.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/fix.rs
+git commit -m "fix: --fix leaves text inside a block scalar alone (a script line that starts with uses: is not an action)"
+```
+
+---
+
+### Task 9: Release 0.7.5
+
+The controller runs this task. The user said on 2026-12-28: "Don't ask for my clarification for push, commit or release. Do it. You have the approval. Just make sure you have done checking and testing the right way." So the push, the pull request, the merge, the tag and the publish go ahead once Steps 2 and 3 are clean.
 
 **Files:**
 - Modify: `CHANGELOG.md`
@@ -491,37 +824,46 @@ Expected: the hook fails and names the missing job. Replace the file with a vali
 
 `## [0.7.5] - <release date>` with a two-line summary, then:
 
-- A first paragraph for people already using the Action: on `pipecheck@main` they get the new install script as soon as this is merged, and a PC031 note on that line once 0.7.5 is out; nothing fails because of it.
-- Fixed (C1). Added (PC031 with its measured volume, PC032, the Action's `version` input and output and its checksum check, `SHA256SUMS`, the pre-commit entry). Changed (install instructions name a release; this repository's own workflows pin `dtolnay/rust-toolchain` to a commit).
+- A first paragraph, "If you already use PipeChecker", with what can look different after the update:
+  - Findings about a step, or about one `env:` or `with:` entry, now carry that line. An ignore comment placed above a finding's old line no longer matches, so that finding comes back (a Warning then fails a `--strict` run). A comment on the job, or `ignore-file`, is not affected.
+  - PC031 is new and on by default at Info level. It never fails a run. People on `pipecheck@main` see it on that line.
+  - On `pipecheck@main` the new install script is in use as soon as this is merged.
+  - Library users: `FixResult` has two more public fields (`lines`, `warnings`); code that builds it by hand needs them. The terminal UI, dashboard and file watcher are now behind the default feature `app`.
+- Fixed: the fix preview (C1), the block-scalar fix (Task 8), the line of step-level findings and the dashboard's `L1` (C3).
+- Added: PC031 with its measured volume, PC032, the Action's `version` input and output and its checksum check, `SHA256SUMS`, the pre-commit entry, the `app` feature.
+- Changed: install instructions name a release; this repository's workflows pin `dtolnay/rust-toolchain` to a commit; the rule and check tables (no change in output); the release profile, with the three measured sizes and times.
 - The Rattle note now under Unreleased moves into this section under a heading that says it is in the repository only, not in the program.
-- Limits: a checksum published beside the binary shows a damaged or partly swapped download, not a compromised release; PC031 matches a fixed list of branch names; PC009 still reports the job's first `uses:` line (fixed in 0.7.6).
+- Limits: a checksum published beside the binary shows a damaged or partly swapped download, not a compromised release; PC031 matches a fixed list of branch names; real step lines are for GitHub Actions only, GitLab CI and CircleCI findings keep the lines they had; `--fix` still prints the `uses:` value of an action it does not know.
 
 - [ ] **Step 2: Full local check, one command at a time**
 
 ```bash
 cargo fmt -- --check
 cargo clippy --all-targets -- -D warnings
+cargo clippy --lib --no-default-features -- -D warnings
 cargo test
 cargo doc --no-deps --document-private-items
+cargo build --release --locked
+cargo package --locked
 ```
 
-Then the dashboard tests as CI runs them, and `cargo package --list | grep -E "docs_pin|action_install|pre-commit"` (expected: no output).
+Then the dashboard tests as CI runs them, `node tests/release_smoke.mjs target/release/pipechecker 0.7.5`, `target/release/pipechecker .github/workflows` (no error, no PC031), and `cargo package --list | grep -E "docs_pin|action_install|pre-commit"` (expected: no output).
 
 - [ ] **Step 3: Independent review**
 
-The reviewer agent reads `git diff origin/main...develop`. Fix what it finds that is real; re-run Step 2. Then the checker agent does the final read-only pass.
+The whole-branch review reads `git diff origin/main...develop` together with the ledger's deferred items. Fix what is real in one wave; re-run Step 2. Then the checker agent's final read-only pass, then the advisor.
 
 - [ ] **Step 4: Push and open the pull request**
 
-`git push origin develop`, then `gh pr create --base main --head develop --title "Release 0.7.5: safer by default"`. Wait for every check, the three-system `action` job included.
+`git push origin develop`, then `gh pr create --base main --head develop --title "Release 0.7.5: safer by default"`. Wait for every check, the three-system `action` job and the release build included. A red check is fixed on `develop` and pushed again; nothing is merged red.
 
-- [ ] **Step 5: Ask the user once, for the merge and the tag together**
+- [ ] **Step 5: Merge**
 
-Name the pull request by number. Say that the tag publishes 0.7.5 to npm and crates.io, and that a crates.io version cannot be removed or replaced afterwards. Do not merge or tag without the answer.
+`gh pr merge <number> --merge`. If the tool refuses the merge, do not retry and do not go around it: tell the user the pull request number and that it is ready.
 
 - [ ] **Step 6: Tag and publish**
 
-After the merge: `git fetch origin`, annotated tag `v0.7.5` on the merge commit, `git push origin v0.7.5`. Watch the Release workflow to the end.
+`git fetch origin`, annotated tag `v0.7.5` on the merge commit of `main`, `git push origin v0.7.5`. Watch the Release workflow to the end. If a job fails after the tag, report it with the log; do not move or delete the tag without the user.
 
 - [ ] **Step 7: Verify what was published**
 
@@ -531,4 +873,4 @@ After the merge: `git fetch origin`, annotated tag `v0.7.5` on the merge commit,
 - `gh workflow run action-smoke.yml --ref main`, then watch it: green on all three systems.
 - `pre-commit try-repo https://github.com/Ayyankhan101/PipeChecker pipechecker --ref v0.7.5 --all-files` in the scratch repository behaves as in Task 4.
 
-- [ ] **Step 8: Bring `develop` level with `main`** if the project's usual flow needs it, update the memory notes (released version, what is stale on this Mac), and write the 0.7.6 plan.
+- [ ] **Step 8: Bring `develop` level with `main`** if the project's usual flow needs it, and update the memory notes (released version, what is stale on this Mac, what stayed out and why).
