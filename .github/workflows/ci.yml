@@ -89,8 +89,9 @@ jobs:
           PYEOF
 
   # Runs the GitHub Action exactly as a user's workflow would: prebuilt binary download, then a real check.
-  # On all three systems, because the install step checks the download with a different tool on each
-  # (sha256sum on Linux and in Git Bash on Windows, shasum on macOS).
+  # On Linux and Windows here. The install step checks the download with sha256sum, or with shasum where that is
+  # missing (it says which in the log), and Git Bash on Windows is its own case. macOS runners queue, so that
+  # system runs the same steps in macos.yml (the job `action` there; tests/action_install_test.rs keeps them equal).
   action:
     name: Action (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -98,7 +99,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - name: Check a valid file
@@ -128,10 +129,12 @@ jobs:
         shell: bash
         env:
           GOT: ${{ steps.named.outputs.version }}
+          VERIFIED: ${{ steps.named.outputs.verified }}
         run: |
           set -euo pipefail
           test "$GOT" = "v0.7.4"
-          pipechecker --version | grep -F "0.7.4"
+          test "$VERIFIED" = "false"
+          test "$(pipechecker --version)" = "pipechecker 0.7.4"
 
   # Starts the real `pipechecker gui` and drives the dashboard page in headless Chromium (tests/ui). Linux only: the
   # page and its server are the same on every system, and the Rust tests already run on all three.

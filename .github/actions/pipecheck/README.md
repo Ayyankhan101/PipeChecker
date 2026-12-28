@@ -37,6 +37,9 @@ Pin to a release tag (for example `@v0.6.9`) instead of `@main` if you want upda
 | Output | Description |
 |--------|-------------|
 | `version` | The release that was installed: a tag such as `v0.7.5`, or `latest` |
+| `verified` | `true` if the download was checked against the release's `SHA256SUMS`, `false` if it was not (a release without that file, or built from source) |
+
+Use `verified` when a later step must not go on with an unchecked binary: `if: steps.<id>.outputs.verified != 'true'`.
 
 ## Which release is installed
 
@@ -44,12 +47,14 @@ Pin to a release tag (for example `@v0.6.9`) instead of `@main` if you want upda
 2. Otherwise the tag the action is used at: `uses: ...pipecheck@v0.7.5` installs release `v0.7.5`.
 3. Otherwise (a branch or a commit) the latest release. The log says so: `not pinned to a release tag, installing the latest release`.
 
+If you pin the action to a full commit (`@<40 characters>`), also set `version`, for example `version: v0.7.5`. Otherwise the commit tells the action nothing about a release, and the latest release is installed.
+
 ## Checksums
 
 Releases from 0.7.5 on carry a `SHA256SUMS` file. The action downloads it with the binary and compares the SHA-256 of the binary with the line for that file.
 
-- The list is there and the hash matches: the binary is installed and the log says `verified`.
-- The release has no `SHA256SUMS` (the server answers "not found", as for releases before 0.7.5): the step goes on, and the log says `the download was not verified`.
+- The list is there and the hash matches: the binary is installed and the log says `verified` (and which tool checked it, `sha256sum` or `shasum`). The `verified` output is `true`.
+- The release has no `SHA256SUMS` (the server answers "not found", as for releases before 0.7.5): the step goes on, the log says `the download was not verified`, and the `verified` output is `false`.
 - The hash differs, or the file is not listed: the step fails, the binary is removed, and nothing is built from source in its place.
 - The list cannot be fetched for any other reason (no network, a time-out, a server error, an empty or cut-off reply): the step fails with `could not download SHA256SUMS`, and nothing is installed or built. Run the job again.
 

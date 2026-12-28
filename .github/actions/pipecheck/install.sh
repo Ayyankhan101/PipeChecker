@@ -11,6 +11,10 @@
 #   ACTION_REF              github.action_ref (a tag when the Action is used as `...@v0.7.5`)
 #   IN_VERSION              the `version` input, empty when not given
 #   PIPECHECKER_RELEASE_BASE  tests only: replaces https://github.com/Ayyankhan101/PipeChecker/releases
+#                             (action.yml sets it to an empty string, which means the default)
+#
+# Every curl call starts with -q, so a ~/.curlrc on the runner (for example one with --fail or a proxy) cannot
+# change what the script relies on, and has a time limit, so a stalled server cannot hold the job.
 #
 # Written for bash 3.2 (macOS) as well as bash 5: no empty arrays, no ${var,,}.
 set -euo pipefail
@@ -81,6 +85,7 @@ build_from_source() {
     cargo install pipechecker --locked
   fi
   echo "version=$LABEL" >> "$GITHUB_OUTPUT"
+  echo "verified=false" >> "$GITHUB_OUTPUT"
   echo "pipecheck: installed pipechecker built from source ($LABEL)"
 }
 
@@ -91,24 +96,33 @@ fi
 
 mkdir -p "$DEST"
 
-if ! curl -fsSL --retry 2 -o "$PART" "$BASE/$ASSET"; then
+if ! curl -q -fsSL --connect-timeout 15 --max-time 300 --retry 2 -o "$PART" "$BASE/$ASSET"; then
   rm -f "$PART"
   build_from_source "could not download $ASSET"
   exit 0
+fi
+
+# Which tool hashes the download: sha256sum, else shasum (a macOS runner may have only that one).
+if command -v sha256sum > /dev/null 2>&1; then
+  HASH_TOOL=sha256sum
+elif command -v shasum > /dev/null 2>&1; then
+  HASH_TOOL=shasum
+else
+  HASH_TOOL=""
 fi
 
 # The hash of a file, lower case. The file goes in on stdin: given by name, sha256sum on Windows would write
 # a backslash in front of the hash, because the path of RUNNER_TEMP contains backslashes.
 sha256_of() {
   local line
-  if command -v sha256sum > /dev/null 2>&1; then
-    line=$(sha256sum < "$1")
-  elif command -v shasum > /dev/null 2>&1; then
-    line=$(shasum -a 256 < "$1")
-  else
-    echo "pipecheck: neither sha256sum nor shasum was found, so the download cannot be checked" >&2
-    return 1
-  fi
+  case "$HASH_TOOL" in
+    sha256sum) line=$(sha256sum < "$1") ;;
+    shasum)    line=$(shasum -a 256 < "$1") ;;
+    *)
+      echo "pipecheck: neither sha256sum nor shasum was found, so the download cannot be checked" >&2
+      return 1
+      ;;
+  esac
   printf '%s\n' "${line%% *}" | tr 'A-F' 'a-f'
 }
 
@@ -136,10 +150,10 @@ no_list() {
 }
 HAVE_SUMS=no
 RC=0
-CODE=$(curl -sSL --retry 2 -o "$SUMS" -w '%{http_code}' "$BASE/SHA256SUMS") || RC=$?
+CODE=$(curl -q -sSL --connect-timeout 15 --max-time 60 --retry 2 -o "$SUMS" -w '%{http_code}' "$BASE/SHA256SUMS") || RC=$?
 CODE="${CODE: -3}"
-if [ "$RC" -eq 37 ]; then
-  : # a file:// base (tests only) and the file is not there; curl does not give an HTTP status for it
+if [ "$RC" -eq 37 ] && [[ "$BASE" == file://* ]]; then
+  : # a file:// base (tests only) and the file is not there; curl gives no HTTP status for it
 elif [ "$RC" -ne 0 ]; then
   no_list "curl exit $RC"
 elif [ "$CODE" = "404" ]; then
@@ -161,6 +175,7 @@ if [ "$HAVE_SUMS" = "yes" ]; then
     echo "pipecheck: checksum mismatch for $ASSET" >&2
     exit 1
   fi
+  echo "pipecheck: checked with $HASH_TOOL"
   STATE="verified"
 else
   echo "pipecheck: this release has no SHA256SUMS (releases before 0.7.5), the download was not verified"
@@ -172,4 +187,9 @@ chmod +x "$PART"
 mv -f "$PART" "$BIN"
 echo "$DEST" >> "$GITHUB_PATH"
 echo "version=$LABEL" >> "$GITHUB_OUTPUT"
+if [ "$STATE" = "verified" ]; then
+  echo "verified=true" >> "$GITHUB_OUTPUT"
+else
+  echo "verified=false" >> "$GITHUB_OUTPUT"
+fi
 echo "pipecheck: installed $ASSET ($LABEL, $STATE)"

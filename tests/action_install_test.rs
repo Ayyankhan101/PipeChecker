@@ -1,6 +1,7 @@
 //! The GitHub Action's install script (`.github/actions/pipecheck/install.sh`), run against a fake
-//! release folder on disk. `curl` reads `file://` URLs, so nothing here touches the network.
-//! A fake `cargo` is always first on `PATH`, so `cargo install` can never really run.
+//! release on this machine: a folder read through `file://` URLs, and for the HTTP cases a tiny server on a
+//! loopback port. Nothing here reaches the internet. A fake `cargo` is always first on `PATH`, so
+//! `cargo install` can never really run.
 #![cfg(unix)]
 
 use std::fs;
@@ -12,6 +13,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 const SCRIPT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -23,6 +25,24 @@ const BODY: &str = "#!/bin/sh\necho pipechecker 9.9.9\n";
 const BODY_SHA256: &str = "a6e333d895399ad19b5230740e6d9aacbb1c3e973461656465f84f9941e61409";
 
 const ASSET: &str = "pipechecker-linux-x64";
+
+const ACTION_YML: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/.github/actions/pipecheck/action.yml"
+);
+const CI_YML: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.github/workflows/ci.yml");
+const MACOS_YML: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.github/workflows/macos.yml");
+
+/// A `curl` that logs its arguments to `$CURL_LOG`, then fails (`FAKE_ALL_EXIT`), or fails only for the
+/// list (`FAKE_SUMS_EXIT`), or calls the real one (`$REAL_CURL`).
+const FAKE_CURL: &str = r#"#!/bin/sh
+echo "$@" >> "$CURL_LOG"
+case "$*" in
+  *SHA256SUMS*) [ -z "${FAKE_SUMS_EXIT:-}" ] || exit "$FAKE_SUMS_EXIT" ;;
+esac
+[ -z "${FAKE_ALL_EXIT:-}" ] || exit "$FAKE_ALL_EXIT"
+exec "$REAL_CURL" "$@"
+"#;
 
 /// A throwaway folder with a fake release tree and the files the Action's step would see.
 struct Fixture {
@@ -81,6 +101,22 @@ impl Fixture {
         fs::read_to_string(self.root.join("cargo-log")).unwrap_or_default()
     }
 
+    /// Put a fake `curl` first on `PATH` (see `FAKE_CURL`).
+    fn fake_curl(&self) {
+        let curl = self.root.join("fakebin/curl");
+        fs::write(&curl, FAKE_CURL).unwrap();
+        fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// The arguments of every `curl` call the script made, one line each (needs `fake_curl`).
+    fn curl_calls(&self) -> Vec<String> {
+        fs::read_to_string(self.root.join("curl-log"))
+            .unwrap_or_default()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
     /// Everything in the folder the binary is installed into (empty if it was never made).
     fn installed_files(&self) -> Vec<String> {
         match fs::read_dir(self.bin_dir()) {
@@ -107,6 +143,8 @@ impl Fixture {
             .env("GITHUB_PATH", self.root.join("github-path"))
             .env("GITHUB_OUTPUT", self.root.join("github-output"))
             .env("CARGO_LOG", self.root.join("cargo-log"))
+            .env("CURL_LOG", self.root.join("curl-log"))
+            .env("REAL_CURL", find_tool("curl"))
             .env("no_proxy", "127.0.0.1")
             .env("NO_PROXY", "127.0.0.1")
             .env(
@@ -171,7 +209,12 @@ fn a_matching_checksum_installs_and_says_verified() {
         "GITHUB_PATH: {}",
         fx.github_path()
     );
-    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=true\n");
+    assert!(
+        run.text.contains("pipecheck: checked with "),
+        "the log names the tool that checked: {}",
+        run.text
+    );
     let installed = fx.bin_dir().join("pipechecker");
     assert_eq!(fs::read_to_string(&installed).unwrap(), BODY);
     assert_ne!(
@@ -196,25 +239,36 @@ fn find_tool(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("{name} is not on PATH"))
 }
 
-#[test]
-fn shasum_is_used_when_sha256sum_is_missing() {
-    let fx = Fixture::new();
+/// A folder with only the tools the script needs (no hash tool), to use as the whole `PATH`.
+fn minimal_path(fx: &Fixture) -> PathBuf {
     let tools = fx.root.join("tools");
     fs::create_dir_all(&tools).unwrap();
-    // A PATH with only what the script needs, and no sha256sum (macOS runners may not have it).
     for name in ["bash", "curl", "tr", "mkdir", "rm", "mv", "chmod"] {
         std::os::unix::fs::symlink(find_tool(name), tools.join(name)).unwrap();
     }
+    tools
+}
+
+/// Put an executable `name` with the given script text into `dir`.
+fn put_tool(dir: &Path, name: &str, script: &str) {
+    let tool = dir.join(name);
+    fs::write(&tool, script).unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn shasum_is_used_when_sha256sum_is_missing() {
+    let fx = Fixture::new();
+    // A PATH with no sha256sum (macOS runners may not have it).
+    let tools = minimal_path(&fx);
     // A stand-in that only answers to `shasum -a 256` and prints a hash the real file does not have: if
     // the install passes, this tool was the one asked.
     let sentinel = "5".repeat(64);
-    let shasum = tools.join("shasum");
-    fs::write(
-        &shasum,
-        format!("#!/bin/sh\n[ \"$1 $2\" = \"-a 256\" ] || exit 1\necho \"{sentinel}  -\"\n"),
-    )
-    .unwrap();
-    fs::set_permissions(&shasum, fs::Permissions::from_mode(0o755)).unwrap();
+    put_tool(
+        &tools,
+        "shasum",
+        &format!("#!/bin/sh\n[ \"$1 $2\" = \"-a 256\" ] || exit 1\necho \"{sentinel}  -\"\n"),
+    );
     let dir = fx.tag_dir("v9.9.9");
     put_asset(&dir, ASSET);
     put_sums(&dir, &[format!("{sentinel}  {ASSET}")]);
@@ -223,16 +277,48 @@ fn shasum_is_used_when_sha256sum_is_missing() {
 
     assert!(run.ok, "{}", run.text);
     assert!(run.text.contains(", verified)"), "{}", run.text);
+    assert!(
+        run.text.contains("pipecheck: checked with shasum"),
+        "{}",
+        run.text
+    );
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=true\n");
+}
+
+#[test]
+fn sha256sum_is_preferred_when_both_tools_exist() {
+    let fx = Fixture::new();
+    let tools = minimal_path(&fx);
+    // Two stand-ins that print different hashes; only the one in the list can pass.
+    let (first, second) = ("5".repeat(64), "6".repeat(64));
+    put_tool(
+        &tools,
+        "sha256sum",
+        &format!("#!/bin/sh\necho \"{first}  -\"\n"),
+    );
+    put_tool(
+        &tools,
+        "shasum",
+        &format!("#!/bin/sh\necho \"{second}  -\"\n"),
+    );
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    put_sums(&dir, &[format!("{first}  {ASSET}")]);
+
+    let run = fx.run(&[("PATH", tools.to_str().unwrap()), ("IN_VERSION", "v9.9.9")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(
+        run.text.contains("pipecheck: checked with sha256sum"),
+        "{}",
+        run.text
+    );
 }
 
 #[test]
 fn a_missing_hash_tool_stops_the_install() {
     let fx = Fixture::new();
-    let tools = fx.root.join("tools");
-    fs::create_dir_all(&tools).unwrap();
-    for name in ["bash", "curl", "tr", "mkdir", "rm", "mv", "chmod"] {
-        std::os::unix::fs::symlink(find_tool(name), tools.join(name)).unwrap();
-    }
+    let tools = minimal_path(&fx);
     let dir = fx.tag_dir("v9.9.9");
     put_asset(&dir, ASSET);
     put_sums(&dir, &[format!("{BODY_SHA256}  {ASSET}")]);
@@ -263,6 +349,7 @@ fn a_binary_mode_line_with_a_star_is_accepted() {
 
     assert!(run.ok, "{}", run.text);
     assert!(run.text.contains(", verified)"), "{}", run.text);
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=true\n");
 }
 
 #[test]
@@ -291,6 +378,7 @@ fn a_wrong_checksum_fails_and_leaves_no_binary() {
         fx.github_path().is_empty(),
         "the folder must not reach PATH"
     );
+    assert!(fx.github_output().is_empty(), "{}", fx.github_output());
     assert!(
         fx.cargo_calls().is_empty(),
         "a bad checksum must never fall back to building from source: {}",
@@ -342,6 +430,7 @@ fn an_asset_missing_from_the_list_fails() {
         fx.installed_files()
     );
     assert!(fx.cargo_calls().is_empty(), "{}", fx.cargo_calls());
+    assert!(fx.github_output().is_empty(), "{}", fx.github_output());
 }
 
 #[test]
@@ -380,6 +469,7 @@ fn the_asset_is_found_among_other_lines() {
 
     assert!(run.ok, "{}", run.text);
     assert!(run.text.contains(", verified)"), "{}", run.text);
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=true\n");
 }
 
 #[test]
@@ -400,7 +490,7 @@ fn a_release_without_sums_installs_and_says_not_verified() {
         fs::read_to_string(fx.bin_dir().join("pipechecker")).unwrap(),
         BODY
     );
-    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=false\n");
     assert_eq!(
         fx.installed_files(),
         ["pipechecker"],
@@ -417,7 +507,7 @@ fn the_version_input_wins_over_the_ref_and_accepts_no_v() {
 
     assert!(run.ok, "{}", run.text);
     assert!(run.text.contains("(v9.9.9, "), "{}", run.text);
-    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=false\n");
     assert!(!run.text.contains("not pinned"), "{}", run.text);
 }
 
@@ -429,7 +519,7 @@ fn a_tag_ref_is_used_when_no_version_is_given() {
     let run = fx.run(&[("ACTION_REF", "v9.9.9")]);
 
     assert!(run.ok, "{}", run.text);
-    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=false\n");
     assert!(!run.text.contains("not pinned"), "{}", run.text);
 }
 
@@ -441,7 +531,7 @@ fn an_empty_version_input_counts_as_not_given() {
     let run = fx.run(&[("IN_VERSION", ""), ("ACTION_REF", "v9.9.9")]);
 
     assert!(run.ok, "{}", run.text);
-    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=false\n");
 }
 
 #[test]
@@ -463,10 +553,10 @@ fn a_branch_or_commit_ref_means_latest() {
             "ref '{reference}': {}",
             run.text
         );
-        assert!(
-            fx.github_output().lines().any(|l| l == "version=latest"),
-            "ref '{reference}': {}",
-            fx.github_output()
+        assert_eq!(
+            fx.github_output(),
+            "version=latest\nverified=false\n",
+            "ref '{reference}'"
         );
         assert_eq!(
             fs::read_to_string(fx.bin_dir().join("pipechecker")).unwrap(),
@@ -549,6 +639,11 @@ fn every_platform_gets_its_own_asset_and_file_name() {
             run.text
         );
         assert_eq!(fx.installed_files(), [installed], "{os}-{arch}");
+        assert_eq!(
+            fx.github_output(),
+            "version=v9.9.9\nverified=true\n",
+            "{os}-{arch}"
+        );
     }
 }
 
@@ -569,7 +664,7 @@ fn no_asset_for_the_platform_falls_back_to_cargo_install_with_the_version() {
         fx.cargo_calls(),
         "install pipechecker --locked --version 9.9.9\n"
     );
-    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=false\n");
     assert!(
         fx.installed_files().is_empty(),
         "{:?}",
@@ -587,7 +682,7 @@ fn a_failed_download_falls_back_to_cargo_install() {
 
     assert!(run.ok, "{}", run.text);
     assert_eq!(fx.cargo_calls(), "install pipechecker --locked\n");
-    assert!(fx.github_output().lines().any(|l| l == "version=latest"));
+    assert_eq!(fx.github_output(), "version=latest\nverified=false\n");
     assert!(
         fx.installed_files().is_empty(),
         "{:?}",
@@ -620,6 +715,7 @@ fn assert_stopped_for_the_list(fx: &Fixture, run: &Run, reason: &str) {
         fx.github_path().is_empty(),
         "the folder must not reach PATH"
     );
+    assert!(fx.github_output().is_empty(), "{}", fx.github_output());
     assert!(
         fx.cargo_calls().is_empty(),
         "must not fall back to building from source: {}",
@@ -665,6 +761,8 @@ fn reply(code: u16, body: &str) -> String {
 }
 
 fn answer(mut stream: TcpStream, sums: &Sums, hits: &Mutex<Vec<String>>) {
+    // a client that connects and says nothing must not hold the test (or the server's drop) forever
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
     let mut request = Vec::new();
     let mut chunk = [0u8; 1024];
     while !request.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -761,6 +859,7 @@ fn an_http_404_for_the_sums_means_the_release_has_none() {
     );
     assert!(run.text.contains("not verified"), "{}", run.text);
     assert_eq!(fx.installed_files(), ["pipechecker"]);
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=false\n");
     assert_eq!(server.requests_for("SHA256SUMS"), 1, "a 404 is not retried");
 }
 
@@ -835,5 +934,176 @@ fn a_sums_list_over_http_is_checked() {
 
     assert!(run.ok, "{}", run.text);
     assert!(run.text.contains(", verified)"), "{}", run.text);
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=true\n");
     assert_eq!(fx.installed_files(), ["pipechecker"]);
+}
+
+// ---- how curl is called, and what the Action's files say --------------------------------------------------
+
+#[test]
+fn every_curl_call_ignores_curlrc_and_is_bounded() {
+    let fx = Fixture::new();
+    fx.fake_curl();
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    put_sums(&dir, &[format!("{BODY_SHA256}  {ASSET}")]);
+
+    let run = fx.run(&[("IN_VERSION", "v9.9.9")]);
+
+    assert!(run.ok, "{}", run.text);
+    let calls = fx.curl_calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    for call in &calls {
+        assert!(call.starts_with("-q "), "-q must come first: {call}");
+        assert!(call.contains("--connect-timeout 15"), "{call}");
+        assert!(call.contains("--retry 2"), "{call}");
+    }
+    assert!(calls[0].contains("--max-time 300"), "{}", calls[0]);
+    assert!(calls[0].ends_with(&format!("/{ASSET}")), "{}", calls[0]);
+    assert!(calls[1].contains("--max-time 60"), "{}", calls[1]);
+    assert!(calls[1].ends_with("/SHA256SUMS"), "{}", calls[1]);
+}
+
+#[test]
+fn a_curlrc_with_fail_does_not_change_the_release_has_no_list_path() {
+    let fx = Fixture::new();
+    let home = fx.root.join("home");
+    fs::create_dir_all(&home).unwrap();
+    // with --fail curl would turn the 404 for the list into an error
+    fs::write(home.join(".curlrc"), "--fail\n").unwrap();
+    let server = Server::start(Sums::Status(404));
+
+    let run = fx.run(&[
+        ("PIPECHECKER_RELEASE_BASE", &server.base()),
+        ("HOME", home.to_str().unwrap()),
+        ("CURL_HOME", home.to_str().unwrap()),
+        ("IN_VERSION", "v9.9.9"),
+    ]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(run.text.contains("not verified"), "{}", run.text);
+    assert_eq!(fx.github_output(), "version=v9.9.9\nverified=false\n");
+}
+
+#[test]
+fn curl_exit_37_only_means_missing_for_a_file_base() {
+    let fx = Fixture::new();
+    fx.fake_curl();
+    let server = Server::start(Sums::Status(404));
+
+    // Over HTTP, exit 37 is not "the release has no list": it is any other failure.
+    let run = fx.run(&[
+        ("PIPECHECKER_RELEASE_BASE", &server.base()),
+        ("FAKE_SUMS_EXIT", "37"),
+        ("IN_VERSION", "v9.9.9"),
+    ]);
+
+    assert_stopped_for_the_list(&fx, &run, "curl exit 37");
+}
+
+#[test]
+fn an_empty_release_base_means_the_real_release_url() {
+    for (reference, want) in [
+        (
+            "",
+            "https://github.com/Ayyankhan101/PipeChecker/releases/latest/download/pipechecker-linux-x64",
+        ),
+        (
+            "v9.9.9",
+            "https://github.com/Ayyankhan101/PipeChecker/releases/download/v9.9.9/pipechecker-linux-x64",
+        ),
+    ] {
+        let fx = Fixture::new();
+        fx.fake_curl();
+
+        // The fake curl fails every call, so nothing leaves this machine; the script falls back to the fake cargo.
+        let run = fx.run(&[
+            ("PIPECHECKER_RELEASE_BASE", ""),
+            ("ACTION_REF", reference),
+            ("FAKE_ALL_EXIT", "1"),
+        ]);
+
+        assert!(run.ok, "ref '{reference}': {}", run.text);
+        let calls = fx.curl_calls();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert!(calls[0].ends_with(want), "ref '{reference}': {}", calls[0]);
+    }
+}
+
+#[test]
+fn action_yml_clears_the_release_base_and_passes_values_through_env() {
+    let doc: serde_yaml::Value =
+        serde_yaml::from_str(&fs::read_to_string(ACTION_YML).unwrap()).unwrap();
+    let steps = doc["runs"]["steps"].as_sequence().unwrap();
+    let install = steps
+        .iter()
+        .find(|step| step["id"].as_str() == Some("install"))
+        .expect("the install step has id: install");
+
+    // A job-level `env:` or GITHUB_ENV must not be able to point the download somewhere else.
+    assert_eq!(
+        install["env"]["PIPECHECKER_RELEASE_BASE"].as_str(),
+        Some(""),
+        "the install step must set PIPECHECKER_RELEASE_BASE to an empty string"
+    );
+    for name in ["ACTION_REF", "ACTION_PATH", "IN_VERSION"] {
+        assert!(
+            install["env"][name].as_str().unwrap().starts_with("${{"),
+            "{name} comes from a context, through env:"
+        );
+    }
+    let run = install["run"].as_str().unwrap();
+    assert!(!run.contains("${{"), "no expression inside the script text");
+    // Both results of the install are outputs of the Action.
+    for output in ["version", "verified"] {
+        assert_eq!(
+            doc["outputs"][output]["value"].as_str(),
+            Some(format!("${{{{ steps.install.outputs.{output} }}}}").as_str()),
+            "output {output}"
+        );
+    }
+}
+
+#[test]
+fn the_macos_action_job_runs_the_same_steps_as_the_ci_one() {
+    let ci: serde_yaml::Value = serde_yaml::from_str(&fs::read_to_string(CI_YML).unwrap()).unwrap();
+    let macos: serde_yaml::Value =
+        serde_yaml::from_str(&fs::read_to_string(MACOS_YML).unwrap()).unwrap();
+
+    // macOS runners queue, so that system is tested in macos.yml, not on every push.
+    let systems: Vec<&str> = ci["jobs"]["action"]["strategy"]["matrix"]["os"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|os| os.as_str().unwrap())
+        .collect();
+    assert_eq!(systems, ["ubuntu-latest", "windows-latest"]);
+    assert_eq!(
+        macos["jobs"]["action"]["runs-on"].as_str(),
+        Some("macos-15")
+    );
+    assert_eq!(
+        macos["jobs"]["action"]["name"].as_str(),
+        Some("macOS Action")
+    );
+    assert!(macos["jobs"]["action"]["timeout-minutes"].is_number());
+    assert_eq!(
+        ci["jobs"]["action"]["steps"], macos["jobs"]["action"]["steps"],
+        "the two copies of the steps must stay the same"
+    );
+}
+
+#[test]
+fn a_silent_connection_does_not_hang_the_test_server() {
+    let server = Server::start(Sums::Status(404));
+    let _silent = TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(server);
+        let _ = done.send(());
+    });
+    assert!(
+        finished.recv_timeout(Duration::from_secs(30)).is_ok(),
+        "the server did not stop while a client was connected and silent"
+    );
 }

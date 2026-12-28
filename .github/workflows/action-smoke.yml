@@ -3,7 +3,8 @@ name: Action smoke test
 # Run by hand after a release is published: Actions tab, "Action smoke test", Run workflow.
 # It uses the Action the way a user does, pinned to the release tag, and checks that the tag it
 # is pinned to is the release it installed. This is the only test of a real tag-pinned use.
-# The tag below (and the two strings in the last step) must be the release just published.
+# The tag below (and the version strings in the last step) must be the release just published. The last step
+# also requires the download to have been verified, which only a release with a SHA256SUMS can be.
 on:
   workflow_dispatch:
 
@@ -28,4 +29,9 @@ jobs:
       - shell: bash
         env:
           GOT: ${{ steps.pc.outputs.version }}
-        run: test "$GOT" = "v0.7.5" && pipechecker --version | grep -F "0.7.5"
+          VERIFIED: ${{ steps.pc.outputs.verified }}
+        run: |
+          set -euo pipefail
+          test "$GOT" = "v0.7.5"
+          test "$VERIFIED" = "true"
+          test "$(pipechecker --version)" = "pipechecker 0.7.5"
