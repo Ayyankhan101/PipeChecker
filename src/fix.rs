@@ -234,24 +234,22 @@ fn value_after_key(text: &str) -> Option<&str> {
 }
 
 /// When `line` opens a block scalar, the column its content must be indented beyond; otherwise `None`.
-/// An opener is `key: |`, `key: >-`, `key: |2` and the like with an optional `- ` in front, or a list item that
-/// is the scalar itself (`- |`). The column is that of the key, or of the `-` for `- |`.
+/// An opener is `key: |`, `key: >-`, `key: |2` and the like with any number of `- ` in front, or a list item that
+/// is the scalar itself (`- |`). The column is that of the key, or of the innermost `-` for `- |`.
 fn block_scalar_column(line: &str) -> Option<usize> {
     let line = line.trim_end();
-    let indent = leading_spaces(line);
-    let text = &line[indent..];
-    let opens = |value: Option<&str>| value.is_some_and(is_block_header);
-    match text.strip_prefix("- ") {
-        None => opens(value_after_key(text)).then_some(indent),
-        Some(item) => {
-            let item = item.trim_start_matches(' ');
-            if is_block_header(item) {
-                Some(indent)
-            } else {
-                opens(value_after_key(item)).then(|| line.len() - item.len())
-            }
-        }
+    let mut item = &line[leading_spaces(line)..];
+    let mut dash = None;
+    while let Some(rest) = item.strip_prefix("- ") {
+        dash = Some(line.len() - item.len());
+        item = rest.trim_start_matches(' ');
     }
+    if is_block_header(item) {
+        return dash;
+    }
+    value_after_key(item)
+        .is_some_and(is_block_header)
+        .then(|| line.len() - item.len())
 }
 
 /// Attempt to auto-fix workflow content
@@ -665,6 +663,20 @@ jobs:
         // a `- |` item ends at the next `-` of the same list
         let src = "script:\n  - |\n    echo one\n  - uses: actions/checkout\n";
         assert_eq!(changed_numbers(src), [4]);
+    }
+
+    #[test]
+    fn a_block_scalar_in_a_nested_list_is_recognised_too() {
+        // `- - |`: the script text is content, and the next `-` of the inner list ends it
+        let src = "script:\n  - - |\n      uses: actions/checkout\n      image: node:latest\n    - uses: actions/checkout\n";
+        let r = fix_content(src);
+        assert!(r.warnings.is_empty());
+        assert_eq!(changed_numbers(src), [5]);
+        // `- - run: |`: the key sits after both dashes, so a sibling key at that column is not content
+        let src = "a:\n  - - run: |\n        x\n      uses: actions/checkout\n";
+        assert_eq!(changed_numbers(src), [4]);
+        assert_eq!(block_scalar_column("  - - |"), Some(4));
+        assert_eq!(block_scalar_column("  - - run: |"), Some(6));
     }
 
     #[test]
