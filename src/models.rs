@@ -251,8 +251,9 @@ impl Pipeline {
     /// text, after an optional `- `, starts with `key:` and holds `value`. Use it where the same value can appear
     /// more than once in a job (the same action in two steps), counting the earlier repeats for `occurrence`.
     ///
-    /// `value` must stand alone on the line: `owner/tool@main` does not match inside `owner/tool@main-x`. Falls back
-    /// to [`Pipeline::find_job_line`] when no line matches.
+    /// The job's block is the one under the top-level `jobs:` key, so a trigger or an input with the same name as the
+    /// job does not take its place. `value` must stand alone on the line: `owner/tool@main` does not match inside
+    /// `owner/tool@main-x`. Falls back to [`Pipeline::find_job_line`] when no line matches.
     pub fn find_job_value_line(
         &self,
         job_id: &str,
@@ -260,14 +261,9 @@ impl Pipeline {
         value: &str,
         occurrence: usize,
     ) -> (usize, usize) {
-        // the job's own header line, found the way `find_job_line` finds it
-        let prefix = format!("{job_id}:");
-        let header = self.source.lines().enumerate().find_map(|(idx, line)| {
-            let trimmed = line.trim_start();
-            let rest = trimmed.strip_prefix(&prefix)?;
-            (rest.is_empty() || rest.starts_with(char::is_whitespace))
-                .then_some((idx, line.len() - trimmed.len()))
-        });
+        // the job's header line under `jobs:`; a file without one is searched the way `find_job_line` searches
+        let header =
+            job_header(&self.source, job_id).or_else(|| first_line_named(&self.source, job_id));
 
         if let Some((job_idx, job_indent)) = header {
             let mut seen = 0;
@@ -296,6 +292,62 @@ impl Pipeline {
         }
         self.find_job_line(job_id, key)
     }
+}
+
+/// Where a job starts in a workflow's text: the 0-based index and the indent of its header line (`build:`, `"build":`
+/// or `'build':`) directly under the top-level `jobs:` key.
+///
+/// The job indent is the indent of the first line after `jobs:`; only a line at exactly that indent counts, so a key
+/// of the same name deeper down (an `outputs:` entry, a `with:` input) or above `jobs:` (a trigger such as
+/// `release:`, a `workflow_dispatch` input) is never taken for the job. The search ends at the next top-level key.
+/// `None` when there is no top-level `jobs:` or no such job under it (a flow-style `jobs: {..}`, for example).
+fn job_header(source: &str, job_id: &str) -> Option<(usize, usize)> {
+    let mut lines = source.lines().enumerate().filter(|(_, line)| {
+        let trimmed = line.trim_start();
+        !trimmed.is_empty() && !trimmed.starts_with('#')
+    });
+    lines.find(|(_, line)| {
+        line.strip_prefix("jobs:")
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+    })?;
+    let names = [
+        job_id.to_string(),
+        format!("\"{job_id}\""),
+        format!("'{job_id}'"),
+    ];
+    let mut job_indent = None;
+    for (idx, line) in lines {
+        let trimmed = line.trim_start();
+        let indent = line.len() - trimmed.len();
+        if indent == 0 {
+            return None;
+        }
+        if indent != *job_indent.get_or_insert(indent) {
+            continue;
+        }
+        let is_header = names.iter().any(|name| {
+            trimmed
+                .strip_prefix(name.as_str())
+                .and_then(|rest| rest.strip_prefix(':'))
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+        });
+        if is_header {
+            return Some((idx, indent));
+        }
+    }
+    None
+}
+
+/// The first line that starts with `job_id:`, wherever it is in the file: how [`Pipeline::find_job_line`] finds a job.
+/// Used when [`job_header`] finds nothing.
+fn first_line_named(source: &str, job_id: &str) -> Option<(usize, usize)> {
+    let prefix = format!("{job_id}:");
+    source.lines().enumerate().find_map(|(idx, line)| {
+        let trimmed = line.trim_start();
+        let rest = trimmed.strip_prefix(&prefix)?;
+        (rest.is_empty() || rest.starts_with(char::is_whitespace))
+            .then_some((idx, line.len() - trimmed.len()))
+    })
 }
 
 /// True when `text` holds `value` and no character of an action reference (a letter, digit or one of `-_./@`) touches
@@ -474,6 +526,46 @@ mod tests {
         assert_eq!(p.find_job_value_line("a", "uses", "x/y@main", 2), header);
         assert_eq!(p.find_job_value_line("a", "uses", "x/y@v1", 0), header);
         assert_eq!(p.find_job_value_line("zzz", "uses", "x/y@main", 0), (0, 0));
+    }
+
+    // --- job_header ---
+
+    #[test]
+    fn job_header_needs_a_top_level_jobs_key() {
+        assert_eq!(job_header("on: push\nbuild:\n  steps: []\n", "build"), None);
+        // `jobs:` nested under something else is not the top-level key
+        assert_eq!(
+            job_header("x:\n  jobs:\n    build:\n      a: 1\n", "build"),
+            None
+        );
+    }
+
+    #[test]
+    fn job_header_returns_the_line_index_and_indent_and_takes_quoted_ids() {
+        let src = "on: push\njobs:\n  # first\n  \"build\":\n    steps: []\n  'test':\n    steps: []\n  lint: # why\n    steps: []\n";
+        assert_eq!(job_header(src, "build"), Some((3, 2)));
+        assert_eq!(job_header(src, "test"), Some((5, 2)));
+        assert_eq!(job_header(src, "lint"), Some((7, 2)));
+        assert_eq!(job_header(src, "missing"), None);
+    }
+
+    #[test]
+    fn job_header_does_not_match_a_longer_job_id_that_starts_the_same() {
+        let src = "on: push\njobs:\n  build-docs:\n    steps: []\n  build:\n    steps: []\n";
+        assert_eq!(job_header(src, "build"), Some((4, 2)));
+        assert_eq!(
+            job_header("on: push\njobs:\n  build-docs:\n    steps: []\n", "build"),
+            None
+        );
+    }
+
+    #[test]
+    fn job_header_ignores_a_same_named_key_nested_deeper_or_outside_jobs() {
+        let src = "on:\n  build:\n    x: 1\njobs:\n  a:\n    outputs:\n      build: y\n  build:\n    steps: []\nenv:\n  later: 1\n";
+        assert_eq!(job_header(src, "build"), Some((7, 2)));
+        // a key after `jobs:` ends is not a job
+        let src = "jobs:\n  a:\n    steps: []\nenv:\n  late:\n    x: 1\n";
+        assert_eq!(job_header(src, "late"), None);
     }
 
     // --- Location tests ---

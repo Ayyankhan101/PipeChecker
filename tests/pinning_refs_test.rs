@@ -70,11 +70,12 @@ fn pc031_is_info_so_strict_runs_do_not_fail() {
         "Job 'build' uses an action that follows a branch: owner/tool@MAIN"
     );
     // `PC031: warning` raises it, for a team that wants a failing check
-    let raised = issues(WF, Some("rules:\n  PC031: warning\n"), options);
-    assert!(raised
-        .iter()
+    let raised: Vec<Issue> = issues(WF, Some("rules:\n  PC031: warning\n"), options)
+        .into_iter()
         .filter(|i| i.rule_code == Some("PC031"))
-        .all(|i| i.severity == Severity::Warning));
+        .collect();
+    assert_eq!(raised.len(), 3, "{raised:?}");
+    assert!(raised.iter().all(|i| i.severity == Severity::Warning));
 }
 
 #[test]
@@ -187,4 +188,24 @@ fn refs_that_cannot_be_judged_are_left_alone() {
     // an expression, an empty ref, and a full commit written in capitals
     let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@${{ matrix.ref }}\n      - uses: owner/empty@\n      - uses: owner/up@0123456789ABCDEF0123456789ABCDEF01234567\n";
     assert_eq!(codes(wf, Some("rules:\n  PC032: info\n")), []);
+}
+
+#[test]
+fn a_job_named_like_a_trigger_gets_its_own_lines() {
+    // `release:` under `on:` comes first in the file; the job is further down
+    let wf = "on:\n  release:\n    types: [published]\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@main\n      - run: echo hi\n      - uses: owner/tool@main\n";
+    assert_eq!(codes(wf, None), [("PC031".into(), 8), ("PC031".into(), 10)]);
+}
+
+#[test]
+fn a_job_named_like_an_outputs_key_gets_its_own_lines() {
+    // line 6 is `backend:` under the first job's `outputs:`; the job called `backend` starts on line 9
+    let wf = "on: push\njobs:\n  changes:\n    runs-on: ubuntu-latest\n    outputs:\n      backend: ${{ steps.filter.outputs.backend }}\n    steps:\n      - run: echo hi\n  backend:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@main\n";
+    assert_eq!(codes(wf, None), [("PC031".into(), 12)]);
+}
+
+#[test]
+fn a_dispatch_input_named_like_a_job_does_not_take_its_findings() {
+    let wf = "on:\n  workflow_dispatch:\n    inputs:\n      deploy:\n        description: x\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@main\n";
+    assert_eq!(codes(wf, None), [("PC031".into(), 10)]);
 }

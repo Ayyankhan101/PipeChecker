@@ -150,7 +150,7 @@ const GROUPS: &[Group] = &[
     group(
         "versions",
         "Pinned versions and images",
-        &["PC009", "PC010"],
+        &["PC009", "PC010", "PC031", "PC032"],
         false,
         Some("docker_latest_tag"),
     ),
@@ -455,6 +455,24 @@ mod tests {
             check_docker_images: true,
             ..AuditOptions::default()
         }
+    }
+
+    #[test]
+    fn an_action_on_a_branch_is_counted_under_pinned_versions() {
+        let yml = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@main\n";
+        let r = build_report(yml, "ci.yml", options(), &Config::default()).unwrap();
+        let versions = r.checks.iter().find(|c| c.id == "versions").unwrap();
+        assert_eq!(versions.status, "ran");
+        assert_eq!(versions.found, 1, "{:?}", r.issues);
+        assert!(versions.codes.contains(&"PC031") && versions.codes.contains(&"PC032"));
+        // with image checks off the group is off, and so are the findings
+        let off = AuditOptions {
+            check_docker_images: false,
+            ..AuditOptions::default()
+        };
+        let r = build_report(yml, "ci.yml", off, &Config::default()).unwrap();
+        let versions = r.checks.iter().find(|c| c.id == "versions").unwrap();
+        assert_eq!((versions.status, versions.found), ("disabled", 0));
     }
 
     #[test]

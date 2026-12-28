@@ -280,8 +280,8 @@ const TABLE: &[(&str, &str, &str)] = &[
              and not to a full 40-character commit SHA. The owner of the action can move a tag to \
              different code, and the job's token and secrets go to whatever the tag points at later. \
              Pin the full commit SHA and keep the tag in a comment ('uses: owner/tool@<commit> # v4'). \
-             About a third of public workflows use a tag somewhere (35% of a 3,300-workflow sample), so \
-             the rule is off by default; turn it on with 'PC032: info' under 'rules:' in \
+             In a sample of about 3,300 workflows of popular repositories, about a third used a tag \
+             somewhere, so the rule is off by default; turn it on with 'PC032: info' under 'rules:' in \
              .pipecheckerrc.yml. An action on a branch is reported as PC031 instead, never as both.",
         ),
 ];
