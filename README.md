@@ -307,11 +307,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
-        with: { strict: "true" }      # path (file or folder), strict, format, baseline, diff, diff-branch
+      - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
+        with: { strict: "true" }      # path (file or folder), strict, format, baseline, diff, diff-branch, version
 ```
 
+The tag after the `@` also decides which PipeChecker release the Action installs: `@v0.7.5` installs PipeChecker 0.7.5, and checks the download against the release's `SHA256SUMS` list. For the strictest setup, pin the Action to the full commit of the release (40 characters) and add `version: v0.7.5` under `with:`, because a commit does not tell the Action which release you mean. If you already use `@main`: PipeChecker 0.7.5 shows you a PC031 note on that line. It does not fail your run. Change `@main` to `@v0.7.5` and the note goes away.
+
 Findings appear as annotations on the pull request (`format: github`, the default). For `diff: "true"`, check out with `fetch-depth: 0` so the base branch is there; the pull request's target is used automatically.
+
+To run PipeChecker through the [pre-commit](https://pre-commit.com) tool, add this to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/Ayyankhan101/PipeChecker
+    rev: v0.7.5
+    hooks:
+      - id: pipechecker
+```
+
+The first run builds PipeChecker from source, so it needs Rust installed and takes a few minutes.
 
 `pipechecker --install-hook` adds a pre-commit hook. `pipechecker --watch` re-checks on every save. `pipechecker --init --template node` writes a starter workflow (`node`, `rust`, `docker`, `gitlab-node`).
 

@@ -1,6 +1,6 @@
 [package]
 name = "pipechecker"
-version = "0.7.4"
+version = "0.7.5"
 edition = "2021"
 authors = ["PipeChecker Contributors"]
 description = "CI/CD Pipeline Auditor - Catch errors before you push"
@@ -12,7 +12,7 @@ readme = "docs/PACKAGE_README.md"
 keywords = ["ci", "cd", "pipeline", "audit", "yaml"]
 categories = ["command-line-utilities", "development-tools"]
 # Training code, results, docs and the npm wrapper are not needed to build or run the crate.
-exclude = ["/ml", "/docs", "/site", "/tests/ui", "/.github", "/bin", "/package.json", "/CLAUDE.md", "/.pipecheckerrc.example.yml", "/experimental", "/tests/rattle_experiment.rs", "/tests/action_install_test.rs"]
+exclude = ["/ml", "/docs", "/site", "/tests/ui", "/.github", "/bin", "/package.json", "/CLAUDE.md", "/.pipecheckerrc.example.yml", "/experimental", "/tests/rattle_experiment.rs", "/tests/action_install_test.rs", "/tests/docs_pin_test.rs", "/.pre-commit-hooks.yaml"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }

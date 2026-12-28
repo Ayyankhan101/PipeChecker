@@ -14,11 +14,13 @@ jobs:
   pipechecker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
+      - uses: actions/checkout@v7
+      - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
 ```
 
-Pin to a release tag (for example `@v0.6.9`) instead of `@main` if you want updates only when you choose.
+The tag after the `@` also decides which PipeChecker release is installed: `@v0.7.5` installs PipeChecker 0.7.5. You get a new release only when you change the tag. For the strictest setup, pin the Action to the full commit of the release and set `version: v0.7.5` too (see [Which release is installed](#which-release-is-installed)).
+
+If you already use `@main`: PipeChecker 0.7.5 shows you a PC031 note on that line. It does not fail your run. Change `@main` to `@v0.7.5` and the note goes away.
 
 ## Inputs
 
@@ -27,9 +29,11 @@ Pin to a release tag (for example `@v0.6.9`) instead of `@main` if you want upda
 | `path` | `.github/workflows` | File or folder to check |
 | `strict` | `false` | Fail on warnings too |
 | `fail-on-warning` | `false` | Same as `strict` |
-| `diff` | `false` | Check only files changed since the base branch |
-| `diff-branch` | `main` | Base branch for `diff` |
-| `args` | `''` | Extra arguments, for example `--format sarif` |
+| `format` | `github` | How the findings are shown: `github` (annotations on the pull request), `text`, `json` or `sarif`. An `--format` in `args` wins |
+| `baseline` | `''` | A baseline file made with `--write-baseline`: fail only on findings that are not in it |
+| `diff` | `false` | Check only files changed in this pull request (check out with `fetch-depth: 0`) |
+| `diff-branch` | `''` | Base branch for `diff`. Empty: the target of the pull request |
+| `args` | `''` | Extra arguments, for example `--quiet` |
 | `version` | the tag the action is used at, else the latest release | Release to install, for example `v0.7.5` (a missing `v` is added) |
 
 ## Outputs
@@ -39,7 +43,17 @@ Pin to a release tag (for example `@v0.6.9`) instead of `@main` if you want upda
 | `version` | The release that was installed: a tag such as `v0.7.5`, or `latest` |
 | `verified` | `true` if the download was checked against the release's `SHA256SUMS`, `false` if it was not (a release without that file, or built from source) |
 
-Use `verified` when a later step must not go on with an unchecked binary: `if: steps.<id>.outputs.verified != 'true'`.
+The Action puts `pipechecker` on the `PATH` for the steps after it. To stop the job before one of them uses a binary that was not checked, give the Action an `id` and add a step like this right after it. The step runs only when `verified` is not `true`, and `exit 1` then fails the job:
+
+```yaml
+- id: pc
+  uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
+- name: Stop if the download was not verified
+  if: steps.pc.outputs.verified != 'true'
+  run: exit 1
+```
+
+The Action runs its own check before this step, so the guard protects the steps that come after it.
 
 ## Which release is installed
 
@@ -66,18 +80,18 @@ The last log line says what happened, for example `installed pipechecker-linux-x
 
 ```yaml
 # strict, only changed files
-- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
+- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
   with:
     strict: true
     diff: true
 
 # one GitLab file
-- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
+- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
   with:
     path: .gitlab-ci.yml
 
 # extra arguments
-- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
+- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
   with:
     args: '--quiet --format json'
 ```

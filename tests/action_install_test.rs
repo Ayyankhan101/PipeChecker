@@ -1087,6 +1087,15 @@ fn the_macos_action_job_runs_the_same_steps_as_the_ci_one() {
         Some("macOS Action")
     );
     assert!(macos["jobs"]["action"]["timeout-minutes"].is_number());
+    // two missing `steps:` would compare equal (null == null), so both must really be lists with steps in them
+    for (file, workflow) in [(CI_YML, &ci), (MACOS_YML, &macos)] {
+        assert!(
+            workflow["jobs"]["action"]["steps"]
+                .as_sequence()
+                .is_some_and(|steps| !steps.is_empty()),
+            "{file}: the `action` job has no steps"
+        );
+    }
     assert_eq!(
         ci["jobs"]["action"]["steps"], macos["jobs"]["action"]["steps"],
         "the two copies of the steps must stay the same"
