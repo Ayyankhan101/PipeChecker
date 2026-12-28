@@ -247,7 +247,7 @@ fn explain_rule(code: &str) {
         }
         None => {
             eprintln!("Unknown rule code: '{}'", code);
-            eprintln!("Known codes: PC001-PC030 (PC024 is retired)");
+            eprintln!("Known codes: {}", pipechecker::rules::known_codes_short());
             process::exit(1);
         }
     }
@@ -707,11 +707,16 @@ fn main() {
 
         let file = cli.file.clone().unwrap_or_else(auto_detect_workflow);
 
-        match pipechecker::fix::fix_file(&file, cli.fix_dry_run) {
-            Ok(result) => {
-                if result.fixed == 0 {
+        match pipechecker::fix::fix_source(&file, cli.fix_dry_run) {
+            Ok((before, result)) => {
+                if result.fixed == 0 && result.warnings.is_empty() {
                     println!("✅ No fixable issues found in {}", file);
                     println!("   All actions are already pinned or use local references");
+                } else if result.fixed == 0 {
+                    println!("⚠️  Nothing to fix automatically in {}:\n", file);
+                    for warning in &result.warnings {
+                        println!("  ⚠️  {}", warning);
+                    }
                 } else {
                     if cli.fix_dry_run {
                         println!(
@@ -721,10 +726,11 @@ fn main() {
                     } else {
                         println!("✨ Fixed {} issue(s) in {}:\n", result.fixed, file);
                     }
-                    for change in &result.changes {
-                        if change.starts_with("  ") {
-                            println!("{}", change);
-                        }
+                    for (n, text) in pipechecker::fix::changed_lines(&before, &result) {
+                        println!("  line {}: {}", n, text);
+                    }
+                    for warning in &result.warnings {
+                        println!("  ⚠️  {}", warning);
                     }
                     if cli.fix_dry_run {
                         println!("\n💡 Run without --fix-dry-run to apply these changes.");

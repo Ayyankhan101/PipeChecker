@@ -1,4 +1,5 @@
 use crate::config::Rules;
+use crate::lines;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -88,13 +89,12 @@ pub mod rule_codes {
     pub const GITLAB_INCLUDE: &str = "PC028";
     pub const SCRIPT_INJECTION: &str = "PC029";
     pub const CHECKOUT_CREDENTIALS: &str = "PC030";
+    pub const MOVING_ACTION_REF: &str = "PC031";
+    pub const ACTION_NOT_SHA: &str = "PC032";
 
     /// Every code a finding can carry (PC024 was retired and is not reused). Config checks against this.
-    pub const ALL: &[&str] = &[
-        "PC001", "PC002", "PC003", "PC004", "PC005", "PC006", "PC007", "PC008", "PC009", "PC010",
-        "PC011", "PC012", "PC013", "PC014", "PC015", "PC016", "PC017", "PC018", "PC019", "PC020",
-        "PC021", "PC022", "PC023", "PC025", "PC026", "PC027", "PC028", "PC029", "PC030",
-    ];
+    /// Built from [`crate::rules::RULES`], the one list of rules.
+    pub const ALL: &[&str] = &crate::rules::CODES;
 }
 
 impl Issue {
@@ -195,27 +195,17 @@ impl Pipeline {
     }
 
     /// Find the line containing a job ID's key (e.g. job_id + ":" or job_id + "\n")
+    ///
+    /// For GitHub Actions the job is the one under the top-level `jobs:` key, so a trigger, an `outputs:` key or an
+    /// input with the same name does not take its place; a file where that finds nothing is searched the old way, and
+    /// so is every other provider's.
     pub fn find_job_line(&self, job_id: &str, key_hint: &str) -> (usize, usize) {
-        let mut job_line = 0;
-        let mut job_indent = 0;
-
-        for (idx, line) in self.source.lines().enumerate() {
-            let trimmed = line.trim_start();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-
-            // Detect job block start: "  job_id:"
-            let prefix = format!("{}:", job_id);
-            if trimmed.starts_with(&prefix) {
-                let remainder = &trimmed[prefix.len()..];
-                if remainder.is_empty() || remainder.starts_with(char::is_whitespace) {
-                    job_line = idx + 1;
-                    job_indent = line.len() - trimmed.len();
-                    break;
-                }
-            }
-        }
+        let (job_line, job_indent) = self
+            .job_header_line(job_id)
+            .or_else(|| {
+                first_line_named(&self.source, job_id).map(|(idx, indent)| (idx + 1, indent))
+            })
+            .unwrap_or((0, 0));
 
         if job_line > 0 {
             // Search for key_hint within the job block
@@ -243,6 +233,106 @@ impl Pipeline {
 
         (0, 0)
     }
+
+    /// The 1-based line and indent of the job's header: under `jobs:` for GitHub Actions, `None` for another provider
+    /// or when the file has no such job there.
+    fn job_header_line(&self, job_id: &str) -> Option<(usize, usize)> {
+        if self.provider != Provider::GitHubActions {
+            return None;
+        }
+        lines::job_header(&self.source, job_id).map(|(idx, indent)| (idx + 1, indent))
+    }
+
+    /// The first and last line of step `step_index` of job `job_id`, when the text can say: GitHub Actions, as many
+    /// step items in the job's `steps:` list as the parser found steps, and every step's `uses:` written in its own
+    /// lines (a list that was read one step off would put a finding on another step's lines).
+    fn step_span(&self, job_id: &str, step_index: usize) -> Option<(usize, usize)> {
+        if self.provider != Provider::GitHubActions {
+            return None;
+        }
+        let job = self.jobs.iter().find(|job| job.id == job_id)?;
+        let spans = lines::step_spans(&self.source, job_id);
+        if spans.len() != job.steps.len() {
+            return None;
+        }
+        let uses: Vec<Option<&str>> = job.steps.iter().map(|step| step.uses.as_deref()).collect();
+        if !lines::spans_match_uses(&self.source, &spans, &uses) {
+            return None;
+        }
+        spans.get(step_index).copied()
+    }
+
+    /// Where a finding about a step goes when the step's own lines cannot be told: the job's header line (GitHub
+    /// Actions), else what [`Pipeline::find_job_line`] gives.
+    fn step_fallback(&self, job_id: &str, key: &str) -> (usize, usize) {
+        match self.job_header_line(job_id) {
+            Some((line, indent)) => (line, indent + 1),
+            None => self.find_job_line(job_id, key),
+        }
+    }
+
+    /// Line of `key:` in step `step_index` (0-based) of job `job_id`; if the step has no such key, the step's first
+    /// line. Another provider, or a job whose `steps:` list cannot be matched to its parsed steps (a flow-style list,
+    /// an alias that changes the count), gets the job's line.
+    pub fn step_line(&self, job_id: &str, step_index: usize, key: &str) -> (usize, usize) {
+        match self.step_span(job_id, step_index) {
+            Some((first, last)) => lines::key_in(&self.source, first, last, key)
+                .unwrap_or_else(|| lines::line_start(&self.source, first)),
+            None if self.provider == Provider::GitHubActions => self.step_fallback(job_id, key),
+            None => self.find_job_line(job_id, key),
+        }
+    }
+
+    /// Line of the entry `key` under `parent:` (`env` or `with`) in that step; falls back to
+    /// `step_line(job_id, step_index, parent)`.
+    pub fn step_entry_line(
+        &self,
+        job_id: &str,
+        step_index: usize,
+        parent: &str,
+        key: &str,
+    ) -> (usize, usize) {
+        self.step_span(job_id, step_index)
+            .and_then(|(first, last)| lines::entry_in(&self.source, first, last, parent, key))
+            .unwrap_or_else(|| self.step_line(job_id, step_index, parent))
+    }
+
+    /// Line of the entry `key` under the job's own `parent:` block (not inside its steps). When the entry has no line of
+    /// its own (flow style, `env: {A: x}`), GitHub Actions gives the job's own `parent:` line, never a step's; when the
+    /// job has no such key, and for every other provider, `find_job_line(job_id, parent)`.
+    pub fn job_entry_line(&self, job_id: &str, parent: &str, key: &str) -> (usize, usize) {
+        if self.provider == Provider::GitHubActions {
+            if let Some(found) = lines::job_entry(&self.source, job_id, parent, key)
+                .or_else(|| lines::job_key(&self.source, job_id, parent))
+            {
+                return found;
+            }
+        }
+        self.find_job_line(job_id, parent)
+    }
+
+    /// Line of the entry `key` under the top-level `parent:` block. GitHub Actions: falls back to the line of
+    /// `parent:`. Other providers: `(0, 0)`, as the old search for an indented key never found it.
+    pub fn top_entry_line(&self, parent: &str, key: &str) -> (usize, usize) {
+        if self.provider != Provider::GitHubActions {
+            return (0, 0);
+        }
+        lines::top_entry(&self.source, parent, key)
+            .or_else(|| lines::top_key(&self.source, parent))
+            .unwrap_or((0, 0))
+    }
+}
+
+/// The first line that starts with `job_id:`, wherever it is in the file: how [`Pipeline::find_job_line`] finds a job.
+/// Used for every provider but GitHub Actions, and by GitHub Actions when `lines::job_header` finds nothing.
+fn first_line_named(source: &str, job_id: &str) -> Option<(usize, usize)> {
+    let prefix = format!("{job_id}:");
+    source.lines().enumerate().find_map(|(idx, line)| {
+        let trimmed = line.trim_start();
+        let rest = trimmed.strip_prefix(&prefix)?;
+        (rest.is_empty() || rest.starts_with(char::is_whitespace))
+            .then_some((idx, line.len() - trimmed.len()))
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -392,6 +482,119 @@ mod tests {
         assert_eq!(issue.message, "missing step");
         assert!(issue.suggestion.is_none());
         assert!(issue.location.is_some());
+    }
+
+    // --- step and entry lines ---
+
+    const FILE: &str = "on: push\nenv:\n  TOP: 1\njobs:\n  build:\n    env:\n      JOB: 1\n    steps:\n      - uses: a/b@v1\n        with:\n          x: 1\n      - name: n\n        run: make\n        env:\n          STEP: 1\n";
+
+    fn pipeline(source: &str, provider: Provider) -> Pipeline {
+        let mut p = crate::parsers::parse(source, provider).unwrap();
+        p.provider = provider;
+        p
+    }
+
+    #[test]
+    fn step_line_is_the_line_of_the_key_in_that_step() {
+        let p = pipeline(FILE, Provider::GitHubActions);
+        assert_eq!(p.step_line("build", 0, "uses"), (9, 7));
+        assert_eq!(p.step_line("build", 1, "run"), (13, 9));
+        // a key the step does not have: the step's first line
+        assert_eq!(p.step_line("build", 1, "uses"), (12, 7));
+        assert_eq!(p.step_line("build", 0, "with"), (10, 9));
+    }
+
+    #[test]
+    fn step_entry_line_is_the_entry_and_falls_back_to_its_parent_then_the_step() {
+        let p = pipeline(FILE, Provider::GitHubActions);
+        assert_eq!(p.step_entry_line("build", 0, "with", "x"), (11, 11));
+        assert_eq!(p.step_entry_line("build", 1, "env", "STEP"), (15, 11));
+        // an entry the text does not show: the parent's line
+        assert_eq!(p.step_entry_line("build", 1, "env", "OTHER"), (14, 9));
+        // no such parent in the step: the step's first line
+        assert_eq!(p.step_entry_line("build", 0, "env", "x"), (9, 7));
+    }
+
+    #[test]
+    fn job_entry_and_top_entry_lines() {
+        let p = pipeline(FILE, Provider::GitHubActions);
+        assert_eq!(p.job_entry_line("build", "env", "JOB"), (7, 7));
+        // the job's `env:` line when the entry is not shown, not the step's
+        assert_eq!(p.job_entry_line("build", "env", "STEP"), (6, 5));
+        assert_eq!(p.top_entry_line("env", "TOP"), (3, 3));
+        assert_eq!(p.top_entry_line("env", "MISSING"), (2, 1));
+    }
+
+    #[test]
+    fn job_entry_line_falls_back_to_the_jobs_own_key_and_not_one_of_a_step() {
+        // the job's `env:` comes after its steps and is written in flow style: no entry line to give
+        let src = "on: push\njobs:\n  build:\n    steps:\n      - run: x\n        env:\n          A: 1\n    env: {B: 2}\n";
+        let p = pipeline(src, Provider::GitHubActions);
+        assert_eq!(p.job_entry_line("build", "env", "B"), (8, 5));
+        // a quoted entry key is an entry
+        let src = "on: push\njobs:\n  build:\n    steps:\n      - run: x\n        env:\n          A: 1\n    env:\n      \"B\": 2\n";
+        let p = pipeline(src, Provider::GitHubActions);
+        assert_eq!(p.job_entry_line("build", "env", "B"), (9, 7));
+        // no `env:` of the job's own: the old search
+        let src =
+            "on: push\njobs:\n  build:\n    steps:\n      - run: x\n        env:\n          A: 1\n";
+        let p = pipeline(src, Provider::GitHubActions);
+        assert_eq!(
+            p.job_entry_line("build", "env", "A"),
+            p.find_job_line("build", "env")
+        );
+    }
+
+    #[test]
+    fn a_step_list_the_scanner_reads_one_step_off_gets_the_jobs_header() {
+        // the quoted `run:` runs over two lines and the second one is less indented than the items:
+        // the scanner sees three items, the parser three steps, but the third item is another step's text
+        let src = "on: push\njobs:\n  build:\n    steps:\n      - run: \"echo a\n      - uses: fake/x\"\n      - run: \"echo b\n    c\"\n      - uses: owner/real\n";
+        let p = pipeline(src, Provider::GitHubActions);
+        assert_eq!(p.jobs[0].steps.len(), 3);
+        assert_eq!(p.step_line("build", 2, "uses"), (3, 3));
+    }
+
+    #[test]
+    fn a_step_list_the_parser_counts_differently_falls_back_to_the_jobs_header() {
+        // a flow-style list has no items of its own to find
+        let flow = "on: push\njobs:\n  build:\n    runs-on: x\n    steps: [{uses: a/b}]\n";
+        let p = pipeline(flow, Provider::GitHubActions);
+        assert_eq!(p.step_line("build", 0, "uses"), (3, 3));
+        assert_eq!(p.step_entry_line("build", 0, "with", "x"), (3, 3));
+        // a job that is not there at all
+        assert_eq!(p.step_line("zzz", 0, "uses"), (0, 0));
+    }
+
+    #[test]
+    fn another_provider_keeps_the_old_lookups() {
+        let gitlab = "stages:\n  - build\nbuild:\n  stage: build\n  script:\n    - echo hi\n";
+        let p = pipeline(gitlab, Provider::GitLabCI);
+        assert_eq!(
+            p.step_line("build", 0, "script"),
+            p.find_job_line("build", "script")
+        );
+        assert_eq!(
+            p.step_entry_line("build", 0, "env", "X"),
+            p.find_job_line("build", "env")
+        );
+        assert_eq!(
+            p.job_entry_line("build", "env", "X"),
+            p.find_job_line("build", "env")
+        );
+        assert_eq!(p.top_entry_line("env", "X"), (0, 0));
+    }
+
+    #[test]
+    fn find_job_line_takes_a_github_job_under_jobs_and_not_a_trigger_of_the_same_name() {
+        let src = "on:\n  release:\n    types: [published]\njobs:\n  release:\n    runs-on: x\n";
+        let github = pipeline(src, Provider::GitHubActions);
+        assert_eq!(github.find_job_line("release", "runs-on"), (6, 5));
+        assert_eq!(github.find_job_line("release", "missing"), (5, 3));
+        // a provider that has no `jobs:` keeps the first line with that name
+        let mut gitlab = pipeline(src, Provider::GitHubActions);
+        gitlab.provider = Provider::GitLabCI;
+        assert_eq!(gitlab.find_job_line("release", "runs-on"), (2, 3));
     }
 
     // --- Location tests ---

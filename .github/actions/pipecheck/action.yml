@@ -27,42 +27,45 @@ inputs:
     required: false
     default: 'false'
   diff-branch:
-    description: 'Base branch for diff mode (default: the pull request target)'
+    description: 'Base branch for diff mode (default: the pull request target; on a push, the default branch of the remote)'
     required: false
     default: ''
   args:
     description: 'Additional arguments to pass to pipechecker'
     required: false
     default: ''
+  version:
+    description: 'Release to install, for example v0.7.5. Default: the tag the action is used at (@v0.7.5); on any other ref, the latest release'
+    required: false
+    default: ''
+outputs:
+  version:
+    description: 'The release that was installed: a tag such as v0.7.5, or latest'
+    value: ${{ steps.install.outputs.version }}
+  verified:
+    description: 'true if the download was checked against the release SHA256SUMS, false if it was not (a release without the list, or built from source)'
+    value: ${{ steps.install.outputs.verified }}
 runs:
   using: composite
   steps:
-    # Download the prebuilt binary (seconds). Only if that fails, build from source (minutes).
+    # install.sh downloads the prebuilt binary of the pinned release and checks it against the release's SHA256SUMS.
+    # Only if that is not possible (no binary for the platform, download fails) does it build from source.
+    # github.action_ref only works in `env:` of a composite action, so it is passed that way. Nothing from an
+    # expression is ever pasted into the script text.
     - name: Install PipeChecker
+      id: install
       shell: bash
       env:
         OS_NAME: ${{ runner.os }}
         ARCH_NAME: ${{ runner.arch }}
+        ACTION_REF: ${{ github.action_ref }}
+        ACTION_PATH: ${{ github.action_path }}
+        IN_VERSION: ${{ inputs.version }}
+        # empty on purpose: a job-level env: or GITHUB_ENV must not be able to point the download elsewhere
+        PIPECHECKER_RELEASE_BASE: ''
       run: |
-        case "$OS_NAME-$ARCH_NAME" in
-          Linux-X64)    ASSET=pipechecker-linux-x64 ;;
-          Linux-ARM64)  ASSET=pipechecker-linux-arm64 ;;
-          macOS-ARM64)  ASSET=pipechecker-darwin-arm64 ;;
-          macOS-X64)    ASSET=pipechecker-darwin-x64 ;;
-          Windows-X64)  ASSET=pipechecker-x64.exe ;;
-          *)            ASSET="" ;;
-        esac
-        DEST="$RUNNER_TEMP/pipechecker-bin"
-        mkdir -p "$DEST"
-        BIN="$DEST/pipechecker"; [ "$OS_NAME" = "Windows" ] && BIN="$BIN.exe"
-        if [ -n "$ASSET" ] && curl -fsSL --retry 2 -o "$BIN" \
-             "https://github.com/Ayyankhan101/PipeChecker/releases/latest/download/$ASSET"; then
-          chmod +x "$BIN"
-          echo "$DEST" >> "$GITHUB_PATH"
-        else
-          echo "No prebuilt binary for $OS_NAME-$ARCH_NAME, building from source"
-          cargo install pipechecker --locked
-        fi
+        # on Windows the path has backslashes
+        bash "${ACTION_PATH//\\//}/install.sh"
 
     - name: Run PipeChecker
       shell: bash

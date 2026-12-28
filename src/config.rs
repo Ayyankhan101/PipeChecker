@@ -43,10 +43,9 @@ pub enum Level {
 ///
 /// PC007 ("a step uses a secret") is true of about a quarter of real workflows and tells the
 /// author nothing they did not already know.
-pub const OFF_BY_DEFAULT: &[&str] = &[
-    rule_codes::SECRET_REFERENCE,
-    rule_codes::CHECKOUT_CREDENTIALS,
-];
+///
+/// Built from the rules marked `off_by_default` in [`crate::rules::RULES`].
+pub const OFF_BY_DEFAULT: &[&str] = &crate::rules::OFF_CODES;
 
 /// Pipechecker configuration loaded from a `.pipecheckerrc.yml` file.
 ///
@@ -189,7 +188,8 @@ impl<'de> Deserialize<'de> for Config {
             if looks_like_code {
                 if !rule_codes::ALL.contains(&upper.as_str()) {
                     return Err(D::Error::custom(format!(
-                        "unknown rule code `{key}` (known codes: PC001 to PC030, without PC024)"
+                        "unknown rule code `{key}` (known codes: {})",
+                        crate::rules::known_codes_text()
                     )));
                 }
                 let level = match entry {
@@ -551,6 +551,31 @@ mod tests {
         assert!(e("rules:\n  PC011: loud\n").contains("loud"));
         assert!(e("ignor: []\n").contains("ignor"));
         assert!(e("rules:\n  timeout_validation: maybe\n").contains("maybe"));
+    }
+
+    #[test]
+    fn pc032_is_a_known_code_and_the_message_names_the_last_one() {
+        let c: Config = serde_yaml::from_str("rules:\n  PC032: info\n").unwrap();
+        assert_eq!(c.codes.get("PC032"), Some(&Level::Info));
+        let e = serde_yaml::from_str::<Config>("rules:\n  PC033: off\n")
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("PC033"), "{e}");
+        assert!(e.contains("PC032"), "{e}");
+    }
+
+    #[test]
+    fn pc032_is_dropped_unless_the_config_sets_a_level() {
+        let issue = || Issue::with_code(Severity::Info, "tag", None, "PC032");
+        let mut issues = vec![issue()];
+        Config::default().apply_levels(&mut issues);
+        assert!(issues.is_empty(), "off by default");
+
+        let mut c = Config::default();
+        c.codes.insert("PC032".into(), Level::Info);
+        let mut issues = vec![issue()];
+        c.apply_levels(&mut issues);
+        assert_eq!(issues.len(), 1, "`PC032: info` turns it on");
     }
 
     #[test]

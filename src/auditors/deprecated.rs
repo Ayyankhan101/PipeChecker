@@ -73,11 +73,11 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
             }
         }
 
-        for step in &job.steps {
+        for (index, step) in job.steps.iter().enumerate() {
             // Check run commands for deprecated set-output
             if let Some(run) = &step.run {
                 if set_output_re.is_match(run) {
-                    let (line, col) = pipeline.find_job_line(&job.id, "run");
+                    let (line, col) = pipeline.step_line(&job.id, index, "run");
                     issues.push(Issue::for_job_with_code(
                         Severity::Warning,
                         &format!("Job '{}' uses deprecated 'set-output' command", job.id),
@@ -93,7 +93,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                 }
 
                 if save_state_re.is_match(run) {
-                    let (line, col) = pipeline.find_job_line(&job.id, "run");
+                    let (line, col) = pipeline.step_line(&job.id, index, "run");
                     issues.push(Issue::for_job_with_code(
                         Severity::Warning,
                         &format!("Job '{}' uses deprecated 'save-state' command", job.id),
@@ -115,7 +115,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                     if uses.starts_with(common) {
                         for old_ver in OLD_VERSIONS {
                             if uses.ends_with(old_ver) {
-                                let (line, col) = pipeline.find_job_line(&job.id, "uses");
+                                let (line, col) = pipeline.step_line(&job.id, index, "uses");
                                 issues.push(Issue::for_job_with_code(
                                     Severity::Warning,
                                     &format!(

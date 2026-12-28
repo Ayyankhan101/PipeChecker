@@ -1,0 +1,8 @@
+- id: pipechecker
+  name: PipeChecker
+  description: Check CI/CD pipeline files (GitHub Actions, GitLab CI, CircleCI) before a commit
+  entry: pipechecker
+  args: [--all, --strict]
+  language: rust
+  pass_filenames: false
+  files: '^(\.github/workflows/[^/]+\.ya?ml|\.gitlab-ci\.yml|\.circleci/config\.yml)$'

@@ -210,16 +210,20 @@ pub fn parse(content: &str) -> Result<Pipeline> {
         });
     }
 
+    // The workflow-level `env:` is read into a hash map too, so sort it by name for the same reason.
+    let mut env = parse_env_map(
+        workflow
+            .env
+            .as_ref()
+            .map(|m| serde_yaml::to_value(m).unwrap_or(Value::Null))
+            .as_ref(),
+    );
+    env.sort_by(|a, b| a.key.cmp(&b.key));
+
     Ok(Pipeline {
         provider: Provider::GitHubActions,
         jobs,
-        env: parse_env_map(
-            workflow
-                .env
-                .as_ref()
-                .map(|m| serde_yaml::to_value(m).unwrap_or(Value::Null))
-                .as_ref(),
-        ),
+        env,
         source: content.to_string(),
         is_reusable,
         workflow_call_inputs,

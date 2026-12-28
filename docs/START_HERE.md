@@ -93,9 +93,11 @@ On 31,667 real values from about 3,300 public workflows the old rule raised 1,34
        runs-on: ubuntu-latest
        steps:
          - uses: actions/checkout@v7
-         - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@main
+         - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
            with: { strict: "true" }
    ```
+
+   The `@v0.7.5` at the end names a release, and that release is the PipeChecker version the check runs. It changes only when you change that line.
 
 ### Four ways to look at the same findings
 
@@ -145,7 +147,7 @@ A misspelled key in the config stops the run with exit code 2 and names the key,
 ## Good to know
 
 - It reads the file; it cannot know whether a step will pass, or whether a password it finds is real. It says "looks like a secret".
-- GitHub Actions gets all 29 checks (PC007 and PC030 are off until you set them to a level). GitLab CI gets structure, job order, secrets and timeouts; CircleCI the same without timeouts.
+- GitHub Actions gets all 31 checks (PC007, PC030 and PC032 are off until you set them to a level). GitLab CI gets structure, job order, secrets and timeouts; CircleCI the same without timeouts.
 - On 3,302 popular public workflows, 46% have at least one warning, mostly missing permissions and missing cancel settings, so a first run on an old project can be long. That is what the baseline is for.
 - Supported files: `.github/workflows/*.yml`, `.gitlab-ci.yml`, `.circleci/config.yml`.
 

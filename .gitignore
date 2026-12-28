@@ -63,6 +63,9 @@ agents/
 !.git/
 !.github/
 !.gitignore
+# pre-commit reads the hook entry from the repository, and the Action folder keeps a .gitattributes
+!.pre-commit-hooks.yaml
+!.gitattributes
 
 # ML project: scraped third-party workflows and artifacts
 ml/data/

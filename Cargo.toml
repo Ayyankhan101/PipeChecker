@@ -1,6 +1,6 @@
 [package]
 name = "pipechecker"
-version = "0.7.4"
+version = "0.7.5"
 edition = "2021"
 authors = ["PipeChecker Contributors"]
 description = "CI/CD Pipeline Auditor - Catch errors before you push"
@@ -12,7 +12,7 @@ readme = "docs/PACKAGE_README.md"
 keywords = ["ci", "cd", "pipeline", "audit", "yaml"]
 categories = ["command-line-utilities", "development-tools"]
 # Training code, results, docs and the npm wrapper are not needed to build or run the crate.
-exclude = ["/ml", "/docs", "/site", "/tests/ui", "/.github", "/bin", "/package.json", "/CLAUDE.md", "/.pipecheckerrc.example.yml", "/experimental", "/tests/rattle_experiment.rs"]
+exclude = ["/ml", "/docs", "/site", "/tests/ui", "/.github", "/bin", "/package.json", "/CLAUDE.md", "/.pipecheckerrc.example.yml", "/experimental", "/tests/rattle_experiment.rs", "/tests/action_install_test.rs", "/tests/docs_pin_test.rs", "/.pre-commit-hooks.yaml"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
@@ -20,16 +20,42 @@ serde = { version = "1.0", features = ["derive"] }
 serde_yaml = { package = "serde_yaml_ng", version = "0.10" }
 serde_json = "1.0.157"
 petgraph = "0.6"
-clap = { version = "4.5", features = ["derive", "color"] }
+clap = { version = "4.5", features = ["derive", "color"], optional = true }
 thiserror = "1.0"
 regex = "1.10"
-ratatui = "0.26"
-crossterm = "0.27"
-notify = "8.2.0"
+ratatui = { version = "0.26", optional = true }
+crossterm = { version = "0.27", optional = true }
+notify = { version = "8.2.0", optional = true }
+
+# `app` is the command-line program: its argument parser, the animated terminal screen, the dashboard and the file
+# watcher. A library user turns it off (`default-features = false`) and builds only the checks.
+[features]
+default = ["app"]
+app = ["dep:clap", "dep:ratatui", "dep:crossterm", "dep:notify"]
 
 [[bin]]
 name = "pipechecker"
 path = "src/main.rs"
+required-features = ["app"]
+
+# These use modules that exist only with `app`.
+[[example]]
+name = "values_report"
+path = "examples/values_report.rs"
+required-features = ["app"]
+
+[[test]]
+name = "tui_test"
+path = "tests/tui_test.rs"
+required-features = ["app"]
 
 [dev-dependencies]
 proptest = "1.4"
+
+# Measured on 0.7.5 (macOS, arm64): without strip 12,359,744 bytes, with strip 11,081,920 (-10.3%),
+# with strip, thin LTO and one codegen unit 9,224,064 (-16.8% more). A run over 80 sample workflow files took
+# about 167 ms in all three, and the slowest reading with thin LTO was 4.1% above the build without strip or LTO.
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

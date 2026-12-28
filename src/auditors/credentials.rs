@@ -95,13 +95,12 @@ fn job_can_write(doc: &Value, job_id: &str) -> bool {
     }
 }
 
-/// Checkout steps that do not mention `persist-credentials` at all. A value we cannot read (an expression) counts as
-/// set, so the rule stays quiet about it.
-fn unset_checkouts(job: &Job) -> usize {
+/// Index of the first checkout step that does not mention `persist-credentials` at all. A value we cannot read (an
+/// expression) counts as set, so the rule stays quiet about it.
+fn first_unset_checkout(job: &Job) -> Option<usize> {
     job.steps
         .iter()
-        .filter(|s| is_checkout(s) && input(s, "persist-credentials").is_none())
-        .count()
+        .position(|s| is_checkout(s) && input(s, "persist-credentials").is_none())
 }
 
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
@@ -111,13 +110,13 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     }
     let doc: Value = serde_yaml::from_str(&pipeline.source).unwrap_or(Value::Null);
     for job in &pipeline.jobs {
-        if unset_checkouts(job) == 0
-            || job.steps.iter().any(needs_credentials)
-            || job_can_write(&doc, &job.id)
-        {
+        let Some(checkout) = first_unset_checkout(job) else {
+            continue;
+        };
+        if job.steps.iter().any(needs_credentials) || job_can_write(&doc, &job.id) {
             continue;
         }
-        let (line, col) = pipeline.find_job_line(&job.id, "steps");
+        let (line, col) = pipeline.step_line(&job.id, checkout, "uses");
         issues.push(Issue::for_job_with_code(
             Severity::Info,
             &format!(

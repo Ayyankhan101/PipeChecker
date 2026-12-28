@@ -1,0 +1,37 @@
+name: Action smoke test
+
+# Run by hand after a release is published: Actions tab, "Action smoke test", Run workflow.
+# It uses the Action the way a user does, pinned to the release tag, and checks that the tag it
+# is pinned to is the release it installed. This is the only test of a real tag-pinned use.
+# The tag below (and the version strings in the last step) must be the release just published. The last step
+# also requires the download to have been verified, which only a release with a SHA256SUMS can be.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    steps:
+      - uses: actions/checkout@v7
+      - id: pc
+        uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
+        with:
+          path: tests/fixtures/github/valid.yml
+      - shell: bash
+        env:
+          GOT: ${{ steps.pc.outputs.version }}
+          VERIFIED: ${{ steps.pc.outputs.verified }}
+        run: |
+          set -euo pipefail
+          test "$GOT" = "v0.7.5"
+          test "$VERIFIED" = "true"
+          test "$(pipechecker --version)" = "pipechecker 0.7.5"

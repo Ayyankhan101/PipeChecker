@@ -578,12 +578,7 @@ impl App {
             return;
         };
         let result = fix_content(&original);
-        let warnings: Vec<String> = result
-            .changes
-            .iter()
-            .filter_map(|c| c.trim_start().strip_prefix("⚠️"))
-            .map(|w| w.trim().to_string())
-            .collect();
+        let warnings = result.warnings.clone();
         if result.fixed == 0 {
             self.notice = Some(if warnings.is_empty() {
                 format!("nothing to fix in {path}: it pins known actions and :latest images only")
@@ -2252,6 +2247,25 @@ mod tests {
             .contains("changed since the preview"));
         assert!(!dir.0.join(".pipechecker-backups").exists());
         assert!(app.preview.is_none());
+    }
+
+    #[test]
+    fn the_fix_preview_lists_real_warnings_and_not_file_lines_that_look_like_them() {
+        let dir = Folder::new("warn_lookalike");
+        dir.write(
+            "a.yml",
+            "jobs:\n  b:\n    steps:\n      - uses: some/unknown\n      - uses: actions/checkout\n      - run: |\n          ⚠️ file text that is not a warning\n",
+        );
+        let mut app = App::open(Some(&dir.path("a.yml"))).unwrap();
+        app.key(KeyCode::Char('f'));
+        let preview = app.preview.as_ref().expect("a fix to preview");
+        assert_eq!(
+            preview.notes,
+            ["Unknown action (no auto-fix available): some/unknown"]
+        );
+        assert!(preview
+            .updated
+            .contains("⚠️ file text that is not a warning"));
     }
 
     #[test]

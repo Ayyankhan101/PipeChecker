@@ -1250,6 +1250,24 @@ fn a_checkout_that_keeps_its_token_is_not_reported_unless_asked_for() {
     assert!(!seen(&p), "setting it to false clears the finding");
 }
 
+#[test]
+fn an_action_that_follows_a_branch_is_pointed_out_but_never_fails_a_strict_run() {
+    // CLEAN, plus one step on a moving branch. PC031 is Info: a team on `pipecheck@main` with `strict: "true"`
+    // must not turn red the day the rule ships.
+    let p = Proj::new();
+    p.wf(
+        "ci.yml",
+        &CLEAN.replace(
+            "      - run: echo hi\n",
+            "      - uses: owner/tool@main\n      - run: echo hi\n",
+        ),
+    );
+    let o = p.run(&["--strict", ".github/workflows/ci.yml"]);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    assert!(out(&o).contains("PC031"), "{}", out(&o));
+    assert_eq!(p.run(&["--strict", "--all"]).status.code(), Some(0));
+}
+
 // ---------------------------------------------------------------------------
 // Housekeeping that protects users
 // ---------------------------------------------------------------------------
@@ -1385,4 +1403,77 @@ fn the_installed_pre_commit_hook_runs_a_strict_check() {
     let hook = fs::read_to_string(p.dir.join(".git/hooks/pre-commit")).unwrap();
     assert!(hook.contains("pipechecker"), "{hook}");
     assert!(hook.contains("--strict"), "{hook}");
+}
+
+#[test]
+fn fix_preview_and_fix_print_changed_lines_only() {
+    let p = Proj::new();
+    p.wf(
+        "ci.yml",
+        "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    env:\n      DB_PASSWORD: value-that-must-not-print\n    steps:\n      - uses: actions/checkout\n      - run: echo done\n",
+    );
+    for args in [&["--fix", "--fix-dry-run"][..], &["--fix"][..]] {
+        let o = p.run(args);
+        let text = format!("{}{}", out(&o), err(&o));
+        assert!(!text.contains("value-that-must-not-print"), "{text}");
+        assert!(!text.contains("DB_PASSWORD"), "{text}");
+        assert!(!text.contains("echo done"), "{text}");
+        assert!(text.contains("line 9: - uses: actions/checkout@"), "{text}");
+    }
+}
+
+#[test]
+fn fix_that_changes_nothing_still_lists_the_warnings_and_does_not_say_all_is_pinned() {
+    let p = Proj::new();
+    let text = "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    env:\n      DB_PASSWORD: value-that-must-not-print\n    steps:\n      - uses: unknown-org/unknown-action\n      - uses: dtolnay/rust-toolchain\n      - run: echo done\n";
+    p.wf("ci.yml", text);
+    for args in [&["--fix", "--fix-dry-run"][..], &["--fix"][..]] {
+        let o = p.run(args);
+        let shown = format!("{}{}", out(&o), err(&o));
+        assert!(o.status.success(), "{shown}");
+        for action in ["unknown-org/unknown-action", "dtolnay/rust-toolchain"] {
+            assert!(
+                shown.contains(&format!(
+                    "  \u{26a0}\u{fe0f}  Unknown action (no auto-fix available): {action}"
+                )),
+                "{shown}"
+            );
+        }
+        assert!(shown.contains("Nothing to fix automatically"), "{shown}");
+        assert!(!shown.contains("already pinned"), "{shown}");
+        assert!(!shown.contains("value-that-must-not-print"), "{shown}");
+        assert!(!shown.contains("echo done"), "{shown}");
+    }
+    let on_disk = fs::read_to_string(p.dir.join(".github/workflows/ci.yml")).unwrap();
+    assert_eq!(on_disk, text, "a fix that changes nothing wrote the file");
+}
+
+#[test]
+fn fix_that_changes_nothing_and_has_no_warnings_says_all_is_pinned() {
+    let p = Proj::new();
+    p.wf("ci.yml", CLEAN);
+    let o = p.run(&["--fix"]);
+    let shown = format!("{}{}", out(&o), err(&o));
+    assert!(shown.contains("All actions are already pinned"), "{shown}");
+    assert!(!shown.contains("Nothing to fix automatically"), "{shown}");
+}
+
+#[test]
+fn fix_preview_lists_warnings_and_never_prints_a_file_line_that_looks_like_one() {
+    let p = Proj::new();
+    p.wf(
+        "ci.yml",
+        "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    env:\n      DB_PASSWORD: value-that-must-not-print\n    steps:\n      - uses: unknown-org/unknown-action\n      - uses: actions/checkout\n      - run: |\n          ⚠️ deploy value-that-must-not-print\n",
+    );
+    let o = p.run(&["--fix", "--fix-dry-run"]);
+    let text = format!("{}{}", out(&o), err(&o));
+    assert!(
+        text.contains("Unknown action (no auto-fix available): unknown-org/unknown-action"),
+        "{text}"
+    );
+    assert!(
+        text.contains("line 10: - uses: actions/checkout@"),
+        "{text}"
+    );
+    assert!(!text.contains("value-that-must-not-print"), "{text}");
 }

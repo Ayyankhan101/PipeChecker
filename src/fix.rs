@@ -62,7 +62,6 @@ const KNOWN_ACTIONS: &[(&str, &str)] = &[
     ),
     ("ruby/setup-ruby", "ruby/setup-ruby@v1"),
     ("erlef/setup-beam", "erlef/setup-beam@v1"),
-    ("dtolnay/rust-toolchain", "dtolnay/rust-toolchain@stable"),
     ("arduino/setup-arduino-cli", "arduino/setup-arduino-cli@v2"),
     (
         "aws-actions/amazon-ecr-login",
@@ -103,7 +102,15 @@ pub(crate) fn known_pin(action: &str) -> Option<&'static str> {
 #[derive(Debug)]
 pub struct FixResult {
     pub fixed: usize,
+    /// The older mixed list: the new text of every line of the input, with a `⚠️` warning line placed before
+    /// the line it is about. It is kept as it was for existing users of the library. Use `lines` for the file
+    /// text and `warnings` for the warnings: a file line that happens to start with `⚠️` is not a warning.
     pub changes: Vec<String>,
+    /// The new text of each line of the input: exactly one entry per input line, and no warnings.
+    pub lines: Vec<String>,
+    /// What could not be fixed, as plain text with no leading spaces and no marker, for example
+    /// `Unknown action (no auto-fix available): some/action`.
+    pub warnings: Vec<String>,
 }
 
 /// Known Docker image mappings (image:latest -> pinned reference), each a release line still supported on 2026-12-01
@@ -129,6 +136,12 @@ const KNOWN_DOCKER_IMAGES: &[(&str, &str)] = &[
 /// When `dry_run` is true, reports what would change without writing to disk.
 /// Returns the number of fixes applied and a description of each change.
 pub fn fix_file(path: &str, dry_run: bool) -> std::io::Result<FixResult> {
+    fix_source(path, dry_run).map(|(_, result)| result)
+}
+
+/// Like `fix_file`, and also returns the text it read, which is the text from before any write.
+/// The fix preview needs that text to show which lines changed.
+pub fn fix_source(path: &str, dry_run: bool) -> std::io::Result<(String, FixResult)> {
     let content = fs::read_to_string(path)?;
     let result = fix_content(&content);
 
@@ -136,18 +149,14 @@ pub fn fix_file(path: &str, dry_run: bool) -> std::io::Result<FixResult> {
         fs::write(path, fixed_text(&content, &result))?;
     }
 
-    Ok(result)
+    Ok((content, result))
 }
 
-/// The file's new text for a fix of `content`: what `fix_file` writes, without the warning lines.
+/// The file's new text for a fix of `content`: what `fix_file` writes.
 /// Every line keeps the ending it had (`\n`, `\r\n` or none), so only the lines that were fixed change.
 /// The terminal browser previews and writes exactly this.
 pub fn fixed_text(content: &str, result: &FixResult) -> String {
-    let lines: Vec<&String> = result
-        .changes
-        .iter()
-        .filter(|line| !line.trim_start().starts_with("⚠️"))
-        .collect();
+    let lines = &result.lines;
     let segments: Vec<&str> = content.split_inclusive('\n').collect();
     // `fix_content` returns one line for each line of `content`, so these always match. If they ever did not,
     // writing a zipped result would cut the file short; leave it as it was instead.
@@ -170,10 +179,91 @@ pub fn fixed_text(content: &str, result: &FixResult) -> String {
     out
 }
 
+/// The lines a fix of `content` rewrites, as `(line number from 1, new text)`. The new text has no leading
+/// whitespace or line ending. This is what the fix preview prints: the rest of the file stays out of it.
+pub fn changed_lines(content: &str, result: &FixResult) -> Vec<(usize, String)> {
+    let fixed = fixed_text(content, result);
+    let strip = |segment: &str| segment.trim_end_matches(['\r', '\n']).to_string();
+    content
+        .split_inclusive('\n')
+        .zip(fixed.split_inclusive('\n'))
+        .enumerate()
+        .filter_map(|(i, (old, new))| {
+            let new = strip(new);
+            (strip(old) != new).then(|| (i + 1, new.trim_start().to_string()))
+        })
+        .collect()
+}
+
+/// How many spaces start the line. A tab is not a space: YAML does not allow tabs as indentation.
+fn leading_spaces(line: &str) -> usize {
+    line.len() - line.trim_start_matches(' ').len()
+}
+
+/// Whether `value`, the text after `key:`, is a block scalar header: `|` or `>`, then at most one of `+` / `-` and
+/// at most one digit in any order, then nothing but an optional comment (`| # note`).
+fn is_block_header(value: &str) -> bool {
+    let Some(rest) = value.trim().strip_prefix(['|', '>']) else {
+        return false;
+    };
+    let header_len = rest
+        .bytes()
+        .take_while(|b| matches!(b, b'+' | b'-' | b'0'..=b'9'))
+        .count();
+    let (header, comment) = rest.split_at(header_len);
+    let chomps = header.bytes().filter(|b| matches!(b, b'+' | b'-')).count();
+    let comment_ok = comment.is_empty()
+        || (comment.starts_with(char::is_whitespace) && comment.trim_start().starts_with('#'));
+    chomps <= 1 && header.len() - chomps <= 1 && comment_ok
+}
+
+/// The text after the `:` of a `key: value` line, or `None` when `text` does not start with a key.
+/// The key may be quoted; a quoted key is taken up to its first closing quote.
+fn value_after_key(text: &str) -> Option<&str> {
+    let colon = match text.chars().next()? {
+        '#' => return None,
+        quote @ ('"' | '\'') => text[1..].find(quote)? + 2,
+        _ => text
+            .match_indices(':')
+            .map(|(i, _)| i)
+            .find(|&i| text[i + 1..].chars().next().is_none_or(char::is_whitespace))?,
+    };
+    let value = text[colon..].strip_prefix(':')?;
+    (colon > 0 && value.chars().next().is_none_or(char::is_whitespace)).then_some(value)
+}
+
+/// When `line` opens a block scalar, the column its content must be indented beyond; otherwise `None`.
+/// An opener is `key: |`, `key: >-`, `key: |2` and the like with any number of `- ` in front, or a list item that
+/// is the scalar itself (`- |`). The column is that of the key, or of the innermost `-` for `- |`.
+fn block_scalar_column(line: &str) -> Option<usize> {
+    let line = line.trim_end();
+    let mut item = &line[leading_spaces(line)..];
+    let mut dash = None;
+    while let Some(rest) = item.strip_prefix("- ") {
+        dash = Some(line.len() - item.len());
+        item = rest.trim_start_matches(' ');
+    }
+    if is_block_header(item) {
+        return dash;
+    }
+    value_after_key(item)
+        .is_some_and(is_block_header)
+        .then(|| line.len() - item.len())
+}
+
 /// Attempt to auto-fix workflow content
+///
+/// Text inside a block scalar (`run: |`, `script: >-`, `- |`) is script text, not workflow keys: those lines are
+/// copied unchanged, with no fix and no warning, even when one starts with `uses:` or `image:`. A block scalar
+/// ends at the first line that is not blank and not indented more than its key. A plain multi-line value with no
+/// `|` or `>` is not recognised, nor an opener with an anchor or a tag in front of the `|`.
 pub fn fix_content(content: &str) -> FixResult {
     let mut changes = Vec::new();
+    let mut lines = Vec::new();
+    let mut warnings = Vec::new();
     let mut fixed = 0;
+    // the column a block scalar's content must be indented beyond, while inside one
+    let mut block_column: Option<usize> = None;
 
     // Build a lookup map for known actions
     let action_map: HashMap<&str, &str> = KNOWN_ACTIONS.iter().cloned().collect();
@@ -181,6 +271,16 @@ pub fn fix_content(content: &str) -> FixResult {
     let docker_map: HashMap<&str, &str> = KNOWN_DOCKER_IMAGES.iter().cloned().collect();
 
     for line in content.lines() {
+        if let Some(column) = block_column {
+            if line.trim().is_empty() || leading_spaces(line) > column {
+                changes.push(line.to_string());
+                lines.push(line.to_string());
+                continue;
+            }
+        }
+        // a line that ends the block is checked like any other, and may open the next one
+        block_column = block_scalar_column(line);
+
         let trimmed = line.trim_start();
         let indent = line.len() - line.trim_start().len();
 
@@ -201,16 +301,17 @@ pub fn fix_content(content: &str) -> FixResult {
                     // keep the list dash of `- uses:`, or the file stops being valid YAML
                     let dash = if trimmed.starts_with("- ") { "- " } else { "" };
                     let new_line = format!("{}{}uses: {}", " ".repeat(indent), dash, pinned);
-                    changes.push(new_line);
+                    changes.push(new_line.clone());
+                    lines.push(new_line);
                     fixed += 1;
                     continue;
                 } else {
-                    changes.push(format!(
-                        "  ⚠️  Unknown action (no auto-fix available): {}",
-                        uses_value
-                    ));
-                    // The line itself stays: only the warning is dropped when the file is written.
+                    let warning = format!("Unknown action (no auto-fix available): {}", uses_value);
+                    changes.push(format!("  ⚠️  {}", warning));
+                    warnings.push(warning);
+                    // The line itself stays; `changes` also lists it, after the warning.
                     changes.push(line.to_string());
+                    lines.push(line.to_string());
                     continue;
                 }
             }
@@ -227,21 +328,29 @@ pub fn fix_content(content: &str) -> FixResult {
                 .trim_matches('\'');
             if let Some(pinned) = docker_map.get(image_val) {
                 let new_line = format!("{}{} {}", " ".repeat(indent), key, pinned);
-                changes.push(new_line);
+                changes.push(new_line.clone());
+                lines.push(new_line);
                 fixed += 1;
                 continue;
             }
         }
 
         changes.push(line.to_string());
+        lines.push(line.to_string());
     }
 
-    FixResult { fixed, changes }
+    FixResult {
+        fixed,
+        changes,
+        lines,
+        warnings,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     #[test]
     fn test_fix_unpinned_action() {
@@ -385,6 +494,339 @@ jobs:
         assert_eq!(
             fixed_text(input, &result),
             input.replace("actions/checkout", "actions/checkout@v7")
+        );
+    }
+
+    #[test]
+    fn changed_lines_lists_only_what_the_fix_rewrites() {
+        let src = "jobs:\n  build:\n    env:\n      DB_PASSWORD: value-that-must-not-print\n    steps:\n      - uses: actions/checkout\n      - uses: unknown-org/unknown-action\n";
+        let r = fix_content(src);
+        let changed = changed_lines(src, &r);
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].0, 6);
+        assert!(changed[0].1.starts_with("- uses: actions/checkout@"));
+        assert_eq!(
+            r.warnings,
+            ["Unknown action (no auto-fix available): unknown-org/unknown-action"]
+        );
+    }
+
+    #[test]
+    fn a_file_line_that_looks_like_a_warning_is_neither_a_warning_nor_dropped() {
+        let src = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout\n      - run: |\n          ⚠️ deploy value-that-must-not-print\n";
+        let r = fix_content(src);
+        assert!(r.warnings.is_empty());
+        let changed = changed_lines(src, &r);
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].0, 4);
+        assert!(changed[0].1.starts_with("- uses: actions/checkout@"));
+        let text = fixed_text(src, &r);
+        assert!(text.contains("\n          ⚠️ deploy value-that-must-not-print\n"));
+        assert!(text.contains("- uses: actions/checkout@"));
+    }
+
+    #[test]
+    fn fix_file_writes_when_a_file_line_looks_like_a_warning() {
+        let dir =
+            std::env::temp_dir().join(format!("pipechecker_warn_lookalike_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ci.yml");
+        let input = "jobs:\n  a:\n    steps:\n      - uses: actions/checkout\n      - run: |\n          ⚠️ deploy value-that-must-not-print\n";
+        std::fs::write(&path, input).unwrap();
+        fix_file(path.to_str().unwrap(), false).unwrap();
+        let after = std::fs::read_to_string(&path).unwrap();
+        assert!(after.contains("- uses: actions/checkout@"), "{after}");
+        assert!(
+            after.contains("          ⚠️ deploy value-that-must-not-print\n"),
+            "{after}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fix_source_returns_the_text_it_read_from_before_the_write() {
+        let dir =
+            std::env::temp_dir().join(format!("pipechecker_fix_source_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ci.yml");
+        let input = "steps:\n  - uses: actions/checkout\n";
+        std::fs::write(&path, input).unwrap();
+        let (before, result) = fix_source(path.to_str().unwrap(), false).unwrap();
+        assert_eq!(before, input);
+        assert_eq!(changed_lines(&before, &result).len(), 1);
+        assert_ne!(std::fs::read_to_string(&path).unwrap(), input);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn changed_lines_keeps_real_line_numbers_with_crlf_and_no_final_newline() {
+        let src = "jobs:\r\n  build:\r\n    steps:\r\n      - uses: actions/checkout";
+        let r = fix_content(src);
+        assert_eq!(
+            changed_lines(src, &r)
+                .iter()
+                .map(|c| c.0)
+                .collect::<Vec<_>>(),
+            [4]
+        );
+    }
+
+    fn changed_numbers(src: &str) -> Vec<usize> {
+        changed_lines(src, &fix_content(src))
+            .iter()
+            .map(|c| c.0)
+            .collect()
+    }
+
+    #[test]
+    fn text_inside_a_block_scalar_is_never_fixed_or_reported() {
+        let src = "jobs:\n  build:\n    steps:\n      - run: |\n          uses: actions/checkout\n          image: node:latest\n          uses: unknown-org/unknown-action\n\n          container: node:latest\n        env:\n          A: b\n      - uses: actions/checkout\n";
+        let r = fix_content(src);
+        assert_eq!(r.fixed, 1);
+        assert!(r.warnings.is_empty());
+        assert_eq!(
+            changed_lines(src, &r)
+                .iter()
+                .map(|c| c.0)
+                .collect::<Vec<_>>(),
+            [12]
+        );
+    }
+
+    #[test]
+    fn block_scalar_forms_are_all_recognised() {
+        for opener in [
+            "run: |",
+            "run: >",
+            "run: |-",
+            "run: >+",
+            "run: |2",
+            "run: |-2",
+            "run: |2-",
+            "run: | # note",
+            "script: |",
+            "\"run\": |",
+            "'run': >-",
+        ] {
+            let src =
+                format!("job:\n  {opener}\n    uses: actions/checkout\n  image: node:latest\n");
+            let r = fix_content(&src);
+            assert_eq!(r.fixed, 1, "{opener}");
+            assert_eq!(
+                changed_lines(&src, &r)
+                    .iter()
+                    .map(|c| c.0)
+                    .collect::<Vec<_>>(),
+                [4],
+                "{opener}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_that_only_contains_a_pipe_does_not_open_a_block() {
+        let src = "steps:\n  - run: echo a | cat\n  - uses: actions/checkout\n";
+        assert_eq!(
+            changed_lines(src, &fix_content(src))
+                .iter()
+                .map(|c| c.0)
+                .collect::<Vec<_>>(),
+            [3]
+        );
+    }
+
+    #[test]
+    fn lines_that_look_almost_like_an_opener_do_not_open_a_block() {
+        for opener in [
+            "run: |x",
+            "run: |--",
+            "run: |22",
+            "run: |# glued",
+            "run: | text",
+            "run: \"|\"",
+            "run: echo |",
+            "# run: |",
+        ] {
+            let src = format!("job:\n  {opener}\n    uses: actions/checkout\n");
+            assert_eq!(changed_numbers(&src), [3], "{opener}");
+        }
+    }
+
+    #[test]
+    fn a_list_item_that_is_itself_a_block_scalar_is_script_text() {
+        let src = "job:\n  script:\n    - |\n      uses: actions/checkout\n      image: node:latest\n\n      container: node:latest\n    - >-\n      uses: actions/checkout\n  image: node:latest\n";
+        let r = fix_content(src);
+        assert!(r.warnings.is_empty());
+        assert_eq!(r.fixed, 1);
+        assert_eq!(changed_numbers(src), [10]);
+        // a `- |` item ends at the next `-` of the same list
+        let src = "script:\n  - |\n    echo one\n  - uses: actions/checkout\n";
+        assert_eq!(changed_numbers(src), [4]);
+    }
+
+    #[test]
+    fn a_block_scalar_in_a_nested_list_is_recognised_too() {
+        // `- - |`: the script text is content, and the next `-` of the inner list ends it
+        let src = "script:\n  - - |\n      uses: actions/checkout\n      image: node:latest\n    - uses: actions/checkout\n";
+        let r = fix_content(src);
+        assert!(r.warnings.is_empty());
+        assert_eq!(changed_numbers(src), [5]);
+        // `- - run: |`: the key sits after both dashes, so a sibling key at that column is not content
+        let src = "a:\n  - - run: |\n        x\n      uses: actions/checkout\n";
+        assert_eq!(changed_numbers(src), [4]);
+        assert_eq!(block_scalar_column("  - - |"), Some(4));
+        assert_eq!(block_scalar_column("  - - run: |"), Some(6));
+    }
+
+    #[test]
+    fn a_block_ends_at_a_line_that_is_not_indented_more_than_its_key() {
+        // an empty block, a block followed by a sibling key, and a block followed by the next list item
+        for src in [
+            "steps:\n  - run: |\n  - uses: actions/checkout\n",
+            "steps:\n  - run: |\n      echo a\n    uses: actions/checkout\n",
+            "steps:\n  - run: |\n      echo a\n  - uses: actions/checkout\n",
+            "steps:\n  - run: |\n\n\n  - uses: actions/checkout\n",
+        ] {
+            assert_eq!(
+                changed_numbers(src).len(),
+                1,
+                "the line after the block is a key again:\n{src}"
+            );
+            assert_eq!(fix_content(src).fixed, 1, "{src}");
+        }
+        // a key at the same indent as the opener is a sibling, and the one after a `- key: |` opener is too
+        let src = "a:\n  run: |\n    x: y\n  uses: actions/checkout\n";
+        assert_eq!(changed_numbers(src), [4]);
+    }
+
+    #[test]
+    fn an_opener_inside_a_block_is_content_and_does_not_end_it_early() {
+        let src = "steps:\n  - run: |\n      first: |\n        uses: actions/checkout\n      second: >\n      uses: actions/checkout\n  - uses: actions/checkout\n";
+        let r = fix_content(src);
+        assert_eq!(r.fixed, 1);
+        assert!(r.warnings.is_empty());
+        assert_eq!(changed_numbers(src), [7]);
+    }
+
+    #[test]
+    fn a_block_scalar_at_the_end_of_the_file_is_fine() {
+        for src in [
+            "steps:\n  - uses: actions/checkout\n  - run: |",
+            "steps:\n  - uses: actions/checkout\n  - run: |\n",
+            "steps:\n  - uses: actions/checkout\n  - run: |\n      uses: actions/checkout",
+            "steps:\n  - uses: actions/checkout\n  - run: |\n      uses: actions/checkout\n\n",
+        ] {
+            let r = fix_content(src);
+            assert_eq!(r.fixed, 1, "{src:?}");
+            assert_eq!(r.lines.len(), src.lines().count(), "{src:?}");
+            assert_eq!(changed_numbers(src), [2], "{src:?}");
+        }
+    }
+
+    #[test]
+    fn a_crlf_file_with_a_block_scalar_keeps_the_script_text_and_its_endings() {
+        let src = "jobs:\r\n  b:\r\n    steps:\r\n      - run: |\r\n          uses: actions/checkout\r\n          image: node:latest\r\n\r\n      - uses: actions/checkout\r\n";
+        let r = fix_content(src);
+        assert_eq!(r.fixed, 1);
+        assert!(r.warnings.is_empty());
+        assert_eq!(
+            fixed_text(src, &r),
+            "jobs:\r\n  b:\r\n    steps:\r\n      - run: |\r\n          uses: actions/checkout\r\n          image: node:latest\r\n\r\n      - uses: actions/checkout@v7\r\n"
+        );
+        // a `\r` left at the end of the opener line does not stop it being recognised
+        assert_eq!(block_scalar_column("      - run: |\r"), Some(8));
+        assert_eq!(block_scalar_column("  run: >-  \r"), Some(2));
+        assert_eq!(block_scalar_column("    - |\r"), Some(4));
+    }
+
+    #[test]
+    fn a_block_scalar_with_extra_spaces_after_the_list_dash_ends_at_its_key_column() {
+        // the key starts at column 6, so `image:` at column 6 is a sibling key, not script text
+        let src = "steps:\n  -   run: |\n        uses: actions/checkout\n      image: node:latest\n  - uses: actions/checkout\n";
+        assert_eq!(changed_numbers(src), [4, 5]);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            failure_persistence: None,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn only_lines_outside_a_block_scalar_are_ever_changed(
+            steps in proptest::collection::vec(
+                (any::<bool>(), proptest::collection::vec(0usize..4, 0..4)),
+                0..8,
+            )
+        ) {
+            let mut text = String::from("jobs:\n  b:\n    steps:\n");
+            let mut in_block = vec![false; 3];
+            for (block, content) in &steps {
+                if *block {
+                    text.push_str("      - run: |\n");
+                    in_block.push(false);
+                    for kind in content {
+                        text.push_str(match kind {
+                            0 => "          uses: actions/checkout\n",
+                            1 => "          image: node:latest\n",
+                            2 => "\n",
+                            _ => "          uses: unknown-org/unknown-action\n",
+                        });
+                        in_block.push(true);
+                    }
+                } else {
+                    text.push_str("      - uses: actions/checkout\n");
+                    in_block.push(false);
+                }
+            }
+            let r = fix_content(&text);
+            let outside = steps.iter().filter(|(block, _)| !block).count();
+            prop_assert_eq!(r.lines.len(), text.lines().count());
+            prop_assert_eq!(r.fixed, outside);
+            prop_assert!(r.warnings.is_empty());
+            let changed: Vec<usize> = changed_lines(&text, &r).iter().map(|c| c.0).collect();
+            prop_assert_eq!(changed.len(), outside);
+            for line in changed {
+                prop_assert!(!in_block[line - 1], "line {} is inside a block", line);
+            }
+        }
+    }
+
+    /// A commit pin of `dtolnay/rust-toolchain` needs a `toolchain:` input that the fixer cannot add, and `@stable` is a
+    /// branch (PC031), so the action is left alone and `--fix` says so.
+    #[test]
+    fn a_bare_rust_toolchain_is_left_alone_with_a_warning() {
+        let input = "steps:\n  - uses: dtolnay/rust-toolchain\n";
+        let result = fix_content(input);
+        assert_eq!(result.fixed, 0);
+        assert_eq!(fixed_text(input, &result), input);
+        assert_eq!(
+            result.warnings,
+            ["Unknown action (no auto-fix available): dtolnay/rust-toolchain"]
+        );
+    }
+
+    /// `--fix` must not write a pin that the linter then flags as PC031 (an action that follows a branch). The
+    /// real audit runs on a one-step workflow for every target in the table, not a lookup in a list of branch names.
+    #[test]
+    fn no_pin_in_the_table_follows_a_branch() {
+        let mut flagged = Vec::new();
+        for (name, target) in KNOWN_ACTIONS {
+            let yaml = format!(
+                "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: {target}\n"
+            );
+            let result = crate::audit_content(&yaml, crate::AuditOptions::default()).unwrap();
+            if result
+                .issues
+                .iter()
+                .any(|i| i.rule_code == Some(crate::rule_codes::MOVING_ACTION_REF))
+            {
+                flagged.push(format!("{name} -> {target}"));
+            }
+        }
+        assert!(
+            flagged.is_empty(),
+            "`--fix` writes a pin the linter flags as PC031: {flagged:?}"
         );
     }
 

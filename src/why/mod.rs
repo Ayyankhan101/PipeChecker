@@ -4,6 +4,7 @@ pub mod clean;
 mod diagnostics;
 mod hybrid;
 mod model;
+#[cfg(feature = "app")]
 pub(crate) mod student;
 
 use std::collections::BTreeSet;

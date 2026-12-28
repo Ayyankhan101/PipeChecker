@@ -29,12 +29,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt -- --check
       - run: cargo clippy --all-targets -- -D warnings
+      # The library without the command-line program, the dashboard and the watcher (feature `app`).
+      - run: cargo check --lib --no-default-features
+      - run: cargo clippy --lib --no-default-features -- -D warnings
+      - run: cargo test --lib --no-default-features
       - name: Docs build
         run: cargo doc --no-deps --document-private-items
         env:
@@ -63,7 +68,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
@@ -86,10 +93,17 @@ jobs:
           PYEOF
 
   # Runs the GitHub Action exactly as a user's workflow would: prebuilt binary download, then a real check.
+  # On Linux and Windows here. The install step checks the download with sha256sum, or with shasum where that is
+  # missing (it says which in the log), and Git Bash on Windows is its own case. macOS runners queue, so that
+  # system runs the same steps in macos.yml (the job `action` there; tests/action_install_test.rs keeps them equal).
   action:
-    name: Action
-    runs-on: ubuntu-latest
+    name: Action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - name: Check a valid file
@@ -104,9 +118,27 @@ jobs:
           path: tests/fixtures/github/circular.yml
       - name: The failure was reported
         if: steps.bad.outcome != 'failure'
+        shell: bash
         run: |
           echo "circular.yml should have failed the action" >&2
           exit 1
+      # v0.7.4 has no SHA256SUMS, so this is the "not verified" path against a real release.
+      - name: Install a named release
+        id: named
+        uses: ./.github/actions/pipecheck
+        with:
+          version: v0.7.4
+          path: tests/fixtures/github/valid.yml
+      - name: That release was installed
+        shell: bash
+        env:
+          GOT: ${{ steps.named.outputs.version }}
+          VERIFIED: ${{ steps.named.outputs.verified }}
+        run: |
+          set -euo pipefail
+          test "$GOT" = "v0.7.4"
+          test "$VERIFIED" = "false"
+          test "$(pipechecker --version)" = "pipechecker 0.7.4"
 
   # Starts the real `pipechecker gui` and drives the dashboard page in headless Chromium (tests/ui). Linux only: the
   # page and its server are the same on every system, and the Rust tests already run on all three.
@@ -116,7 +148,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build        # the page is compiled into the binary, so this is what the tests load
       - uses: actions/setup-node@v7
@@ -146,12 +180,57 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
       - uses: Swatinem/rust-cache@v2
       - name: Tests          # builds and runs in one step; a separate `cargo build` only compiled everything twice
         run: cargo test
+      # The release profile is what the release job ships; a failure in it shows on the pull request and not after the tag.
+      - name: Release build
+        run: cargo build --release --locked
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      # The release job runs this same script on the binary it builds, and only after the tag.
+      - name: Release smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          version=$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)
+          node tests/release_smoke.mjs "target/release/pipechecker$ext" "$version"
       - name: CLI smoke test
         shell: bash
         run: |
           cargo run -- tests/fixtures/github/valid.yml
           cargo run -- tests/fixtures/github/circular.yml || true
+
+  # The one release target no other job builds: Windows on ARM64, the way release.yml builds and checks it. Only for pull
+  # requests, because that runner is scarce and a push to develop should not wait for it.
+  release-windows-arm64:
+    name: Release build (windows-arm64)
+    if: github.event_name == 'pull_request'
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          architecture: arm64
+      - name: Release build and smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          # release.yml smoke-tests only the host target and fails when none matches, so this job must run on an ARM64 host.
+          test "$(rustc -vV | awk '$1 == "host:" { print $2 }')" = aarch64-pc-windows-msvc
+          rustup target add aarch64-pc-windows-msvc
+          cargo build --release --locked --target aarch64-pc-windows-msvc
+          test "$(node -p 'process.arch')" = arm64
+          version=$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)
+          node tests/release_smoke.mjs target/aarch64-pc-windows-msvc/release/pipechecker.exe "$version"

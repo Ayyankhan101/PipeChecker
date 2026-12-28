@@ -47,7 +47,13 @@ fn codes_for_line(lines: &[&str], line: usize, per_line: &[Vec<String>]) -> Vec<
 }
 
 /// 1-based line of the key that starts job `job`, if the source has one.
-fn job_line(lines: &[&str], job: &str) -> Option<usize> {
+///
+/// A file with a top-level `jobs:` key (GitHub Actions, CircleCI) has the job there: a trigger, an `outputs:` key or an
+/// input of the same name is not it. Any other file is searched by name, and the shallowest line wins.
+fn job_line(source: &str, lines: &[&str], job: &str) -> Option<usize> {
+    if let Some((index, _)) = crate::lines::job_header(source, job) {
+        return Some(index + 1);
+    }
     let keys = [
         format!("{job}:"),
         format!("\"{job}\":"),
@@ -112,7 +118,7 @@ pub fn add_comment(source: &str, issue: &Issue) -> Result<Suppression, String> {
         .and_then(|l| l.job.as_deref())
         .filter(|j| !j.is_empty());
     let mut tries: Vec<(usize, String, String)> = Vec::new();
-    if let Some((job, header)) = job.and_then(|j| job_line(&lines, j).map(|h| (j, h))) {
+    if let Some((job, header)) = job.and_then(|j| job_line(source, &lines, j).map(|h| (j, h))) {
         let indent: String = lines[header - 1]
             .chars()
             .take_while(|c| c.is_whitespace())
@@ -228,7 +234,7 @@ pub(crate) fn split(source: &str, issues: &mut Vec<Issue>) -> Vec<Issue> {
             .job
             .as_deref()
             .filter(|j| !j.is_empty())
-            .and_then(|j| job_line(&lines, j));
+            .and_then(|j| job_line(source, &lines, j));
         let silenced_at = |line: usize| {
             codes_for_line(&lines, line, &per_line)
                 .iter()
@@ -499,5 +505,70 @@ mod tests {
             !b.text.replace("\r\n", "").contains('\n'),
             "no bare line feeds"
         );
+    }
+
+    // a job named like a trigger: the comment has to reach the job under `jobs:`, not the trigger of that name
+
+    #[test]
+    fn a_comment_above_a_job_named_like_a_trigger_reaches_the_job() {
+        let src = "on:\n  release:\n    types: [published]\njobs:\n  # pipechecker: ignore PC011\n  release:\n    runs-on: x\n";
+        let mut v = vec![found("PC011", "release"), found("PC014", "release")];
+        apply(src, &mut v);
+        let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
+        assert_eq!(left, ["PC014"]);
+    }
+
+    #[test]
+    fn a_comment_above_the_trigger_does_not_reach_the_job_of_that_name() {
+        let src = "on:\n  # pipechecker: ignore PC011\n  release:\n    types: [published]\njobs:\n  release:\n    runs-on: x\n";
+        let mut v = vec![found("PC011", "release")];
+        apply(src, &mut v);
+        assert_eq!(v.len(), 1);
+    }
+
+    #[test]
+    fn the_comment_that_add_comment_writes_for_such_a_job_goes_above_the_job() {
+        let src = "on:\n  release:\n    types: [published]\njobs:\n  release:\n    runs-on: x\n";
+        let s = add_comment(src, &found("PC011", "release")).unwrap();
+        assert_eq!(s.line, 5);
+        assert_eq!(s.comment, "  # pipechecker: ignore PC011");
+    }
+
+    #[test]
+    fn a_job_named_like_an_outputs_key_or_an_input_is_the_one_under_jobs() {
+        let src = "on:\n  workflow_dispatch:\n    inputs:\n      build:\n        type: string\njobs:\n  a:\n    outputs:\n      build: x\n  # pipechecker: ignore PC011\n  build:\n    runs-on: x\n";
+        let mut v = vec![found("PC011", "build")];
+        apply(src, &mut v);
+        assert!(v.is_empty());
+    }
+
+    #[test]
+    fn a_circleci_file_keeps_its_job_level_ignore_comment() {
+        // CircleCI has a top-level `jobs:` key too; the workflow of the same name comes after the job
+        // a checkout on Windows has \r\n line ends; the pattern below has \n
+        let original = include_str!("../tests/fixtures/circleci/secrets.yml").replace("\r\n", "\n");
+        let job = "  deploy:\n    docker:";
+        assert!(original.contains(job), "the fixture has no job `deploy`");
+        let src = original.replace(job, "  # pipechecker: ignore PC006\n  deploy:\n    docker:");
+        let mut v = vec![found("PC006", "deploy"), found("PC011", "deploy")];
+        apply(&src, &mut v);
+        let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
+        assert_eq!(left, ["PC011"]);
+    }
+
+    #[test]
+    fn a_gitlab_file_keeps_its_job_level_ignore_comment() {
+        // no top-level `jobs:` key: the job is found the old way
+        let original = include_str!("../tests/fixtures/gitlab/secrets.yml").replace("\r\n", "\n");
+        let job = "deploy_job:\n";
+        assert!(
+            original.contains(job),
+            "the fixture has no job `deploy_job`"
+        );
+        let src = original.replace(job, "# pipechecker: ignore PC006\ndeploy_job:\n");
+        let mut v = vec![found("PC006", "deploy_job"), found("PC011", "deploy_job")];
+        apply(&src, &mut v);
+        let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
+        assert_eq!(left, ["PC011"]);
     }
 }

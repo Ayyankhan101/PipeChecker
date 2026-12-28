@@ -29,7 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       - uses: actions/setup-node@v7
         with:
@@ -103,6 +105,22 @@ jobs:
           pattern: bin-*
           merge-multiple: true
           path: npm
+      # The list of hashes users (and the GitHub Action) check a download against. It is written here, from the
+      # files as built, before anything below touches them, and kept outside npm/ so it does not enter the npm
+      # package. This job gates every publish, so a wrong count stops the GitHub release, npm and crates.io.
+      - name: Write SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd npm
+          sha256sum pipechecker-* > "$RUNNER_TEMP/SHA256SUMS"
+          cat "$RUNNER_TEMP/SHA256SUMS"
+          test "$(wc -l < "$RUNNER_TEMP/SHA256SUMS")" -eq 6
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checksums
+          path: ${{ runner.temp }}/SHA256SUMS
+          if-no-files-found: error
       - name: Verify npm package contents before publishing
         shell: bash
         run: |
@@ -130,6 +148,11 @@ jobs:
         with:
           pattern: bin-*
           merge-multiple: true
+          path: artifacts
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: checksums
           path: artifacts
 
       - name: Create GitHub release
@@ -168,7 +191,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
       - name: Publish to crates.io
         run: cargo publish --locked
         env:
