@@ -65,6 +65,19 @@ pub fn failed(reports: &[FileReport], strict: bool) -> bool {
     })
 }
 
+/// The sentence that says how many Info findings the report leaves out, or `None` when it leaves none out.
+///
+/// Info is held back from the text report of several files and from the GitHub annotations unless `--verbose` is given,
+/// and `--quiet` shows errors only, so there is nothing to say with either flag.
+fn hidden_info_note(reports: &[FileReport], style: &Style) -> Option<String> {
+    if style.verbose || style.quiet {
+        return None;
+    }
+    let hidden: usize = reports.iter().map(|r| r.count(Severity::Info)).sum();
+    let notes = if hidden == 1 { "note" } else { "notes" };
+    (hidden > 0).then(|| format!("{hidden} info {notes} not shown. Add --verbose to see them."))
+}
+
 /// Print the reports. `multi` is true for a folder, `--all` or `--diff`, where the answer is a list of files.
 pub fn emit(reports: &[FileReport], multi: bool, style: &Style, elapsed: Duration) {
     match style.format {
@@ -146,6 +159,9 @@ fn text_many(reports: &[FileReport], style: &Style, elapsed: Duration) {
         warnings,
         reports.len()
     );
+    if let Some(note) = hidden_info_note(reports, style) {
+        println!("\u{2139}\u{fe0f}  {note}");
+    }
     println!("⏱️  Checked in {:.1}ms", elapsed.as_millis());
 }
 
@@ -355,6 +371,9 @@ fn github(reports: &[FileReport], style: &Style) {
         "pipechecker: {errors} errors, {warnings} warnings across {} files",
         reports.len()
     );
+    if let Some(note) = hidden_info_note(reports, style) {
+        eprintln!("pipechecker: {note}");
+    }
 }
 
 #[cfg(test)]
@@ -569,6 +588,57 @@ mod tests {
             github_annotations(std::slice::from_ref(&r), true, true).len(),
             0
         );
+    }
+
+    fn style(verbose: bool, quiet: bool) -> Style {
+        Style {
+            format: Format::Text,
+            quiet,
+            verbose,
+        }
+    }
+
+    fn info(code: &'static str) -> Issue {
+        Issue::with_code(Severity::Info, "i", None, code)
+    }
+
+    #[test]
+    fn the_note_counts_every_info_in_every_file_in_the_singular_or_the_plural() {
+        let one = [report("a.yml", vec![info("PC011")])];
+        assert_eq!(
+            hidden_info_note(&one, &style(false, false)).as_deref(),
+            Some("1 info note not shown. Add --verbose to see them.")
+        );
+        let three = [
+            report(
+                "a.yml",
+                vec![
+                    info("PC011"),
+                    Issue::with_code(Severity::Warning, "w", None, "PC014"),
+                    info("PC021"),
+                ],
+            ),
+            report("b.yml", vec![info("PC031")]),
+        ];
+        assert_eq!(
+            hidden_info_note(&three, &style(false, false)).as_deref(),
+            Some("3 info notes not shown. Add --verbose to see them.")
+        );
+    }
+
+    #[test]
+    fn there_is_no_note_when_nothing_is_left_out() {
+        let none = [report(
+            "a.yml",
+            vec![Issue::with_code(Severity::Error, "e", None, "PC004")],
+        )];
+        assert_eq!(hidden_info_note(&none, &style(false, false)), None);
+        assert_eq!(hidden_info_note(&[], &style(false, false)), None);
+        // with --verbose they are shown; with --quiet only errors are
+        let some = [report("a.yml", vec![info("PC011")])];
+        assert_eq!(hidden_info_note(&some, &style(true, false)), None);
+        assert_eq!(hidden_info_note(&some, &style(false, true)), None);
+        assert_eq!(hidden_info_note(&some, &style(true, true)), None);
     }
 
     #[test]

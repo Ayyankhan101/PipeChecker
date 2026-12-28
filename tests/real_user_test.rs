@@ -1477,3 +1477,167 @@ fn fix_preview_lists_warnings_and_never_prints_a_file_line_that_looks_like_one()
     );
     assert!(!text.contains("value-that-must-not-print"), "{text}");
 }
+
+// ---------------------------------------------------------------------------
+// Info notes that a report leaves out say how many there are
+// ---------------------------------------------------------------------------
+
+/// CLEAN without its timeout: one Info finding (PC011) and nothing else.
+fn one_note() -> String {
+    let wf = CLEAN.replace("    timeout-minutes: 10\n", "");
+    assert_ne!(wf, CLEAN, "CLEAN has no timeout to take out");
+    wf
+}
+
+/// Two jobs without a timeout: two Info findings (PC011) and nothing else.
+fn two_notes() -> String {
+    format!(
+        "{}  second:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        one_note()
+    )
+}
+
+const NOTE_ONE: &str = "1 info note not shown. Add --verbose to see them.";
+const NOTE_THREE: &str = "3 info notes not shown. Add --verbose to see them.";
+
+/// A folder of two workflows holding one and two Info findings, and a clean one.
+fn folder_with_notes() -> Proj {
+    let p = Proj::new();
+    p.wf("one.yml", &one_note());
+    p.wf("two.yml", &two_notes());
+    p.wf("clean.yml", CLEAN);
+    p
+}
+
+#[test]
+fn a_folder_report_says_how_many_info_notes_it_leaves_out_right_after_the_total() {
+    let p = folder_with_notes();
+    for args in [&["--all"][..], &[".github/workflows"][..]] {
+        let o = p.run(args);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let text = out(&o);
+        let lines: Vec<&str> = text.lines().collect();
+        let total = lines
+            .iter()
+            .position(|l| l.starts_with("Total: 0 errors, 0 warnings across 3 files"))
+            .unwrap_or_else(|| panic!("no total line:\n{text}"));
+        assert_eq!(
+            lines[total + 1],
+            format!("\u{2139}\u{fe0f}  {NOTE_THREE}"),
+            "{text}"
+        );
+        assert!(
+            lines[total + 2].starts_with("\u{23f1}\u{fe0f}  Checked in"),
+            "{text}"
+        );
+        assert_eq!(text.matches("not shown").count(), 1, "{text}");
+        assert!(
+            !text.contains("[PC011]"),
+            "the notes themselves stay hidden:\n{text}"
+        );
+        // the per-file line is as it was
+        assert!(text.contains("\u{2705} No issues found"), "{text}");
+    }
+}
+
+#[test]
+fn one_hidden_info_note_is_written_in_the_singular() {
+    let p = Proj::new();
+    p.wf("one.yml", &one_note());
+    p.wf("clean.yml", CLEAN);
+    let text = out(&p.run(&["--all"]));
+    assert!(
+        text.contains(&format!("\u{2139}\u{fe0f}  {NOTE_ONE}\n")),
+        "{text}"
+    );
+    assert!(!text.contains("info notes"), "{text}");
+}
+
+#[test]
+fn the_info_note_line_is_absent_with_verbose_quiet_or_nothing_hidden() {
+    let p = folder_with_notes();
+    let verbose = out(&p.run(&["--all", "--verbose"]));
+    assert!(!verbose.contains("not shown"), "{verbose}");
+    assert_eq!(verbose.matches("[PC011]").count(), 3, "{verbose}");
+    let quiet = out(&p.run(&["--all", "--quiet"]));
+    assert!(!quiet.contains("not shown"), "{quiet}");
+
+    let clean = Proj::new();
+    clean.wf("a.yml", CLEAN);
+    clean.wf("b.yml", CLEAN);
+    let text = out(&clean.run(&["--all"]));
+    assert!(
+        text.contains("Total: 0 errors, 0 warnings across 2 files"),
+        "{text}"
+    );
+    assert!(!text.contains("not shown"), "{text}");
+}
+
+#[test]
+fn a_single_file_report_already_shows_its_info_notes_and_adds_no_line() {
+    let p = Proj::new();
+    p.wf("one.yml", &one_note());
+    let o = p.run(&[".github/workflows/one.yml"]);
+    let text = out(&o);
+    assert!(text.contains("[PC011]"), "{text}");
+    assert!(!text.contains("not shown"), "{text}");
+    assert!(!err(&o).contains("not shown"), "{}", err(&o));
+}
+
+#[test]
+fn the_github_format_says_so_on_stderr_after_its_summary_line_and_stdout_stays_annotations() {
+    let p = folder_with_notes();
+    let o = p.run(&["--all", "--format", "github"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(out(&o), "", "nothing to annotate, nothing on stdout");
+    let stderr = err(&o);
+    let lines: Vec<&str> = stderr.lines().collect();
+    let summary = lines
+        .iter()
+        .position(|l| *l == "pipechecker: 0 errors, 0 warnings across 3 files")
+        .unwrap_or_else(|| panic!("no summary line:\n{stderr}"));
+    assert_eq!(
+        lines[summary + 1],
+        format!("pipechecker: {NOTE_THREE}"),
+        "{stderr}"
+    );
+    assert_eq!(lines.len(), summary + 2, "nothing after it:\n{stderr}");
+    assert!(!stderr.contains("::notice"), "{stderr}");
+
+    // one file in the github format hides Info too, so it gets the line too
+    let one = p.run(&["--format", "github", ".github/workflows/one.yml"]);
+    assert_eq!(out(&one), "");
+    assert!(
+        err(&one).ends_with(&format!(
+            "pipechecker: 0 errors, 0 warnings across 1 files\npipechecker: {NOTE_ONE}\n"
+        )),
+        "{}",
+        err(&one)
+    );
+
+    // with --verbose the notes are annotations, with --quiet nothing is said
+    let verbose = p.run(&["--all", "--format", "github", "--verbose"]);
+    assert_eq!(
+        out(&verbose).matches("::notice ").count(),
+        3,
+        "{}",
+        out(&verbose)
+    );
+    assert!(!err(&verbose).contains("not shown"), "{}", err(&verbose));
+    let quiet = p.run(&["--all", "--format", "github", "--quiet"]);
+    assert_eq!(out(&quiet), "");
+    assert!(!err(&quiet).contains("not shown"), "{}", err(&quiet));
+}
+
+#[test]
+fn json_and_sarif_never_mention_the_hidden_notes() {
+    let p = folder_with_notes();
+    for format in ["json", "sarif"] {
+        let o = p.run(&["--all", "--format", format]);
+        // the whole of stdout is one document, and the notes are in it (JSON and SARIF always carry Info)
+        let _ = json(&o);
+        assert_eq!(out(&o).matches("PC011").count(), 3, "{format}");
+        assert!(!out(&o).contains("not shown"), "{format}");
+        assert!(!err(&o).contains("not shown"), "{format}: {}", err(&o));
+    }
+}
