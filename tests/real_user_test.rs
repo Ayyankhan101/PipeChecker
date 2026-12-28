@@ -1386,3 +1386,20 @@ fn the_installed_pre_commit_hook_runs_a_strict_check() {
     assert!(hook.contains("pipechecker"), "{hook}");
     assert!(hook.contains("--strict"), "{hook}");
 }
+
+#[test]
+fn fix_preview_and_fix_print_changed_lines_only() {
+    let p = Proj::new();
+    p.wf(
+        "ci.yml",
+        "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    env:\n      DB_PASSWORD: value-that-must-not-print\n    steps:\n      - uses: actions/checkout\n      - run: echo done\n",
+    );
+    for args in [&["--fix", "--fix-dry-run"][..], &["--fix"][..]] {
+        let o = p.run(args);
+        let text = format!("{}{}", out(&o), err(&o));
+        assert!(!text.contains("value-that-must-not-print"), "{text}");
+        assert!(!text.contains("DB_PASSWORD"), "{text}");
+        assert!(!text.contains("echo done"), "{text}");
+        assert!(text.contains("line 9: - uses: actions/checkout@"), "{text}");
+    }
+}

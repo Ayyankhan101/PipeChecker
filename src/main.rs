@@ -707,6 +707,8 @@ fn main() {
 
         let file = cli.file.clone().unwrap_or_else(auto_detect_workflow);
 
+        // Read the text before `fix_file` writes: the preview needs it as it was.
+        let before = fs::read_to_string(&file).unwrap_or_default();
         match pipechecker::fix::fix_file(&file, cli.fix_dry_run) {
             Ok(result) => {
                 if result.fixed == 0 {
@@ -721,10 +723,11 @@ fn main() {
                     } else {
                         println!("✨ Fixed {} issue(s) in {}:\n", result.fixed, file);
                     }
-                    for change in &result.changes {
-                        if change.starts_with("  ") {
-                            println!("{}", change);
-                        }
+                    for (n, text) in pipechecker::fix::changed_lines(&before, &result) {
+                        println!("  line {}: {}", n, text);
+                    }
+                    for warning in pipechecker::fix::warnings(&result) {
+                        println!("  ⚠️  {}", warning);
                     }
                     if cli.fix_dry_run {
                         println!("\n💡 Run without --fix-dry-run to apply these changes.");

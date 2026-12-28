@@ -170,6 +170,32 @@ pub fn fixed_text(content: &str, result: &FixResult) -> String {
     out
 }
 
+/// The lines a fix of `content` rewrites, as `(line number from 1, new text)`. The new text has no leading
+/// whitespace or line ending. This is what the fix preview prints: the rest of the file stays out of it.
+pub fn changed_lines(content: &str, result: &FixResult) -> Vec<(usize, String)> {
+    let fixed = fixed_text(content, result);
+    let strip = |segment: &str| segment.trim_end_matches(['\r', '\n']).to_string();
+    content
+        .split_inclusive('\n')
+        .zip(fixed.split_inclusive('\n'))
+        .enumerate()
+        .filter_map(|(i, (old, new))| {
+            let new = strip(new);
+            (strip(old) != new).then(|| (i + 1, new.trim_start().to_string()))
+        })
+        .collect()
+}
+
+/// The text of each warning in `result`, without its leading spaces and the `⚠️` marker.
+pub fn warnings(result: &FixResult) -> Vec<String> {
+    result
+        .changes
+        .iter()
+        .filter_map(|line| line.trim_start().strip_prefix("⚠️"))
+        .map(|text| text.trim().to_string())
+        .collect()
+}
+
 /// Attempt to auto-fix workflow content
 pub fn fix_content(content: &str) -> FixResult {
     let mut changes = Vec::new();
@@ -385,6 +411,31 @@ jobs:
         assert_eq!(
             fixed_text(input, &result),
             input.replace("actions/checkout", "actions/checkout@v7")
+        );
+    }
+
+    #[test]
+    fn changed_lines_lists_only_what_the_fix_rewrites() {
+        let src = "jobs:\n  build:\n    env:\n      DB_PASSWORD: value-that-must-not-print\n    steps:\n      - uses: actions/checkout\n      - uses: unknown-org/unknown-action\n";
+        let r = fix_content(src);
+        let changed = changed_lines(src, &r);
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].0, 6);
+        assert!(changed[0].1.starts_with("- uses: actions/checkout@"));
+        assert_eq!(warnings(&r).len(), 1);
+        assert!(warnings(&r)[0].contains("unknown-org/unknown-action"));
+    }
+
+    #[test]
+    fn changed_lines_keeps_real_line_numbers_with_crlf_and_no_final_newline() {
+        let src = "jobs:\r\n  build:\r\n    steps:\r\n      - uses: actions/checkout";
+        let r = fix_content(src);
+        assert_eq!(
+            changed_lines(src, &r)
+                .iter()
+                .map(|c| c.0)
+                .collect::<Vec<_>>(),
+            [4]
         );
     }
 
