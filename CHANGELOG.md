@@ -7,8 +7,172 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-28
+
+Safer by default: the GitHub Action checks what it downloads, the instructions name a release in place of a branch, a
+new rule points at actions that follow a branch, findings about a step carry the step's own line, and the fix preview
+prints only the lines it would change.
+
+**If you already use PipeChecker, read this first.**
+
+- In GitHub Actions files a finding about a step (an action, a script, a `with:` or `env:` entry) now carries the line
+  it is about. On 3,302 real workflow files, 2,076 findings moved to another line; nothing else about them changed.
+  An ignore comment silences a finding when it is on the finding's line, or in the unbroken run of comment
+  lines directly above it, or the same for the job's key line. So a comment that sat above the old line may no longer
+  match, and a Warning that was quiet can come back and fail a run under `--strict`. Move the comment directly above
+  the line the finding now names. A comment above `- name:` does not silence a finding on the `uses:` or `run:` line
+  below it: put it above that line. A comment above the job's key line keeps working for every finding in the job.
+- GitHub Actions: when a job has the name of a trigger, an input or an `outputs` key, a comment above that other key
+  no longer silences the job. Put it above the job.
+- CircleCI: when an earlier key (`commands:`, `executors:`, `orbs:`, `parameters:`, a workflow) carries the name of a
+  job, a comment above the real job now silences that job's findings. Those findings can still be reported on the
+  earlier key's line (see Limits), and a comment there still silences them.
+- PC031 is new and on by default. It is an Info, so it never fails a run, with or without `--strict`. A baseline made
+  with 0.7.4 keeps working.
+- **Where you see PC031.** It is in the JSON output, in SARIF as a `note` result, in the dashboard, and in the text
+  report of a single file. Like every Info, it is not shown in the text report of several files (a folder, `--all`,
+  the pre-commit hook), nor with `--format github`, which is the Action's default, unless you add `--verbose`; then it
+  is a `notice` annotation. `--quiet` hides it in the text report and with `--format github`, not in JSON or SARIF.
+  To see it in the text report of several files and in the Action's annotations, raise it: `PC031: warning` under
+  `rules:` in `.pipecheckerrc.yml` (`--quiet` hides a Warning too). As a Warning it fails a run under `--strict`,
+  and the pre-commit hook runs with `--strict`.
+- If you upload SARIF to GitHub code scanning: findings that moved to another line can be closed and opened again
+  as new alerts.
+- A config file that names `PC031` or `PC032` is refused by 0.4.10 to 0.7.4 (exit code 2, unknown rule code); older
+  releases ignore the entry. If the same `.pipecheckerrc.yml` is also read by an older copy (a `cargo install` or npm
+  copy on another machine, or the git hook from `--install-hook`, which runs the installed `pipechecker`), update
+  that copy first.
+- If your workflow uses `Ayyankhan101/PipeChecker/.github/actions/pipecheck@main`, you get the new install script as
+  soon as this release is merged. On `@main` it installs the latest release: 0.7.4 (no PC031, `verified=false`) until
+  0.7.5 is published, then 0.7.5, which finds that `@main` line as PC031. With the Action's default `format: github`
+  you see it only when you add `args: --verbose`. Name the release: `@v0.7.5`.
+
 ### Added
 
+- **PC031, an action follows a branch** (Info, on by default). `uses: owner/repo@main` runs whatever that branch
+  holds on the day of the run, with the job's token. Steps and reusable workflows at job level are covered. Not
+  judged: local actions (`./x`), `docker://` images, references with `${{ ... }}`, and a `uses:` with no ref (that is
+  PC009). On 3,301 real workflow files it reports 319 findings in 168 files (5.1%); one more file of the 3,302 is not
+  valid YAML. Raise it with `PC031: warning` under `rules:` in `.pipecheckerrc.yml`, or turn it off with `PC031: off`.
+- **PC032, an action is not pinned to a full commit** (Info, off by default; turn it on with `PC032: info`). It
+  reports a `uses:` whose ref is not a 40-character commit: a tag, a short commit, or a branch that PC031 does not
+  name. The same references as for PC031 are not judged. A branch that PC031 names is reported as PC031, never as
+  both. On the same 3,301 files it would report 6,289 findings in 1,147 files (34.7%), which is why it is off.
+- `--no-pinning`, and `docker_latest_tag: false` in the config file, switch off PC031 and PC032 together with the
+  other pinning checks.
+- The GitHub Action has a `version` input and two outputs, `version` and `verified`. Without the input it installs
+  the release named by the tag it is pinned to (`pipecheck@v0.7.5` installs 0.7.5); pinned to a branch or a commit it
+  installs the latest release and says so. `version: 0.7.5` without the `v` works; a value that is not a version
+  stops the step with a message.
+- The Action checks the SHA-256 of the binary it downloads against the release's `SHA256SUMS` file.
+  - A wrong hash, or a binary the list does not name, fails the step. It does not fall back to building from source.
+  - If `SHA256SUMS` cannot be downloaded for any reason other than "this release has none" (a network error, a
+    server error), the step fails too.
+  - Releases before 0.7.5 have no `SHA256SUMS`: the Action says the download was not verified and sets
+    `verified=false`.
+  - When there is no prebuilt binary for the runner, or the binary itself cannot be downloaded, the Action builds
+    from source with `cargo install --locked`, as before, and sets `verified=false`.
+  - A Windows ARM64 runner now gets the prebuilt `pipechecker-arm64.exe`. Before, the Action built from source
+    there.
+- Every release from this one on carries a `SHA256SUMS` file for its six binaries.
+- A [pre-commit](https://pre-commit.com) entry (`.pre-commit-hooks.yaml`): add the repository with `rev: v0.7.5` and
+  the hook `pipechecker`. It runs `pipechecker --all --strict` when a pipeline file is in the commit, so Warnings
+  stop the commit too; `args: [--all]` in your own config makes it stop on errors only. pre-commit builds the tool
+  from source on the first run. By pre-commit's own documentation it installs Rust for that if it is not there; that
+  was not tried here.
+- The crate has a feature, `app`, on by default. It holds the command line, the terminal UI, the dashboard and the
+  file watcher. A program that only wants the checks writes
+  `pipechecker = { version = "0.7.5", default-features = false }` and does not compile clap, ratatui, crossterm or
+  notify. Without the feature the modules `gui`, `gui_ops`, `gui_proof`, `gui_report`, `hack` and `tui` and the
+  `pipechecker` binary are not built. `cargo install pipechecker` and the npm package build what they built before.
+- Library: new public items. The module `rules` (`RULES`, `RuleInfo`, `rule`, `known_codes_text`,
+  `known_codes_short`); the module `lines` (hidden from the docs, no stability promise); `fix::fix_source` and
+  `fix::changed_lines`; `Pipeline::step_line`, `step_entry_line`, `job_entry_line` and `top_entry_line`; the codes
+  `rule_codes::MOVING_ACTION_REF` and `rule_codes::ACTION_NOT_SHA`; `auditors::Check` and `auditors::CHECKS`.
+
+### Changed
+
+- The README, the start guide and the Action's own README name a release (`pipecheck@v0.7.5`) where they named
+  `@main`. A test fails when one of them falls behind the version in `Cargo.toml`.
+- Library: `FixResult` has two more public fields. `lines` is the new text of every line of the input, and
+  `warnings` is what could not be fixed. Code that builds a `FixResult` by hand, or destructures it without `..`,
+  must add them. The changed lines with their numbers come from `fix::changed_lines`.
+- Library: `rule_codes::ALL` holds the two new codes and `config::OFF_BY_DEFAULT` holds PC032, and
+  `Pipeline::find_job_line` looks for a GitHub Actions job under the top-level `jobs:` key (see Fixed).
+- Inside the program one table lists the rules (code, title, off by default) and one lists the checks and when each
+  runs. This did not change the output: before and after were compared on 3,398 files (16 test files, 80 samples,
+  3,302 real workflows), 3,394 of them byte for byte and 4 as sorted lines, because the order of their findings
+  already differed from run to run (see Fixed). All of them were compared as JSON and SARIF, and as JSON also with
+  `--no-pinning` and with a config file; the 96 test and sample files were compared as text too. `--format github`
+  was not compared.
+- The released binary is built with `strip = true`, `lto = "thin"` and `codegen-units = 1`. Measured on an Apple
+  silicon Mac: 12,359,744 bytes before, 11,081,920 with `strip` alone (10.3% smaller), 9,224,064 with all three
+  (25.4% smaller than before). Checking 80 sample workflow files as JSON took 167 ms before (two readings), 165 and
+  167 ms with `strip` (two readings), and 168 to 174 ms with all three (three readings). Each reading is the median
+  of 5 runs, and the same binary moves by about 3% between readings. So the binary is a quarter smaller and not
+  faster.
+- `cargo install pipechecker` can take longer to build than before, because of this release profile; the new
+  pre-commit hook builds the same way. The downloads (npm, the GitHub Action, the release page) are not built on
+  your machine.
+
+### Fixed
+
+- `--fix` and its preview, `--fix --fix-dry-run`, printed every indented line of the file, so a value in the file
+  could land in a terminal or a CI log. They now print only the lines that change, with their line numbers, and the
+  warnings. The name of an action PipeChecker does not know is still printed in its warning.
+- `--fix` no longer rewrites, or warns about, a line inside a block scalar (`run: |`, `run: >`, and the forms with
+  `-`, `+` or an indent number). A script line that starts with `uses:` or `image:` is script text.
+- `--fix` no longer turns a bare `dtolnay/rust-toolchain` into `dtolnay/rust-toolchain@stable`: `stable` is a branch,
+  which PC031 reports. The line is left alone, with a warning. The Rust starter workflow (`--init --template rust`)
+  pins that action to a commit.
+- `--fix` that changes nothing now lists the actions without a ref that it does not know. Before, it said that all
+  actions were already pinned. It still says so when every action has a ref, even a branch such as `@main` that
+  PC031 reports.
+- GitHub Actions: findings about a step are placed on the step's line (see the note at the top). Of the 99 PC009
+  findings on the 3,302 real files, 12 sat on the action's own line before and all 99 do now; of the 12 hard-coded
+  secrets (PC006), none before and all 12 now. Apart from the new PC031 findings, message, code, level and count of
+  every finding are unchanged on those files.
+- In GitHub Actions files a job is found under the top-level `jobs:` key. Before, another line that carried the
+  job's name could be taken for it: on the real files, 75 job-level findings (PC011 48, PC014 16, PC020 7, PC016 4)
+  sat on an `outputs:` entry named like the job. They are on the job's own lines now.
+- The findings for a workflow-level `env:`, and its values in the dashboard, come in the same order on every run, by
+  name. Before, the order could change from run to run: on four sample files the old binary gave 2, 2, 2 and 13
+  different outputs in 20 runs, and the new one gives 1 each.
+- A secret in a workflow-level `env:` had no line in 0.7.4, so only a file-wide ignore reached it. It is now on its
+  entry's line, and a comment above that entry silences it.
+- The dashboard showed `L1` for a secret in a workflow-level `env:`, because the finding had no line. It now shows
+  the entry's line.
+
+### Limits
+
+- The checksum sits beside the binary in the same release. It shows a damaged or partly replaced download. It does
+  not protect against a release that was itself replaced by someone with write access.
+- PC031 knows a fixed list of branch names: `main`, `master`, `develop`, `dev`, `trunk`, `head`, `latest`,
+  `nightly`, `stable`, `beta`, `canary`, `next`, `edge` (in any letter case). A branch with another name, such as
+  `release/v1`, is not reported as PC031; a tag named like one of these is.
+- The PC032 advice speaks of a tag, also when the ref is a short commit or a branch.
+- The Python starter workflow keeps `pypa/gh-action-pypi-publish@release/v1`, a branch that PC031 does not name.
+  PC032 reports it when turned on.
+- PC031 is an Info, and an Info is not shown in every kind of run (see "Where you see PC031" at the top). The
+  Action's default output and the pre-commit hook do not show it.
+- An action with an empty ref (`uses: owner/repo@`) gets no finding from PC009, PC031 or PC032.
+- Real step lines are for GitHub Actions only. GitLab and CircleCI findings keep the lines they had: a secret in
+  GitLab's top-level `variables:` still has no line, and a CircleCI job-level finding can sit on an earlier key that
+  carries the job's name.
+- A job whose steps are a YAML alias (`steps: *name`) or a flow-style list (`steps: [...]`) cannot be matched to the
+  text step by step, so its step findings are on the job's header line (58 of 8,449 jobs on the real files, in 15
+  files, all of them `steps: *name`). In 0.7.4 some of these sat on a key line inside the job.
+- A comment above `- name:` does not silence a finding that sits on a later `uses:` or `run:` line of that step.
+- `--fix` still does not recognise these as block scalars, as before: a multi-line value written without `|` or `>`,
+  an anchor or a tag before the `|` (`run: &a |`), a key with the `|` on the next line, a quoted key that contains
+  an escaped quote, and a quoted key with a space before the colon (`"run" : |`).
+- pre-commit builds the hook with freshly resolved dependencies, not the ones in this repository's `Cargo.lock`.
+
+### Repository only
+
+- This repository's own workflows pin `dtolnay/rust-toolchain` to a commit. Every pull request that changes code now
+  builds the release profile and runs the release smoke test on it on Linux (x64, ARM64) and Windows (x64, ARM64).
+  Pull requests into `main` also build both Mac targets and smoke-test the Apple silicon one.
 - **Experimental, not in the program:** `experimental/rattle/` holds the secret score (the network and the forest of
   PC006) as two dependency-free Rust files, and the result of building them with Rattle, a research compiler that
   checks proofs. Rattle compiled them unchanged with proofs on, and the scores match the shipped detector on 635 cases
