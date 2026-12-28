@@ -196,12 +196,77 @@ pub fn changed_lines(content: &str, result: &FixResult) -> Vec<(usize, String)> 
         .collect()
 }
 
+/// How many spaces start the line. A tab is not a space: YAML does not allow tabs as indentation.
+fn leading_spaces(line: &str) -> usize {
+    line.len() - line.trim_start_matches(' ').len()
+}
+
+/// Whether `value`, the text after `key:`, is a block scalar header: `|` or `>`, then at most one of `+` / `-` and
+/// at most one digit in any order, then nothing but an optional comment (`| # note`).
+fn is_block_header(value: &str) -> bool {
+    let Some(rest) = value.trim().strip_prefix(['|', '>']) else {
+        return false;
+    };
+    let header_len = rest
+        .bytes()
+        .take_while(|b| matches!(b, b'+' | b'-' | b'0'..=b'9'))
+        .count();
+    let (header, comment) = rest.split_at(header_len);
+    let chomps = header.bytes().filter(|b| matches!(b, b'+' | b'-')).count();
+    let comment_ok = comment.is_empty()
+        || (comment.starts_with(char::is_whitespace) && comment.trim_start().starts_with('#'));
+    chomps <= 1 && header.len() - chomps <= 1 && comment_ok
+}
+
+/// The text after the `:` of a `key: value` line, or `None` when `text` does not start with a key.
+/// The key may be quoted; a quoted key is taken up to its first closing quote.
+fn value_after_key(text: &str) -> Option<&str> {
+    let colon = match text.chars().next()? {
+        '#' => return None,
+        quote @ ('"' | '\'') => text[1..].find(quote)? + 2,
+        _ => text
+            .match_indices(':')
+            .map(|(i, _)| i)
+            .find(|&i| text[i + 1..].chars().next().is_none_or(char::is_whitespace))?,
+    };
+    let value = text[colon..].strip_prefix(':')?;
+    (colon > 0 && value.chars().next().is_none_or(char::is_whitespace)).then_some(value)
+}
+
+/// When `line` opens a block scalar, the column its content must be indented beyond; otherwise `None`.
+/// An opener is `key: |`, `key: >-`, `key: |2` and the like with an optional `- ` in front, or a list item that
+/// is the scalar itself (`- |`). The column is that of the key, or of the `-` for `- |`.
+fn block_scalar_column(line: &str) -> Option<usize> {
+    let line = line.trim_end();
+    let indent = leading_spaces(line);
+    let text = &line[indent..];
+    let opens = |value: Option<&str>| value.is_some_and(is_block_header);
+    match text.strip_prefix("- ") {
+        None => opens(value_after_key(text)).then_some(indent),
+        Some(item) => {
+            let item = item.trim_start_matches(' ');
+            if is_block_header(item) {
+                Some(indent)
+            } else {
+                opens(value_after_key(item)).then(|| line.len() - item.len())
+            }
+        }
+    }
+}
+
 /// Attempt to auto-fix workflow content
+///
+/// Text inside a block scalar (`run: |`, `script: >-`, `- |`) is script text, not workflow keys: those lines are
+/// copied unchanged, with no fix and no warning, even when one starts with `uses:` or `image:`. A block scalar
+/// ends at the first line that is not blank and not indented more than its key. A plain multi-line value with no
+/// `|` or `>` is not recognised, nor an opener with an anchor or a tag in front of the `|`.
 pub fn fix_content(content: &str) -> FixResult {
     let mut changes = Vec::new();
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
     let mut fixed = 0;
+    // the column a block scalar's content must be indented beyond, while inside one
+    let mut block_column: Option<usize> = None;
 
     // Build a lookup map for known actions
     let action_map: HashMap<&str, &str> = KNOWN_ACTIONS.iter().cloned().collect();
@@ -209,6 +274,16 @@ pub fn fix_content(content: &str) -> FixResult {
     let docker_map: HashMap<&str, &str> = KNOWN_DOCKER_IMAGES.iter().cloned().collect();
 
     for line in content.lines() {
+        if let Some(column) = block_column {
+            if line.trim().is_empty() || leading_spaces(line) > column {
+                changes.push(line.to_string());
+                lines.push(line.to_string());
+                continue;
+            }
+        }
+        // a line that ends the block is checked like any other, and may open the next one
+        block_column = block_scalar_column(line);
+
         let trimmed = line.trim_start();
         let indent = line.len() - line.trim_start().len();
 
@@ -278,6 +353,7 @@ pub fn fix_content(content: &str) -> FixResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     #[test]
     fn test_fix_unpinned_action() {
@@ -496,6 +572,213 @@ jobs:
                 .collect::<Vec<_>>(),
             [4]
         );
+    }
+
+    fn changed_numbers(src: &str) -> Vec<usize> {
+        changed_lines(src, &fix_content(src))
+            .iter()
+            .map(|c| c.0)
+            .collect()
+    }
+
+    #[test]
+    fn text_inside_a_block_scalar_is_never_fixed_or_reported() {
+        let src = "jobs:\n  build:\n    steps:\n      - run: |\n          uses: actions/checkout\n          image: node:latest\n          uses: unknown-org/unknown-action\n\n          container: node:latest\n        env:\n          A: b\n      - uses: actions/checkout\n";
+        let r = fix_content(src);
+        assert_eq!(r.fixed, 1);
+        assert!(r.warnings.is_empty());
+        assert_eq!(
+            changed_lines(src, &r)
+                .iter()
+                .map(|c| c.0)
+                .collect::<Vec<_>>(),
+            [12]
+        );
+    }
+
+    #[test]
+    fn block_scalar_forms_are_all_recognised() {
+        for opener in [
+            "run: |",
+            "run: >",
+            "run: |-",
+            "run: >+",
+            "run: |2",
+            "run: |-2",
+            "run: |2-",
+            "run: | # note",
+            "script: |",
+            "\"run\": |",
+            "'run': >-",
+        ] {
+            let src =
+                format!("job:\n  {opener}\n    uses: actions/checkout\n  image: node:latest\n");
+            let r = fix_content(&src);
+            assert_eq!(r.fixed, 1, "{opener}");
+            assert_eq!(
+                changed_lines(&src, &r)
+                    .iter()
+                    .map(|c| c.0)
+                    .collect::<Vec<_>>(),
+                [4],
+                "{opener}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_that_only_contains_a_pipe_does_not_open_a_block() {
+        let src = "steps:\n  - run: echo a | cat\n  - uses: actions/checkout\n";
+        assert_eq!(
+            changed_lines(src, &fix_content(src))
+                .iter()
+                .map(|c| c.0)
+                .collect::<Vec<_>>(),
+            [3]
+        );
+    }
+
+    #[test]
+    fn lines_that_look_almost_like_an_opener_do_not_open_a_block() {
+        for opener in [
+            "run: |x",
+            "run: |--",
+            "run: |22",
+            "run: |# glued",
+            "run: | text",
+            "run: \"|\"",
+            "run: echo |",
+            "# run: |",
+        ] {
+            let src = format!("job:\n  {opener}\n    uses: actions/checkout\n");
+            assert_eq!(changed_numbers(&src), [3], "{opener}");
+        }
+    }
+
+    #[test]
+    fn a_list_item_that_is_itself_a_block_scalar_is_script_text() {
+        let src = "job:\n  script:\n    - |\n      uses: actions/checkout\n      image: node:latest\n\n      container: node:latest\n    - >-\n      uses: actions/checkout\n  image: node:latest\n";
+        let r = fix_content(src);
+        assert!(r.warnings.is_empty());
+        assert_eq!(r.fixed, 1);
+        assert_eq!(changed_numbers(src), [10]);
+        // a `- |` item ends at the next `-` of the same list
+        let src = "script:\n  - |\n    echo one\n  - uses: actions/checkout\n";
+        assert_eq!(changed_numbers(src), [4]);
+    }
+
+    #[test]
+    fn a_block_ends_at_a_line_that_is_not_indented_more_than_its_key() {
+        // an empty block, a block followed by a sibling key, and a block followed by the next list item
+        for src in [
+            "steps:\n  - run: |\n  - uses: actions/checkout\n",
+            "steps:\n  - run: |\n      echo a\n    uses: actions/checkout\n",
+            "steps:\n  - run: |\n      echo a\n  - uses: actions/checkout\n",
+            "steps:\n  - run: |\n\n\n  - uses: actions/checkout\n",
+        ] {
+            assert_eq!(
+                changed_numbers(src).len(),
+                1,
+                "the line after the block is a key again:\n{src}"
+            );
+            assert_eq!(fix_content(src).fixed, 1, "{src}");
+        }
+        // a key at the same indent as the opener is a sibling, and the one after a `- key: |` opener is too
+        let src = "a:\n  run: |\n    x: y\n  uses: actions/checkout\n";
+        assert_eq!(changed_numbers(src), [4]);
+    }
+
+    #[test]
+    fn an_opener_inside_a_block_is_content_and_does_not_end_it_early() {
+        let src = "steps:\n  - run: |\n      first: |\n        uses: actions/checkout\n      second: >\n      uses: actions/checkout\n  - uses: actions/checkout\n";
+        let r = fix_content(src);
+        assert_eq!(r.fixed, 1);
+        assert!(r.warnings.is_empty());
+        assert_eq!(changed_numbers(src), [7]);
+    }
+
+    #[test]
+    fn a_block_scalar_at_the_end_of_the_file_is_fine() {
+        for src in [
+            "steps:\n  - uses: actions/checkout\n  - run: |",
+            "steps:\n  - uses: actions/checkout\n  - run: |\n",
+            "steps:\n  - uses: actions/checkout\n  - run: |\n      uses: actions/checkout",
+            "steps:\n  - uses: actions/checkout\n  - run: |\n      uses: actions/checkout\n\n",
+        ] {
+            let r = fix_content(src);
+            assert_eq!(r.fixed, 1, "{src:?}");
+            assert_eq!(r.lines.len(), src.lines().count(), "{src:?}");
+            assert_eq!(changed_numbers(src), [2], "{src:?}");
+        }
+    }
+
+    #[test]
+    fn a_crlf_file_with_a_block_scalar_keeps_the_script_text_and_its_endings() {
+        let src = "jobs:\r\n  b:\r\n    steps:\r\n      - run: |\r\n          uses: actions/checkout\r\n          image: node:latest\r\n\r\n      - uses: actions/checkout\r\n";
+        let r = fix_content(src);
+        assert_eq!(r.fixed, 1);
+        assert!(r.warnings.is_empty());
+        assert_eq!(
+            fixed_text(src, &r),
+            "jobs:\r\n  b:\r\n    steps:\r\n      - run: |\r\n          uses: actions/checkout\r\n          image: node:latest\r\n\r\n      - uses: actions/checkout@v7\r\n"
+        );
+        // a `\r` left at the end of the opener line does not stop it being recognised
+        assert_eq!(block_scalar_column("      - run: |\r"), Some(8));
+        assert_eq!(block_scalar_column("  run: >-  \r"), Some(2));
+        assert_eq!(block_scalar_column("    - |\r"), Some(4));
+    }
+
+    #[test]
+    fn a_block_scalar_with_extra_spaces_after_the_list_dash_ends_at_its_key_column() {
+        // the key starts at column 6, so `image:` at column 6 is a sibling key, not script text
+        let src = "steps:\n  -   run: |\n        uses: actions/checkout\n      image: node:latest\n  - uses: actions/checkout\n";
+        assert_eq!(changed_numbers(src), [4, 5]);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            failure_persistence: None,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn only_lines_outside_a_block_scalar_are_ever_changed(
+            steps in proptest::collection::vec(
+                (any::<bool>(), proptest::collection::vec(0usize..4, 0..4)),
+                0..8,
+            )
+        ) {
+            let mut text = String::from("jobs:\n  b:\n    steps:\n");
+            let mut in_block = vec![false; 3];
+            for (block, content) in &steps {
+                if *block {
+                    text.push_str("      - run: |\n");
+                    in_block.push(false);
+                    for kind in content {
+                        text.push_str(match kind {
+                            0 => "          uses: actions/checkout\n",
+                            1 => "          image: node:latest\n",
+                            2 => "\n",
+                            _ => "          uses: unknown-org/unknown-action\n",
+                        });
+                        in_block.push(true);
+                    }
+                } else {
+                    text.push_str("      - uses: actions/checkout\n");
+                    in_block.push(false);
+                }
+            }
+            let r = fix_content(&text);
+            let outside = steps.iter().filter(|(block, _)| !block).count();
+            prop_assert_eq!(r.lines.len(), text.lines().count());
+            prop_assert_eq!(r.fixed, outside);
+            prop_assert!(r.warnings.is_empty());
+            let changed: Vec<usize> = changed_lines(&text, &r).iter().map(|c| c.0).collect();
+            prop_assert_eq!(changed.len(), outside);
+            for line in changed {
+                prop_assert!(!in_block[line - 1], "line {} is inside a block", line);
+            }
+        }
     }
 
     #[test]
