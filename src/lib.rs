@@ -128,7 +128,11 @@ fn audit_content_and_suppressed(
     }
 
     // comments in the file itself ("# pipechecker: ignore PC011") get the last word
-    let silenced = suppress::split(content, &mut issues);
+    let silenced = suppress::split(
+        content,
+        &mut issues,
+        provider == crate::models::Provider::GitHubActions,
+    );
 
     let summary = generate_summary(&issues);
     let elapsed = start.elapsed();
@@ -168,7 +172,7 @@ pub fn audit_content_with_history(
         result
             .issues
             .extend(auditors::runtime::audit(&pipeline, runs));
-        suppress::apply(content, &mut result.issues);
+        suppress::apply(content, &mut result.issues, true);
         result.refresh_summary();
     }
     Ok(result)
