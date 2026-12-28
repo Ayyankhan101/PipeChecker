@@ -4,9 +4,11 @@
 //! `cargo install` can never really run.
 #![cfg(unix)]
 
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -131,6 +133,12 @@ impl Fixture {
 
     /// Run the script as the Action's step would, Linux x64 unless `env` says otherwise.
     fn run(&self, env: &[(&str, &str)]) -> Run {
+        let env: Vec<(&str, &OsStr)> = env.iter().map(|(k, v)| (*k, OsStr::new(*v))).collect();
+        self.run_os(&env)
+    }
+
+    /// `run` for values that are not valid UTF-8.
+    fn run_os(&self, env: &[(&str, &OsStr)]) -> Run {
         let path = format!(
             "{}:{}",
             self.root.join("fakebin").display(),
@@ -659,6 +667,67 @@ fn a_ref_with_control_characters_cannot_start_a_workflow_command() {
             !run.text.contains(['\r', '\u{1b}', '\u{7}']),
             "ref {reference:?}: {:?}",
             run.text
+        );
+    }
+}
+
+/// Printing the ref must never stop the install: BSD `tr` (macOS) exits 1 on a byte that is not valid UTF-8 in a UTF-8
+/// locale. A runner without that locale takes the same path through the script, so the test needs no skip: it accepts the
+/// ref line with the invalid byte filtered out, or the line for a ref that is not set, and requires the install to finish.
+#[test]
+fn a_ref_that_is_not_valid_utf8_does_not_stop_the_install() {
+    for locale in ["en_US.UTF-8", "C.UTF-8", "C"] {
+        let fx = Fixture::new();
+        put_asset(&fx.latest_dir(), ASSET);
+
+        let run = fx.run_os(&[
+            ("LC_ALL", OsStr::new(locale)),
+            ("ACTION_REF", OsStr::from_bytes(b"v1\xff")),
+        ]);
+
+        assert!(run.ok, "locale {locale}: {}", run.text);
+        let first = run.stdout.lines().next();
+        assert!(
+            first == Some("pipecheck: Action ref 'v1'")
+                || first == Some("pipecheck: Action ref not set"),
+            "locale {locale}: {}",
+            run.text
+        );
+        assert!(
+            run.stdout
+                .contains("pipecheck: installed pipechecker-linux-x64 (latest, not verified)"),
+            "locale {locale}: {}",
+            run.text
+        );
+        assert_eq!(fx.github_output(), "version=latest\nverified=false\n");
+    }
+}
+
+/// In POSIX mode bash's `echo` can read `\n` in its argument as a line break (`xpg_echo`), which would put the rest of a
+/// ref such as `v1\n::error::x` at the start of its own line. `POSIXLY_CORRECT` turns it on in bash 3.2 (macOS), `BASHOPTS`
+/// in bash 4.1 and later; the line must be written with `printf`.
+#[test]
+fn a_backslash_n_in_the_ref_is_not_a_line_break_in_posix_mode() {
+    let fx = Fixture::new();
+    put_asset(&fx.latest_dir(), ASSET);
+
+    let run = fx.run(&[
+        ("POSIXLY_CORRECT", "1"),
+        ("BASHOPTS", "xpg_echo"),
+        ("ACTION_REF", "v1\\n::error::x"),
+    ]);
+
+    assert!(run.ok, "{}", run.text);
+    assert_eq!(
+        run.stdout.lines().next(),
+        Some("pipecheck: Action ref 'v1\\n::error::x'"),
+        "{}",
+        run.text
+    );
+    for line in run.text.lines() {
+        assert!(
+            !line.starts_with("::"),
+            "a line that starts a workflow command: {line:?}"
         );
     }
 }
