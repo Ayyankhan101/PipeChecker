@@ -247,8 +247,9 @@ impl Pipeline {
         lines::job_header(&self.source, job_id).map(|(idx, indent)| (idx + 1, indent))
     }
 
-    /// The first and last line of step `step_index` of job `job_id`, when the text can say: GitHub Actions, and as
-    /// many step items in the job's `steps:` list as the parser found steps.
+    /// The first and last line of step `step_index` of job `job_id`, when the text can say: GitHub Actions, as many
+    /// step items in the job's `steps:` list as the parser found steps, and every step's `uses:` written in its own
+    /// lines (a list that was read one step off would put a finding on another step's lines).
     fn step_span(&self, job_id: &str, step_index: usize) -> Option<(usize, usize)> {
         if self.provider != Provider::GitHubActions {
             return None;
@@ -256,6 +257,10 @@ impl Pipeline {
         let job = self.jobs.iter().find(|job| job.id == job_id)?;
         let spans = lines::step_spans(&self.source, job_id);
         if spans.len() != job.steps.len() {
+            return None;
+        }
+        let uses: Vec<Option<&str>> = job.steps.iter().map(|step| step.uses.as_deref()).collect();
+        if !lines::spans_match_uses(&self.source, &spans, &uses) {
             return None;
         }
         spans.get(step_index).copied()
@@ -296,11 +301,14 @@ impl Pipeline {
             .unwrap_or_else(|| self.step_line(job_id, step_index, parent))
     }
 
-    /// Line of the entry `key` under the job's own `parent:` block (not inside its steps); falls back to
-    /// `find_job_line(job_id, parent)`.
+    /// Line of the entry `key` under the job's own `parent:` block (not inside its steps). When the entry has no line of
+    /// its own (flow style, `env: {A: x}`), GitHub Actions gives the job's own `parent:` line, never a step's; when the
+    /// job has no such key, and for every other provider, `find_job_line(job_id, parent)`.
     pub fn job_entry_line(&self, job_id: &str, parent: &str, key: &str) -> (usize, usize) {
         if self.provider == Provider::GitHubActions {
-            if let Some(found) = lines::job_entry(&self.source, job_id, parent, key) {
+            if let Some(found) = lines::job_entry(&self.source, job_id, parent, key)
+                .or_else(|| lines::job_key(&self.source, job_id, parent))
+            {
                 return found;
             }
         }
@@ -519,6 +527,36 @@ mod tests {
         assert_eq!(p.job_entry_line("build", "env", "STEP"), (6, 5));
         assert_eq!(p.top_entry_line("env", "TOP"), (3, 3));
         assert_eq!(p.top_entry_line("env", "MISSING"), (2, 1));
+    }
+
+    #[test]
+    fn job_entry_line_falls_back_to_the_jobs_own_key_and_not_one_of_a_step() {
+        // the job's `env:` comes after its steps and is written in flow style: no entry line to give
+        let src = "on: push\njobs:\n  build:\n    steps:\n      - run: x\n        env:\n          A: 1\n    env: {B: 2}\n";
+        let p = pipeline(src, Provider::GitHubActions);
+        assert_eq!(p.job_entry_line("build", "env", "B"), (8, 5));
+        // a quoted entry key is an entry
+        let src = "on: push\njobs:\n  build:\n    steps:\n      - run: x\n        env:\n          A: 1\n    env:\n      \"B\": 2\n";
+        let p = pipeline(src, Provider::GitHubActions);
+        assert_eq!(p.job_entry_line("build", "env", "B"), (9, 7));
+        // no `env:` of the job's own: the old search
+        let src =
+            "on: push\njobs:\n  build:\n    steps:\n      - run: x\n        env:\n          A: 1\n";
+        let p = pipeline(src, Provider::GitHubActions);
+        assert_eq!(
+            p.job_entry_line("build", "env", "A"),
+            p.find_job_line("build", "env")
+        );
+    }
+
+    #[test]
+    fn a_step_list_the_scanner_reads_one_step_off_gets_the_jobs_header() {
+        // the quoted `run:` runs over two lines and the second one is less indented than the items:
+        // the scanner sees three items, the parser three steps, but the third item is another step's text
+        let src = "on: push\njobs:\n  build:\n    steps:\n      - run: \"echo a\n      - uses: fake/x\"\n      - run: \"echo b\n    c\"\n      - uses: owner/real\n";
+        let p = pipeline(src, Provider::GitHubActions);
+        assert_eq!(p.jobs[0].steps.len(), 3);
+        assert_eq!(p.step_line("build", 2, "uses"), (3, 3));
     }
 
     #[test]

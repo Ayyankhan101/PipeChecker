@@ -206,9 +206,16 @@ fn a_secret_reference_in_a_run_or_a_with_is_on_its_own_line() {
 
 // ---- GitLab CI and CircleCI keep the lines they have today ----
 
+fn fixture(path: &str) -> String {
+    std::fs::read_to_string(format!("{}/{path}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
 fn code_lines(path: &str) -> Vec<(String, usize)> {
-    let yaml = std::fs::read_to_string(format!("{}/{path}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-    let mut result = audit_content(&yaml, AuditOptions::default()).unwrap();
+    code_lines_of(&fixture(path))
+}
+
+fn code_lines_of(yaml: &str) -> Vec<(String, usize)> {
+    let mut result = audit_content(yaml, AuditOptions::default()).unwrap();
     Config::default().apply_levels(&mut result.issues);
     let mut found: Vec<(String, usize)> = result
         .issues
@@ -300,20 +307,106 @@ fn for_a_step_that_starts_with_a_name_the_comment_goes_above_the_key_the_finding
 
 // ---- the lines of a step list are strictly increasing, one per step ----
 
+/// One step of a generated list: does it start with a `name:` before its `uses:`, and what lies after it:
+/// 0 nothing, 1 a blank line, 2 a comment, 3 a comment and a blank line.
+fn step_text(k: usize, indent: usize, named: bool, gap: u8) -> String {
+    let pad = " ".repeat(indent);
+    let mut text = if named {
+        format!("{pad}- name: step {k}\n{pad}  uses: owner/a{k}\n")
+    } else {
+        format!("{pad}- uses: owner/a{k}\n")
+    };
+    if gap == 1 || gap == 3 {
+        text.push('\n');
+    }
+    if gap == 2 || gap == 3 {
+        text.push_str(&format!("{pad}# a note after step {k}\n"));
+    }
+    text
+}
+
 proptest! {
     #[test]
-    fn each_step_gets_its_own_line_in_order(steps in 1usize..=8) {
+    fn each_step_gets_its_own_line_in_order(
+        steps in proptest::collection::vec((any::<bool>(), 0u8..4), 1..=8),
+        indent in prop_oneof![Just(4usize), Just(6usize), Just(8usize)],
+    ) {
+        // `steps:` is at 4; the items are at the same indent or deeper
         let mut yaml = String::from("on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n");
-        for k in 1..=steps {
-            yaml.push_str(&format!("      - uses: owner/a{k}\n"));
+        for (k, (named, gap)) in steps.iter().enumerate() {
+            yaml.push_str(&step_text(k + 1, indent, *named, *gap));
         }
         let lines = at(&yaml, "PC009");
-        prop_assert_eq!(lines.len(), steps);
-        prop_assert!(lines.windows(2).all(|w| w[0] < w[1]), "{:?}", lines);
+        prop_assert_eq!(lines.len(), steps.len(), "{}", yaml);
+        prop_assert!(lines.windows(2).all(|w| w[0] < w[1]), "{:?}\n{}", lines, yaml);
         let source: Vec<&str> = yaml.lines().collect();
         for (k, line) in lines.iter().enumerate() {
-            let text = source[line - 1];
-            prop_assert!(text.contains(&format!("owner/a{}", k + 1)), "line {line}: {text}");
+            // the finding is on the `uses:` line of step k + 1, whatever comes before it in the step
+            let text = source[line - 1].trim_start().trim_start_matches("- ");
+            prop_assert_eq!(text, format!("uses: owner/a{}", k + 1), "{}", yaml);
         }
     }
+}
+
+// ---- fix round 1 ----
+
+#[test]
+fn a_steps_list_with_an_anchor_gets_the_real_step_lines() {
+    let yaml = "on: push\njobs:\n  build:\n    steps: &build-steps\n      - uses: owner/a1@main\n      - uses: owner/a2@main\n  again:\n    steps: *build-steps\n";
+    // the anchored list is written out under `steps:`, so both of its steps have a line of their own;
+    // the job that only points at it with an alias has none to give, so its findings go to the job
+    assert_eq!(at(yaml, "PC031"), [5, 6, 7, 7]);
+    let commented = yaml.replace("&build-steps", "&build-steps # shared");
+    assert_eq!(at(&commented, "PC031"), [5, 6, 7, 7]);
+}
+
+#[test]
+fn a_folded_block_holding_a_list_item_does_not_shift_the_steps() {
+    let yaml = "on: push\njobs:\n  build:\n    steps:\n      - run: >-\n          echo one\n          - uses: fake/step\n      - uses: owner/a1\n";
+    assert_eq!(at(yaml, "PC009"), [8]);
+}
+
+#[test]
+fn a_step_list_read_one_step_off_is_reported_on_its_job_and_not_on_another_step() {
+    // the second `run:` is quoted over two lines and its end is less indented than the items, so the scanner ends the
+    // list there and still counts three items: the same number as the parser, but the third is not `owner/real`
+    let yaml = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: \"echo a\n      - uses: fake/x\"\n      - run: \"echo b\n    c\"\n      - uses: owner/real\n";
+    assert_eq!(at(yaml, "PC009"), [3]);
+}
+
+#[test]
+fn a_job_env_without_a_line_per_entry_is_reported_on_the_jobs_own_env_and_not_a_steps() {
+    // the job's `env:` comes after the steps and is written in flow style
+    let yaml = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: x\n        env:\n          OTHER: 1\n    env: {JOB_PASSWORD: K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge}\n";
+    assert_eq!(at(yaml, "PC006"), [9]);
+}
+
+#[test]
+fn a_quoted_env_key_is_reported_on_its_own_line() {
+    let yaml = "on: push\nenv:\n  \"TOP_PASSWORD\": K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge\njobs:\n  build:\n    runs-on: ubuntu-latest\n    env:\n      'JOB_PASSWORD': K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge\n    steps:\n      - run: x\n        env:\n          \"STEP_PASSWORD\": K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge\n";
+    assert_eq!(at(yaml, "PC006"), [3, 8, 12]);
+}
+
+#[test]
+fn an_ignore_comment_above_a_job_named_like_a_trigger_reaches_that_job() {
+    let above_job = "on:\n  release:\n    types: [published]\njobs:\n  # pipechecker: ignore PC011\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make\n";
+    assert!(at(above_job, "PC011").is_empty());
+    // a comment above the trigger of that name is not about the job
+    let above_trigger = "on:\n  # pipechecker: ignore PC011\n  release:\n    types: [published]\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make\n";
+    assert_eq!(at(above_trigger, "PC011"), [8]);
+}
+
+#[test]
+fn a_job_level_ignore_comment_behaves_as_before_in_gitlab_and_circleci_files() {
+    // recorded with the build of 9e4b32a (before this task): the comment silences the job's findings, the rest stay
+    let circleci = fixture("tests/fixtures/circleci/secrets.yml").replace(
+        "  deploy:\n    docker:",
+        "  # pipechecker: ignore PC006\n  deploy:\n    docker:",
+    );
+    assert_eq!(code_lines_of(&circleci), expected(&[]));
+    let gitlab = fixture("tests/fixtures/gitlab/secrets.yml").replace(
+        "deploy_job:\n",
+        "# pipechecker: ignore PC006, PC011\ndeploy_job:\n",
+    );
+    assert_eq!(code_lines_of(&gitlab), expected(&[("PC006", 0)]));
 }

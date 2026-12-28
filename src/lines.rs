@@ -34,10 +34,40 @@ fn after_dash(text: &str) -> (&str, usize) {
 
 /// True when `entry` starts with the key `key` and its colon: `uses: a` names `uses`, `uses-x: a` and `usesx: a` do not.
 fn names_key(entry: &str, key: &str) -> bool {
-    entry
-        .strip_prefix(key)
-        .and_then(|rest| rest.strip_prefix(':'))
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+    entry.strip_prefix(key).is_some_and(colon_ends_key)
+}
+
+/// `rest` is a colon and then the end of the line or white space: what follows the name in `key: value`.
+fn colon_ends_key(rest: &str) -> bool {
+    rest.strip_prefix(':')
+        .is_some_and(|after| after.is_empty() || after.starts_with(char::is_whitespace))
+}
+
+/// Like `names_key`, and also for the key written in single or double quotes: `"MY-KEY": x` names `MY-KEY`.
+fn names_entry(entry: &str, key: &str) -> bool {
+    names_key(entry, key)
+        || ['"', '\''].into_iter().any(|quote| {
+            entry
+                .strip_prefix(quote)
+                .and_then(|rest| rest.strip_prefix(key))
+                .and_then(|rest| rest.strip_prefix(quote))
+                .is_some_and(colon_ends_key)
+        })
+}
+
+/// True when `text` is the `steps:` key of a job: nothing after it, or only a comment, or an anchor (`&name`, any run
+/// of characters that are not white space) and then nothing or a comment. `steps: *name` and `steps: [..]` are not.
+fn is_steps_key(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix("steps:") else {
+        return false;
+    };
+    let rest = rest.trim_start();
+    let rest = match rest.strip_prefix('&') {
+        Some(anchor) => anchor.trim_start_matches(|c: char| !c.is_whitespace()),
+        None => rest,
+    };
+    let rest = rest.trim_start();
+    rest.is_empty() || rest.starts_with('#')
 }
 
 /// 0-based index and indent of a job's header line (`build:`, `"build":` or `'build':`) directly under the top-level
@@ -113,10 +143,7 @@ pub fn step_spans(source: &str, job_id: &str) -> Vec<(usize, usize)> {
         if indent != *key_indent.get_or_insert(indent) {
             continue;
         }
-        let is_steps = text
-            .strip_prefix("steps:")
-            .is_some_and(|rest| rest.trim().is_empty() || rest.trim_start().starts_with('#'));
-        if is_steps {
+        if is_steps_key(text) {
             steps_indent = Some(indent);
             break;
         }
@@ -208,7 +235,7 @@ fn entry_of(
         if indent <= parent_col {
             break;
         }
-        if indent == *entries.get_or_insert(indent) && names_key(text, key) {
+        if indent == *entries.get_or_insert(indent) && names_entry(text, key) {
             return Some((idx + 1, indent + 1));
         }
     }
@@ -238,8 +265,9 @@ pub fn line_start(source: &str, line: usize) -> (usize, usize) {
         .map_or((0, 0), |text| (line, split_indent(text).0 + 1))
 }
 
-/// Like `entry_in`, for `key` under the job's own `parent:` block (not inside its steps).
-pub fn job_entry(source: &str, job_id: &str, parent: &str, key: &str) -> Option<(usize, usize)> {
+/// 0-based line and indent of the key `key` that belongs to the job itself (a line at the indent of the job's own keys,
+/// not one of its steps).
+fn job_key_idx(source: &str, job_id: &str, key: &str) -> Option<(usize, usize)> {
     let (header, job_indent) = job_header(source, job_id)?;
     let mut job_keys = None;
     for (idx, line) in source.lines().enumerate().skip(header + 1) {
@@ -250,11 +278,56 @@ pub fn job_entry(source: &str, job_id: &str, parent: &str, key: &str) -> Option<
         if indent <= job_indent {
             return None;
         }
-        if indent == *job_keys.get_or_insert(indent) && names_key(text, parent) {
-            return entry_of(source, idx, indent, usize::MAX, key);
+        if indent == *job_keys.get_or_insert(indent) && names_key(text, key) {
+            return Some((idx, indent));
         }
     }
     None
+}
+
+/// 1-based (line, column) of the key `key` that belongs to the job itself (not to one of its steps).
+pub fn job_key(source: &str, job_id: &str, key: &str) -> Option<(usize, usize)> {
+    job_key_idx(source, job_id, key).map(|(idx, indent)| (idx + 1, indent + 1))
+}
+
+/// Like `entry_in`, for `key` under the job's own `parent:` block (not inside its steps).
+pub fn job_entry(source: &str, job_id: &str, parent: &str, key: &str) -> Option<(usize, usize)> {
+    let (idx, indent) = job_key_idx(source, job_id, parent)?;
+    entry_of(source, idx, indent, usize::MAX, key)
+}
+
+/// True when a line takes its text from an anchor: an alias item (`- *name`), a value that is an alias
+/// (`uses: *name`) or a merge key (`<<: *name`).
+fn takes_text_from_an_anchor(line: &str) -> bool {
+    let (_, text) = split_indent(line);
+    let (entry, _) = after_dash(text);
+    entry.starts_with('*')
+        || entry.starts_with("<<:")
+        || entry
+            .split_once(':')
+            .is_some_and(|(_, value)| value.trim_start().starts_with('*'))
+}
+
+/// True when every step with a `uses:` value has that value written in its own lines (`spans` and `uses` are in step
+/// order). A step that takes text from an anchor (see `takes_text_from_an_anchor`) has no text of its own to compare
+/// and is not judged. A step list that is read wrongly (a quoted value that runs over a less indented line ends the
+/// list early and shifts every later step) fails this for the step that lands on another step's lines.
+pub fn spans_match_uses(source: &str, spans: &[(usize, usize)], uses: &[Option<&str>]) -> bool {
+    let (Some(&(first, _)), Some(&(_, last))) = (spans.first(), spans.last()) else {
+        return true;
+    };
+    let text: Vec<&str> = source
+        .lines()
+        .skip(first - 1)
+        .take(last - first + 1)
+        .collect();
+    spans.iter().zip(uses).all(|(&(from, to), value)| {
+        let Some(value) = value else { return true };
+        let own = &text[from.saturating_sub(first).min(text.len())
+            ..(to + 1).saturating_sub(first).min(text.len())];
+        own.iter()
+            .any(|line| line.contains(value) || takes_text_from_an_anchor(line))
+    })
 }
 
 /// 1-based (line, column) of the top-level (unindented) key `key`.
@@ -604,5 +677,133 @@ jobs:
         let src =
             "on:\n  build:\n    env:\n      K: trigger\njobs:\n  build:\n    env:\n      K: job\n";
         assert_eq!(job_entry(src, "build", "env", "K"), Some((8, 7)));
+    }
+
+    // --- fix round 1: anchors, quoted entry keys, the job's own key, and the alignment guard ---
+
+    #[test]
+    fn steps_with_an_anchor_still_list_the_steps() {
+        for steps_line in [
+            "steps: &name",
+            "steps:   &name",
+            "steps: &name # the steps",
+            "steps: &lint-build_steps",
+            "steps: # the steps",
+        ] {
+            let src = format!(
+                "jobs:\n  build:\n    {steps_line}\n      - uses: a/b@v1\n      - run: make\n"
+            );
+            assert_eq!(step_spans(&src, "build"), [(4, 4), (5, 5)], "{steps_line}");
+        }
+    }
+
+    #[test]
+    fn steps_with_an_alias_or_a_flow_list_or_a_value_give_nothing() {
+        for steps_line in [
+            "steps: *name",
+            "steps: [{uses: a/b}]",
+            "steps: &name [{uses: a/b}]",
+            "steps: &name extra",
+            "steps: x",
+        ] {
+            let src = format!("jobs:\n  build:\n    {steps_line}\n      - uses: a/b@v1\n");
+            assert!(step_spans(&src, "build").is_empty(), "{steps_line}");
+        }
+    }
+
+    #[test]
+    fn a_folded_block_scalar_holding_a_list_item_does_not_start_a_step() {
+        let src = "jobs:\n  build:\n    steps:\n      - run: >-\n          echo one\n          - uses: fake/step\n      - name: n\n        run: >\n          text\n            - uses: fake/two\n      - uses: a/b@v1\n";
+        assert_eq!(step_spans(src, "build"), [(4, 6), (7, 10), (11, 11)]);
+    }
+
+    #[test]
+    fn entry_in_matches_a_quoted_key() {
+        let src = "      - uses: a/b@v1\n        env:\n          \"QUOTED-KEY\": 1\n          'SINGLE': 2\n          PLAIN: 3\n";
+        assert_eq!(entry_in(src, 1, 5, "env", "QUOTED-KEY"), Some((3, 11)));
+        assert_eq!(entry_in(src, 1, 5, "env", "SINGLE"), Some((4, 11)));
+        assert_eq!(entry_in(src, 1, 5, "env", "PLAIN"), Some((5, 11)));
+        // a quote has to close before the colon, and has to be the same quote
+        let src = "      - uses: a/b@v1\n        env:\n          \"A: 1\n          'B\": 2\n";
+        assert_eq!(entry_in(src, 1, 4, "env", "A"), None);
+        assert_eq!(entry_in(src, 1, 4, "env", "B"), None);
+    }
+
+    #[test]
+    fn job_entry_and_top_entry_match_a_quoted_key() {
+        let src = "env:\n  \"TOP-KEY\": 1\njobs:\n  a:\n    env:\n      'JOB-KEY': 2\n";
+        assert_eq!(top_entry(src, "env", "TOP-KEY"), Some((2, 3)));
+        assert_eq!(job_entry(src, "a", "env", "JOB-KEY"), Some((6, 7)));
+    }
+
+    #[test]
+    fn job_key_is_a_key_of_the_job_and_not_of_one_of_its_steps() {
+        let src = "jobs:\n  a:\n    steps:\n      - run: x\n        env:\n          K: 1\n    env: {B: 2}\n  b:\n    steps:\n      - run: x\n        env:\n          K: 1\n";
+        assert_eq!(job_key(src, "a", "env"), Some((7, 5)));
+        assert_eq!(job_key(src, "a", "steps"), Some((3, 5)));
+        // `b` has no `env:` of its own; the step's is not it
+        assert_eq!(job_key(src, "b", "env"), None);
+        assert_eq!(job_key(src, "zzz", "env"), None);
+        // and it does not run into the next job
+        assert_eq!(job_key(src, "a", "missing"), None);
+    }
+
+    #[test]
+    fn a_step_list_that_the_scanner_reads_differently_than_the_parser_is_caught() {
+        let src =
+            "jobs:\n  b:\n    steps:\n      - uses: a/b@v1\n      - run: x\n        uses: c/d@v2\n";
+        let spans = [(4, 4), (5, 6)];
+        assert!(spans_match_uses(
+            src,
+            &spans,
+            &[Some("a/b@v1"), Some("c/d@v2")]
+        ));
+        // a step with no `uses:` is not judged; the order of the steps is
+        assert!(spans_match_uses(src, &spans, &[Some("a/b@v1"), None]));
+        assert!(!spans_match_uses(
+            src,
+            &spans,
+            &[Some("c/d@v2"), Some("a/b@v1")]
+        ));
+        // the value is written nowhere in the step's lines
+        assert!(!spans_match_uses(
+            src,
+            &spans,
+            &[Some("a/b@v1"), Some("x/y@v3")]
+        ));
+    }
+
+    #[test]
+    fn an_alias_item_is_not_judged_because_its_text_lives_in_its_anchor() {
+        let src = "jobs:\n  b:\n    steps:\n      - &co\n        uses: a/b@v1\n      - *co\n      - uses: c/d@v2\n";
+        let spans = [(4, 5), (6, 6), (7, 7)];
+        assert!(spans_match_uses(
+            src,
+            &spans,
+            &[Some("a/b@v1"), Some("a/b@v1"), Some("c/d@v2")]
+        ));
+        // a plain item that lacks its value is still caught next to an alias item
+        assert!(!spans_match_uses(
+            src,
+            &spans,
+            &[Some("a/b@v1"), Some("a/b@v1"), Some("zzz")]
+        ));
+    }
+
+    #[test]
+    fn a_uses_value_or_a_merge_that_is_an_alias_is_not_judged() {
+        let src = "jobs:\n  b:\n    steps:\n      - uses: *rust\n        with:\n          x: 1\n      - <<: *base\n      - uses: c/d@v2\n";
+        let spans = [(4, 6), (7, 7), (8, 8)];
+        assert!(spans_match_uses(
+            src,
+            &spans,
+            &[Some("dtolnay/rust@v1"), Some("e/f@v1"), Some("c/d@v2")]
+        ));
+        // a plain step beside them is still judged
+        assert!(!spans_match_uses(
+            src,
+            &spans,
+            &[Some("dtolnay/rust@v1"), Some("e/f@v1"), Some("zzz")]
+        ));
     }
 }
