@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# Installs the pipechecker binary for the runner: the release the Action is pinned to (or the one named by the
+# `version` input), checked against the release's SHA256SUMS. Only if there is no binary for the platform, or the
+# download fails, does it build from source with `cargo install`.
+#
+# Everything comes in through environment variables (the Action's step sets them, see action.yml):
+#   OS_NAME, ARCH_NAME      runner.os and runner.arch
+#   RUNNER_TEMP             where the binary is put
+#   GITHUB_PATH             the folder is appended here
+#   GITHUB_OUTPUT           `version=<tag or latest>` is appended here
+#   ACTION_REF              github.action_ref (a tag when the Action is used as `...@v0.7.5`)
+#   IN_VERSION              the `version` input, empty when not given
+#   PIPECHECKER_RELEASE_BASE  tests only: replaces https://github.com/Ayyankhan101/PipeChecker/releases
+#
+# Written for bash 3.2 (macOS) as well as bash 5: no empty arrays, no ${var,,}.
+set -euo pipefail
+
+: "${OS_NAME:?pipecheck: OS_NAME is not set}"
+: "${ARCH_NAME:?pipecheck: ARCH_NAME is not set}"
+: "${RUNNER_TEMP:?pipecheck: RUNNER_TEMP is not set}"
+: "${GITHUB_PATH:?pipecheck: GITHUB_PATH is not set}"
+: "${GITHUB_OUTPUT:?pipecheck: GITHUB_OUTPUT is not set}"
+ACTION_REF="${ACTION_REF:-}"
+IN_VERSION="${IN_VERSION:-}"
+RELEASES="${PIPECHECKER_RELEASE_BASE:-https://github.com/Ayyankhan101/PipeChecker/releases}"
+
+DEST="$RUNNER_TEMP/pipechecker-bin"
+BIN="$DEST/pipechecker"
+if [ "$OS_NAME" = "Windows" ]; then BIN="$BIN.exe"; fi
+PART="$BIN.part"                              # the download lands here and is renamed only once it has passed
+SUMS="$RUNNER_TEMP/pipechecker-SHA256SUMS"
+# Start clean: a binary from an earlier use of the Action in this job must not survive a failed install here.
+# And whatever happens, no half-finished download and no list stay behind.
+trap 'rm -f "$PART" "$SUMS"' EXIT
+rm -f "$BIN" "$PART" "$SUMS"
+
+# Which release: the input, else the tag the Action is pinned to, else the latest.
+INPUT_RE='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+REF_RE='^v[0-9]+\.[0-9]+\.[0-9]+$'
+TAG=""
+if [ -n "$IN_VERSION" ]; then
+  if ! [[ "$IN_VERSION" =~ $INPUT_RE ]]; then
+    # printable characters only, so the value cannot start a workflow command on a line of its own
+    SHOWN=$(printf '%s' "$IN_VERSION" | tr -cd '[:print:]')
+    echo "pipecheck: version must look like v0.7.5, got '$SHOWN'" >&2
+    exit 1
+  fi
+  TAG="v${IN_VERSION#v}"
+elif [[ "$ACTION_REF" =~ $REF_RE ]]; then
+  TAG="$ACTION_REF"
+else
+  echo "pipecheck: not pinned to a release tag, installing the latest release"
+fi
+
+# Where it is downloaded from.
+if [ -n "$TAG" ]; then
+  BASE="$RELEASES/download/$TAG"
+  LABEL="$TAG"
+else
+  BASE="$RELEASES/latest/download"
+  LABEL="latest"
+fi
+
+# Which file for this platform.
+case "$OS_NAME-$ARCH_NAME" in
+  Linux-X64)     ASSET=pipechecker-linux-x64 ;;
+  Linux-ARM64)   ASSET=pipechecker-linux-arm64 ;;
+  macOS-ARM64)   ASSET=pipechecker-darwin-arm64 ;;
+  macOS-X64)     ASSET=pipechecker-darwin-x64 ;;
+  Windows-X64)   ASSET=pipechecker-x64.exe ;;
+  Windows-ARM64) ASSET=pipechecker-arm64.exe ;;
+  *)             ASSET="" ;;
+esac
+
+# The way out when there is no prebuilt binary: build it. Never used after a failed check.
+build_from_source() {
+  echo "pipecheck: $1, building from source with cargo install"
+  if [ -n "$TAG" ]; then
+    cargo install pipechecker --locked --version "${TAG#v}"
+  else
+    cargo install pipechecker --locked
+  fi
+  echo "version=$LABEL" >> "$GITHUB_OUTPUT"
+  echo "pipecheck: installed pipechecker built from source ($LABEL)"
+}
+
+if [ -z "$ASSET" ]; then
+  build_from_source "no prebuilt binary for $OS_NAME-$ARCH_NAME"
+  exit 0
+fi
+
+mkdir -p "$DEST"
+
+if ! curl -fsSL --retry 2 -o "$PART" "$BASE/$ASSET"; then
+  rm -f "$PART"
+  build_from_source "could not download $ASSET"
+  exit 0
+fi
+
+# The hash of a file, lower case. The file goes in on stdin: given by name, sha256sum on Windows would write
+# a backslash in front of the hash, because the path of RUNNER_TEMP contains backslashes.
+sha256_of() {
+  local line
+  if command -v sha256sum > /dev/null 2>&1; then
+    line=$(sha256sum < "$1")
+  elif command -v shasum > /dev/null 2>&1; then
+    line=$(shasum -a 256 < "$1")
+  else
+    echo "pipecheck: neither sha256sum nor shasum was found, so the download cannot be checked" >&2
+    return 1
+  fi
+  printf '%s\n' "${line%% *}" | tr 'A-F' 'a-f'
+}
+
+# The hash SHA256SUMS lists for exactly $ASSET. A line is "<hash>  <name>" (text mode) or "<hash> *<name>" (binary
+# mode); a longer name that starts like $ASSET is not a match.
+listed_hash() {
+  local hash name
+  while read -r hash name || [ -n "$hash" ]; do
+    name="${name%$'\r'}"
+    name="${name#\*}"
+    if [ "$name" = "$ASSET" ]; then
+      printf '%s\n' "$hash" | tr 'A-F' 'a-f'
+      return 0
+    fi
+  done < "$SUMS"
+  return 1
+}
+
+# Check the download against SHA256SUMS of the same release. For a release without the list curl prints a 404
+# here; the message below says what that means. Any other curl error is shown too, so it can be told apart.
+if curl -fsSL --retry 2 -o "$SUMS" "$BASE/SHA256SUMS"; then
+  WANT=$(listed_hash) || {
+    echo "pipecheck: $ASSET is not listed in SHA256SUMS" >&2
+    exit 1
+  }
+  GOT=$(sha256_of "$PART")
+  if [ "$GOT" != "$WANT" ]; then
+    echo "pipecheck: checksum mismatch for $ASSET" >&2
+    exit 1
+  fi
+  STATE="verified"
+else
+  echo "pipecheck: this release has no SHA256SUMS (releases before 0.7.5), the download was not verified"
+  STATE="not verified"
+fi
+
+# Install.
+chmod +x "$PART"
+mv -f "$PART" "$BIN"
+echo "$DEST" >> "$GITHUB_PATH"
+echo "version=$LABEL" >> "$GITHUB_OUTPUT"
+echo "pipecheck: installed $ASSET ($LABEL, $STATE)"

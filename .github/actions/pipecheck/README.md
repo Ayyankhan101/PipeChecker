@@ -2,7 +2,7 @@
 
 Check your CI/CD pipelines for mistakes in your own pipeline.
 
-The action downloads the prebuilt `pipechecker` binary for the runner (seconds, not minutes). Only if no binary exists for the platform does it build from source with `cargo install`.
+The action downloads the prebuilt `pipechecker` binary for the runner (seconds, not minutes) and checks it against the release's `SHA256SUMS`. Only if no binary exists for the platform, or the download fails, does it build from source with `cargo install`.
 
 ## Usage
 
@@ -30,6 +30,30 @@ Pin to a release tag (for example `@v0.6.9`) instead of `@main` if you want upda
 | `diff` | `false` | Check only files changed since the base branch |
 | `diff-branch` | `main` | Base branch for `diff` |
 | `args` | `''` | Extra arguments, for example `--format sarif` |
+| `version` | the tag the action is used at, else the latest release | Release to install, for example `v0.7.5` (a missing `v` is added) |
+
+## Outputs
+
+| Output | Description |
+|--------|-------------|
+| `version` | The release that was installed: a tag such as `v0.7.5`, or `latest` |
+
+## Which release is installed
+
+1. The `version` input, if you give one. It must look like `v0.7.5` or `0.7.5`; anything else stops the step with a message.
+2. Otherwise the tag the action is used at: `uses: ...pipecheck@v0.7.5` installs release `v0.7.5`.
+3. Otherwise (a branch or a commit) the latest release. The log says so: `not pinned to a release tag, installing the latest release`.
+
+## Checksums
+
+Releases from 0.7.5 on carry a `SHA256SUMS` file. The action downloads it with the binary and compares the SHA-256 of the binary with the line for that file.
+
+- The hash differs, or the file is not listed: the step fails, the binary is removed, and nothing is built from source in its place.
+- The release has no `SHA256SUMS` (releases before 0.7.5): the step goes on and the log says `the download was not verified`.
+
+The list comes from the same release, so it catches a damaged or incomplete download and a file that does not belong to the release. It is not a signature.
+
+The last log line says what happened, for example `installed pipechecker-linux-x64 (v0.7.5, verified)`.
 
 ## Examples
 

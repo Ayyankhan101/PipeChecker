@@ -1,0 +1,590 @@
+//! The GitHub Action's install script (`.github/actions/pipecheck/install.sh`), run against a fake
+//! release folder on disk. `curl` reads `file://` URLs, so nothing here touches the network.
+//! A fake `cargo` is always first on `PATH`, so `cargo install` can never really run.
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+const SCRIPT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/.github/actions/pipecheck/install.sh"
+);
+
+/// What the fake release asset holds, and its SHA-256 (made with `shasum -a 256`).
+const BODY: &str = "#!/bin/sh\necho pipechecker 9.9.9\n";
+const BODY_SHA256: &str = "a6e333d895399ad19b5230740e6d9aacbb1c3e973461656465f84f9941e61409";
+
+const ASSET: &str = "pipechecker-linux-x64";
+
+/// A throwaway folder with a fake release tree and the files the Action's step would see.
+struct Fixture {
+    root: PathBuf,
+}
+
+/// What a run of the script left behind.
+struct Run {
+    ok: bool,
+    /// stdout and stderr together
+    text: String,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "pipechecker-install-test-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("runner-temp")).unwrap();
+        fs::create_dir_all(root.join("fakebin")).unwrap();
+        let cargo = root.join("fakebin/cargo");
+        fs::write(&cargo, "#!/bin/sh\necho \"$@\" >> \"$CARGO_LOG\"\n").unwrap();
+        fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).unwrap();
+        Fixture { root }
+    }
+
+    /// `<root>/releases/download/<tag>`
+    fn tag_dir(&self, tag: &str) -> PathBuf {
+        self.root.join("releases/download").join(tag)
+    }
+
+    /// `<root>/releases/latest/download`
+    fn latest_dir(&self) -> PathBuf {
+        self.root.join("releases/latest/download")
+    }
+
+    /// Where the script puts the binary.
+    fn bin_dir(&self) -> PathBuf {
+        self.root.join("runner-temp/pipechecker-bin")
+    }
+
+    fn github_path(&self) -> String {
+        fs::read_to_string(self.root.join("github-path")).unwrap_or_default()
+    }
+
+    fn github_output(&self) -> String {
+        fs::read_to_string(self.root.join("github-output")).unwrap_or_default()
+    }
+
+    /// Every `cargo` call the script made, one line each.
+    fn cargo_calls(&self) -> String {
+        fs::read_to_string(self.root.join("cargo-log")).unwrap_or_default()
+    }
+
+    /// Everything in the folder the binary is installed into (empty if it was never made).
+    fn installed_files(&self) -> Vec<String> {
+        match fs::read_dir(self.bin_dir()) {
+            Ok(entries) => entries
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// Run the script as the Action's step would, Linux x64 unless `env` says otherwise.
+    fn run(&self, env: &[(&str, &str)]) -> Run {
+        let path = format!(
+            "{}:{}",
+            self.root.join("fakebin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let mut cmd = Command::new("bash");
+        cmd.arg(SCRIPT)
+            .env("PATH", path)
+            .env("OS_NAME", "Linux")
+            .env("ARCH_NAME", "X64")
+            .env("RUNNER_TEMP", self.root.join("runner-temp"))
+            .env("GITHUB_PATH", self.root.join("github-path"))
+            .env("GITHUB_OUTPUT", self.root.join("github-output"))
+            .env("CARGO_LOG", self.root.join("cargo-log"))
+            .env(
+                "PIPECHECKER_RELEASE_BASE",
+                format!("file://{}/releases", self.root.display()),
+            )
+            .env_remove("IN_VERSION")
+            .env_remove("ACTION_REF");
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
+        let out = cmd.output().expect("bash did not start");
+        Run {
+            ok: out.status.success(),
+            text: format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        }
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+/// Put `name` with the fake body into `dir`.
+fn put_asset(dir: &Path, name: &str) {
+    fs::create_dir_all(dir).unwrap();
+    fs::write(dir.join(name), BODY).unwrap();
+}
+
+/// Write `dir/SHA256SUMS` from the given lines.
+fn put_sums(dir: &Path, lines: &[String]) {
+    fs::create_dir_all(dir).unwrap();
+    fs::write(dir.join("SHA256SUMS"), lines.join("\n") + "\n").unwrap();
+}
+
+#[test]
+fn a_matching_checksum_installs_and_says_verified() {
+    let fx = Fixture::new();
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    put_sums(&dir, &[format!("{BODY_SHA256}  {ASSET}")]);
+
+    let run = fx.run(&[("IN_VERSION", "v9.9.9")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(
+        run.text
+            .contains("installed pipechecker-linux-x64 (v9.9.9, verified)"),
+        "{}",
+        run.text
+    );
+    assert!(
+        fx.github_path()
+            .lines()
+            .any(|l| l == fx.bin_dir().to_str().unwrap()),
+        "GITHUB_PATH: {}",
+        fx.github_path()
+    );
+    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    let installed = fx.bin_dir().join("pipechecker");
+    assert_eq!(fs::read_to_string(&installed).unwrap(), BODY);
+    assert_ne!(
+        fs::metadata(&installed).unwrap().permissions().mode() & 0o111,
+        0,
+        "the binary must be executable"
+    );
+    assert_eq!(
+        fx.installed_files(),
+        ["pipechecker"],
+        "no scratch files left"
+    );
+}
+
+/// Where `name` is on the current `PATH`.
+fn find_tool(name: &str) -> PathBuf {
+    std::env::var("PATH")
+        .unwrap_or_default()
+        .split(':')
+        .map(|dir| Path::new(dir).join(name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("{name} is not on PATH"))
+}
+
+#[test]
+fn shasum_is_used_when_sha256sum_is_missing() {
+    let fx = Fixture::new();
+    let tools = fx.root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    // A PATH with only what the script needs, and no sha256sum (macOS runners may not have it).
+    for name in ["bash", "curl", "tr", "mkdir", "rm", "mv", "chmod"] {
+        std::os::unix::fs::symlink(find_tool(name), tools.join(name)).unwrap();
+    }
+    // A stand-in that only answers to `shasum -a 256` and prints a hash the real file does not have: if
+    // the install passes, this tool was the one asked.
+    let sentinel = "5".repeat(64);
+    let shasum = tools.join("shasum");
+    fs::write(
+        &shasum,
+        format!("#!/bin/sh\n[ \"$1 $2\" = \"-a 256\" ] || exit 1\necho \"{sentinel}  -\"\n"),
+    )
+    .unwrap();
+    fs::set_permissions(&shasum, fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    put_sums(&dir, &[format!("{sentinel}  {ASSET}")]);
+
+    let run = fx.run(&[("PATH", tools.to_str().unwrap()), ("IN_VERSION", "v9.9.9")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(run.text.contains(", verified)"), "{}", run.text);
+}
+
+#[test]
+fn a_missing_hash_tool_stops_the_install() {
+    let fx = Fixture::new();
+    let tools = fx.root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    for name in ["bash", "curl", "tr", "mkdir", "rm", "mv", "chmod"] {
+        std::os::unix::fs::symlink(find_tool(name), tools.join(name)).unwrap();
+    }
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    put_sums(&dir, &[format!("{BODY_SHA256}  {ASSET}")]);
+
+    let run = fx.run(&[("PATH", tools.to_str().unwrap()), ("IN_VERSION", "v9.9.9")]);
+
+    assert!(!run.ok, "{}", run.text);
+    assert!(
+        run.text.contains("neither sha256sum nor shasum was found"),
+        "{}",
+        run.text
+    );
+    assert!(
+        fx.installed_files().is_empty(),
+        "{:?}",
+        fx.installed_files()
+    );
+}
+
+#[test]
+fn a_binary_mode_line_with_a_star_is_accepted() {
+    let fx = Fixture::new();
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    put_sums(&dir, &[format!("{BODY_SHA256} *{ASSET}")]);
+
+    let run = fx.run(&[("IN_VERSION", "v9.9.9")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(run.text.contains(", verified)"), "{}", run.text);
+}
+
+#[test]
+fn a_wrong_checksum_fails_and_leaves_no_binary() {
+    let fx = Fixture::new();
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    put_sums(&dir, &[format!("{}  {ASSET}", "0".repeat(64))]);
+
+    let run = fx.run(&[("IN_VERSION", "v9.9.9")]);
+
+    assert!(!run.ok, "{}", run.text);
+    assert!(
+        run.text
+            .contains("checksum mismatch for pipechecker-linux-x64"),
+        "{}",
+        run.text
+    );
+    assert!(!fx.bin_dir().join("pipechecker").exists());
+    assert!(
+        fx.installed_files().is_empty(),
+        "{:?}",
+        fx.installed_files()
+    );
+    assert!(
+        fx.github_path().is_empty(),
+        "the folder must not reach PATH"
+    );
+    assert!(
+        fx.cargo_calls().is_empty(),
+        "a bad checksum must never fall back to building from source: {}",
+        fx.cargo_calls()
+    );
+}
+
+#[test]
+fn a_failed_install_does_not_leave_an_earlier_binary_behind() {
+    let fx = Fixture::new();
+    put_asset(&fx.tag_dir("v9.9.9"), ASSET);
+    let first = fx.run(&[("IN_VERSION", "v9.9.9")]);
+    assert!(first.ok, "{}", first.text);
+    assert_eq!(fx.installed_files(), ["pipechecker"]);
+
+    // A second use of the Action in the same job, on a release whose list does not match.
+    let dir = fx.tag_dir("v9.9.8");
+    put_asset(&dir, ASSET);
+    put_sums(&dir, &[format!("{}  {ASSET}", "0".repeat(64))]);
+    let second = fx.run(&[("IN_VERSION", "v9.9.8")]);
+
+    assert!(!second.ok, "{}", second.text);
+    assert!(
+        fx.installed_files().is_empty(),
+        "{:?}",
+        fx.installed_files()
+    );
+}
+
+#[test]
+fn an_asset_missing_from_the_list_fails() {
+    let fx = Fixture::new();
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    put_sums(&dir, &[format!("{BODY_SHA256}  pipechecker-darwin-arm64")]);
+
+    let run = fx.run(&[("IN_VERSION", "v9.9.9")]);
+
+    assert!(!run.ok, "{}", run.text);
+    assert!(
+        run.text
+            .contains("pipechecker-linux-x64 is not listed in SHA256SUMS"),
+        "{}",
+        run.text
+    );
+    assert!(
+        fx.installed_files().is_empty(),
+        "{:?}",
+        fx.installed_files()
+    );
+    assert!(fx.cargo_calls().is_empty(), "{}", fx.cargo_calls());
+}
+
+#[test]
+fn a_name_that_only_starts_like_the_asset_does_not_match() {
+    let fx = Fixture::new();
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    // The longer name carries the right hash and comes first; the asset itself is not listed.
+    put_sums(&dir, &[format!("{BODY_SHA256}  {ASSET}-musl")]);
+
+    let run = fx.run(&[("IN_VERSION", "v9.9.9")]);
+
+    assert!(!run.ok, "{}", run.text);
+    assert!(
+        run.text.contains("is not listed in SHA256SUMS"),
+        "{}",
+        run.text
+    );
+}
+
+#[test]
+fn the_asset_is_found_among_other_lines() {
+    let fx = Fixture::new();
+    let dir = fx.tag_dir("v9.9.9");
+    put_asset(&dir, ASSET);
+    put_sums(
+        &dir,
+        &[
+            format!("{}  {ASSET}-musl", "1".repeat(64)),
+            format!("{}  pipechecker-darwin-x64", "2".repeat(64)),
+            format!("{BODY_SHA256}  {ASSET}"),
+        ],
+    );
+
+    let run = fx.run(&[("IN_VERSION", "v9.9.9")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(run.text.contains(", verified)"), "{}", run.text);
+}
+
+#[test]
+fn a_release_without_sums_installs_and_says_not_verified() {
+    let fx = Fixture::new();
+    put_asset(&fx.tag_dir("v9.9.9"), ASSET);
+
+    let run = fx.run(&[("IN_VERSION", "v9.9.9")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(
+        run.text.contains("this release has no SHA256SUMS"),
+        "{}",
+        run.text
+    );
+    assert!(run.text.contains("not verified"), "{}", run.text);
+    assert_eq!(
+        fs::read_to_string(fx.bin_dir().join("pipechecker")).unwrap(),
+        BODY
+    );
+    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert_eq!(
+        fx.installed_files(),
+        ["pipechecker"],
+        "no scratch files left"
+    );
+}
+
+#[test]
+fn the_version_input_wins_over_the_ref_and_accepts_no_v() {
+    let fx = Fixture::new();
+    put_asset(&fx.tag_dir("v9.9.9"), ASSET);
+
+    let run = fx.run(&[("IN_VERSION", "9.9.9"), ("ACTION_REF", "v1.0.0")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(run.text.contains("(v9.9.9, "), "{}", run.text);
+    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert!(!run.text.contains("not pinned"), "{}", run.text);
+}
+
+#[test]
+fn a_tag_ref_is_used_when_no_version_is_given() {
+    let fx = Fixture::new();
+    put_asset(&fx.tag_dir("v9.9.9"), ASSET);
+
+    let run = fx.run(&[("ACTION_REF", "v9.9.9")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert!(!run.text.contains("not pinned"), "{}", run.text);
+}
+
+#[test]
+fn an_empty_version_input_counts_as_not_given() {
+    let fx = Fixture::new();
+    put_asset(&fx.tag_dir("v9.9.9"), ASSET);
+
+    let run = fx.run(&[("IN_VERSION", ""), ("ACTION_REF", "v9.9.9")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+}
+
+#[test]
+fn a_branch_or_commit_ref_means_latest() {
+    for reference in [
+        "main",
+        "d915a31d3cb64096b97269d1c7dd6373c82e7d31",
+        "v0.7",
+        "",
+    ] {
+        let fx = Fixture::new();
+        put_asset(&fx.latest_dir(), ASSET);
+
+        let run = fx.run(&[("ACTION_REF", reference)]);
+
+        assert!(run.ok, "ref '{reference}': {}", run.text);
+        assert!(
+            run.text.contains("not pinned to a release tag"),
+            "ref '{reference}': {}",
+            run.text
+        );
+        assert!(
+            fx.github_output().lines().any(|l| l == "version=latest"),
+            "ref '{reference}': {}",
+            fx.github_output()
+        );
+        assert_eq!(
+            fs::read_to_string(fx.bin_dir().join("pipechecker")).unwrap(),
+            BODY
+        );
+    }
+}
+
+#[test]
+fn latest_is_checked_against_the_latest_list() {
+    let fx = Fixture::new();
+    put_asset(&fx.latest_dir(), ASSET);
+    put_sums(&fx.latest_dir(), &[format!("{}  {ASSET}", "0".repeat(64))]);
+
+    let run = fx.run(&[("ACTION_REF", "main")]);
+
+    assert!(!run.ok, "{}", run.text);
+    assert!(run.text.contains("checksum mismatch"), "{}", run.text);
+}
+
+#[test]
+fn a_bad_version_stops_with_a_clear_message() {
+    for bad in [
+        "banana",
+        "v1.2",
+        "1.2.3.4",
+        "v1.2.3-rc1",
+        " v1.2.3",
+        "latest",
+    ] {
+        let fx = Fixture::new();
+        put_asset(&fx.tag_dir("v9.9.9"), ASSET);
+
+        let run = fx.run(&[("IN_VERSION", bad)]);
+
+        assert!(!run.ok, "version '{bad}': {}", run.text);
+        assert!(
+            run.text
+                .contains(&format!("version must look like v0.7.5, got '{bad}'")),
+            "version '{bad}': {}",
+            run.text
+        );
+        assert!(fx.installed_files().is_empty(), "version '{bad}'");
+        assert!(fx.cargo_calls().is_empty(), "version '{bad}'");
+    }
+}
+
+#[test]
+fn every_platform_gets_its_own_asset_and_file_name() {
+    let cases = [
+        ("Linux", "X64", "pipechecker-linux-x64", "pipechecker"),
+        ("Linux", "ARM64", "pipechecker-linux-arm64", "pipechecker"),
+        ("macOS", "ARM64", "pipechecker-darwin-arm64", "pipechecker"),
+        ("macOS", "X64", "pipechecker-darwin-x64", "pipechecker"),
+        ("Windows", "X64", "pipechecker-x64.exe", "pipechecker.exe"),
+        (
+            "Windows",
+            "ARM64",
+            "pipechecker-arm64.exe",
+            "pipechecker.exe",
+        ),
+    ];
+    for (os, arch, asset, installed) in cases {
+        let fx = Fixture::new();
+        let dir = fx.tag_dir("v9.9.9");
+        put_asset(&dir, asset);
+        put_sums(&dir, &[format!("{BODY_SHA256}  {asset}")]);
+
+        let run = fx.run(&[
+            ("OS_NAME", os),
+            ("ARCH_NAME", arch),
+            ("IN_VERSION", "v9.9.9"),
+        ]);
+
+        assert!(run.ok, "{os}-{arch}: {}", run.text);
+        assert!(
+            run.text
+                .contains(&format!("installed {asset} (v9.9.9, verified)")),
+            "{os}-{arch}: {}",
+            run.text
+        );
+        assert_eq!(fx.installed_files(), [installed], "{os}-{arch}");
+    }
+}
+
+#[test]
+fn no_asset_for_the_platform_falls_back_to_cargo_install_with_the_version() {
+    let fx = Fixture::new();
+    // The release has other assets, but none for this platform.
+    put_asset(&fx.tag_dir("v9.9.9"), ASSET);
+
+    let run = fx.run(&[
+        ("OS_NAME", "FreeBSD"),
+        ("ARCH_NAME", "X64"),
+        ("IN_VERSION", "v9.9.9"),
+    ]);
+
+    assert!(run.ok, "{}", run.text);
+    assert_eq!(
+        fx.cargo_calls(),
+        "install pipechecker --locked --version 9.9.9\n"
+    );
+    assert!(fx.github_output().lines().any(|l| l == "version=v9.9.9"));
+    assert!(
+        fx.installed_files().is_empty(),
+        "{:?}",
+        fx.installed_files()
+    );
+}
+
+#[test]
+fn a_failed_download_falls_back_to_cargo_install() {
+    let fx = Fixture::new();
+    // The release folder has no file for this platform, so the download fails.
+    fs::create_dir_all(fx.latest_dir()).unwrap();
+
+    let run = fx.run(&[("ACTION_REF", "main")]);
+
+    assert!(run.ok, "{}", run.text);
+    assert_eq!(fx.cargo_calls(), "install pipechecker --locked\n");
+    assert!(fx.github_output().lines().any(|l| l == "version=latest"));
+    assert!(
+        fx.installed_files().is_empty(),
+        "{:?}",
+        fx.installed_files()
+    );
+}
