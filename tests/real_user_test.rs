@@ -1423,6 +1423,42 @@ fn fix_preview_and_fix_print_changed_lines_only() {
 }
 
 #[test]
+fn fix_that_changes_nothing_still_lists_the_warnings_and_does_not_say_all_is_pinned() {
+    let p = Proj::new();
+    let text = "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    env:\n      DB_PASSWORD: value-that-must-not-print\n    steps:\n      - uses: unknown-org/unknown-action\n      - uses: dtolnay/rust-toolchain\n      - run: echo done\n";
+    p.wf("ci.yml", text);
+    for args in [&["--fix", "--fix-dry-run"][..], &["--fix"][..]] {
+        let o = p.run(args);
+        let shown = format!("{}{}", out(&o), err(&o));
+        assert!(o.status.success(), "{shown}");
+        for action in ["unknown-org/unknown-action", "dtolnay/rust-toolchain"] {
+            assert!(
+                shown.contains(&format!(
+                    "  \u{26a0}\u{fe0f}  Unknown action (no auto-fix available): {action}"
+                )),
+                "{shown}"
+            );
+        }
+        assert!(shown.contains("Nothing to fix automatically"), "{shown}");
+        assert!(!shown.contains("already pinned"), "{shown}");
+        assert!(!shown.contains("value-that-must-not-print"), "{shown}");
+        assert!(!shown.contains("echo done"), "{shown}");
+    }
+    let on_disk = fs::read_to_string(p.dir.join(".github/workflows/ci.yml")).unwrap();
+    assert_eq!(on_disk, text, "a fix that changes nothing wrote the file");
+}
+
+#[test]
+fn fix_that_changes_nothing_and_has_no_warnings_says_all_is_pinned() {
+    let p = Proj::new();
+    p.wf("ci.yml", CLEAN);
+    let o = p.run(&["--fix"]);
+    let shown = format!("{}{}", out(&o), err(&o));
+    assert!(shown.contains("All actions are already pinned"), "{shown}");
+    assert!(!shown.contains("Nothing to fix automatically"), "{shown}");
+}
+
+#[test]
 fn fix_preview_lists_warnings_and_never_prints_a_file_line_that_looks_like_one() {
     let p = Proj::new();
     p.wf(

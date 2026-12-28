@@ -709,9 +709,14 @@ fn main() {
 
         match pipechecker::fix::fix_source(&file, cli.fix_dry_run) {
             Ok((before, result)) => {
-                if result.fixed == 0 {
+                if result.fixed == 0 && result.warnings.is_empty() {
                     println!("✅ No fixable issues found in {}", file);
                     println!("   All actions are already pinned or use local references");
+                } else if result.fixed == 0 {
+                    println!("⚠️  Nothing to fix automatically in {}:\n", file);
+                    for warning in &result.warnings {
+                        println!("  ⚠️  {}", warning);
+                    }
                 } else {
                     if cli.fix_dry_run {
                         println!(
