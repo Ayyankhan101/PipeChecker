@@ -7,6 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-29
+
+Six follow-ups to 0.7.5: a folder run and the GitHub format now say how many Info notes they held back, an ignore
+comment above a step covers the whole step, and four smaller corrections.
+
+**If you already use PipeChecker, read this first.**
+
+- GitHub Actions: an ignore comment on the first line of a step, or in the unbroken run of comment lines directly
+  above it (for example above `- name:`), now silences that code for every finding in that step. The notes for 0.7.5
+  said a comment above `- name:` does not reach the `uses:` or `run:` line below it; that is reversed. This can
+  silence more than before: a comment above `- uses: x` that was written for the `uses:` line now also covers a
+  finding with the same code on that step's `with:` or `env:` entries. Every place that worked in 0.7.5 still works.
+- The text report of several files (a folder, `--all`, `--diff`) prints one more line after `Total:` when Info notes
+  were not shown, for example `ℹ️  2 info notes not shown. Add --verbose to see them.` With `--format github`, for
+  one file or several, the same sentence goes to stderr, after the summary line: `pipechecker: 2 info notes not
+  shown. Add --verbose to see them.` It is not printed with `--verbose`, with `--quiet` (so not with `--ci`), or
+  when no Info note was held back.
+  JSON, SARIF, the text report of a single file and every exit code are unchanged.
+
+### Added
+
+- The line that counts Info notes that were not shown (see above). In 0.7.5 a folder run or the Action held back
+  every Info note, a PC031 note among them, without saying so.
+- The GitHub Action prints the ref it is used at, as its first line: `pipecheck: Action ref 'v0.7.6'`, or
+  `pipecheck: Action ref not set`. Only printable ASCII characters of the ref are printed. Which release is
+  installed and how it is checked did not change.
+
+### Changed
+
+- An ignore comment on or directly above a step's first line now silences the codes it names in the whole step
+  (see above; GitHub Actions only).
+- The advice of PC032 no longer speaks of a tag only: "A tag or a branch can be moved to different code, and a short
+  commit is not a fixed pin. Pin the full commit SHA and keep the ref in a comment". The message of the finding is
+  unchanged, so a baseline keeps matching.
+- The README, the start guide, the Action's README and `action.yml`, the smoke test, the crate page and the crate
+  docs name `v0.7.6` or `0.7.6`.
+- Nothing else in the output changed. 0.7.6 was compared with 0.7.5 on 3,398 files (16 test files, 80 samples, 3,302
+  real workflows): 15,169 runs, each saved as stdout and as stderr with the exit code (30,338 files). 25,700 files
+  are byte for byte the same, 3,397 SARIF outputs differ only in the version number, and 1,241 JSON outputs with
+  PC032 turned on differ only in the advice text. Each run checks one file: as JSON and SARIF for every file, and
+  for the 96 test and sample files also as text and with different configs; `--explain` was run for every code.
+  None of the 3,398 files has an ignore comment, and no run is a folder run or uses `--format github`, so the step
+  rule and the count line are covered by their own tests, not by this comparison.
+
+### Fixed
+
+- The Python starter workflow (`--init --template python`) pins `pypa/gh-action-pypi-publish` to the commit of its
+  release v1.14.3. It used `@release/v1`, a branch.
+- The README said that findings appear as annotations on the pull request. Errors and warnings do; an Info note is
+  annotated only with `--verbose`.
+
+### Limits
+
+- The count line is in the job log of the Action, not an annotation. pre-commit hides the output of a hook that
+  passes, so the line is not seen there.
+- A file that has only Info notes is still listed with "No issues found" in the text report of several files; the
+  count line after `Total:` is what tells you.
+- The step rule is for GitHub Actions files. In a job whose steps cannot be matched to the text (`steps: *name`, a
+  flow-style list), the findings of its steps are reported on the job's line, as in 0.7.5, so only a comment on or
+  directly above the job's line silences them.
+- A `#` line that holds the ignore words counts as a comment line also when it is the last line of the script of
+  the step before (`run: |`). It then silences the next step.
+- The ignore words are found anywhere on a line, also inside a quoted value. A step whose first line holds them, for
+  example `- name: "# pipechecker: ignore PC031 later"`, now has that code silenced in the whole step; in 0.7.5
+  only a finding on that line was.
+- A finding about a job that PipeChecker places on a line inside a step is silenced by a comment above that step.
+  This happens to PC020, and to PC025 with `--run-history`, when a step written above the job's own
+  `timeout-minutes:` has a line that starts with `timeout-minutes:` (the step's own key, or a `with:` input of that
+  name).
+
 ## [0.7.5] - 2026-12-28
 
 Safer by default: the GitHub Action checks what it downloads, the instructions name a release in place of a branch, a
