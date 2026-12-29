@@ -46,10 +46,12 @@ comment above a step covers the whole step, and four smaller corrections.
 - Nothing else in the output changed. 0.7.6 was compared with 0.7.5 on 3,398 files (16 test files, 80 samples, 3,302
   real workflows): 15,169 runs, each saved as stdout and as stderr with the exit code (30,338 files). 25,700 files
   are byte for byte the same, 3,397 SARIF outputs differ only in the version number, and 1,241 JSON outputs with
-  PC032 turned on differ only in the advice text. Each run checks one file: as JSON and SARIF for every file, and
-  for the 96 test and sample files also as text and with different configs; `--explain` was run for every code.
-  None of the 3,398 files has an ignore comment, and no run is a folder run or uses `--format github`, so the step
-  rule and the count line are covered by their own tests, not by this comparison.
+  PC032 turned on differ only in the advice text. Every file was checked alone four ways: as JSON, as SARIF, as
+  JSON with `--no-pinning`, and as JSON with a config. The 96 test and sample files were also checked as text, as
+  text with `--strict`, as JSON with `--no-permissions --no-schema`, and as JSON with 13 more configs. The other 41
+  runs are 37 of `--explain` and 4 with a config that has an unknown code, an unknown option or a bad level. None
+  of the 3,398 files has an ignore comment, and no run is a folder run or uses `--format github`, so the step rule
+  and the count line are covered by their own tests, not by this comparison.
 
 ### Fixed
 
