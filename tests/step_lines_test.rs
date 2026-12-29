@@ -299,13 +299,270 @@ fn a_comment_at_the_end_of_the_line_silences_that_steps_finding() {
 }
 
 #[test]
-fn for_a_step_that_starts_with_a_name_the_comment_goes_above_the_key_the_finding_is_on() {
-    // the finding is on the `uses:` line, so that is the line a comment must touch
+fn for_a_step_that_starts_with_a_name_the_comment_goes_on_the_finding_or_above_the_step() {
+    // the finding is on the `uses:` line, so a comment right above that line silences it
     let on_uses = "on: push\njobs:\n  build:\n    steps:\n      - name: first\n        # pipechecker: ignore PC009\n        uses: owner/a1\n";
     assert_eq!(at(on_uses, "PC009"), Vec::<usize>::new());
-    // above the `- name:` line, with the `name:` line in between, it does not reach
+    // above the `- name:` line, the first line of the step, it silences the step's findings too
     let above_name = "on: push\njobs:\n  build:\n    steps:\n      # pipechecker: ignore PC009\n      - name: first\n        uses: owner/a1\n";
-    assert_eq!(at(above_name, "PC009"), [7]);
+    assert_eq!(at(above_name, "PC009"), Vec::<usize>::new());
+}
+
+// ---- an ignore comment on a step's first line, or above it, silences the step ----
+
+const SECRET: &str = "K7mQ2vX9pL4tR8wN3cB6hJfZs5dYa1Ge";
+
+/// Job `build` with `steps:` on line 6, so the first line of `steps` is line 7. Every line gets its own `\n`.
+fn job(steps: &[&str]) -> String {
+    let mut yaml = String::from(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n",
+    );
+    for line in steps {
+        yaml.push_str(line);
+        yaml.push('\n');
+    }
+    yaml
+}
+
+/// The same text with the comment marker broken: same lines, nothing silenced.
+fn muted(yaml: &str) -> String {
+    yaml.replace("pipechecker:", "nothing:")
+}
+
+/// The findings of `code` without the comment (so the test knows what is there) and with it.
+fn before_and_after(yaml: &str, code: &str) -> (Vec<usize>, Vec<usize>) {
+    (at(&muted(yaml), code), at(yaml, code))
+}
+
+#[test]
+fn a_comment_above_a_step_silences_the_finding_on_its_run_line() {
+    let yaml = job(&[
+        "      # pipechecker: ignore PC008",
+        "      - name: build",
+        "        run: echo ${{ env.NOT_DECLARED }}",
+    ]);
+    assert_eq!(before_and_after(&yaml, "PC008"), (vec![9], vec![]));
+}
+
+#[test]
+fn a_comment_above_a_step_silences_the_finding_on_a_with_entry_and_on_an_env_entry() {
+    let with = job(&[
+        "      # pipechecker: ignore PC006",
+        "      - name: login",
+        "        uses: owner/a@v1",
+        "        with:",
+        &format!("          password: {SECRET}"),
+    ]);
+    assert_eq!(before_and_after(&with, "PC006"), (vec![11], vec![]));
+    let env = job(&[
+        "      # pipechecker: ignore PC006",
+        "      - name: deploy",
+        "        run: echo hi",
+        "        env:",
+        &format!("          STEP_PASSWORD: {SECRET}"),
+    ]);
+    assert_eq!(before_and_after(&env, "PC006"), (vec![11], vec![]));
+}
+
+#[test]
+fn a_comment_above_one_step_does_not_reach_another_step() {
+    let first = job(&[
+        "      # pipechecker: ignore PC009",
+        "      - name: first",
+        "        uses: owner/a1",
+        "      - name: second",
+        "        uses: owner/a2",
+    ]);
+    assert_eq!(before_and_after(&first, "PC009"), (vec![9, 11], vec![11]));
+    // and not the step above it
+    let second = job(&[
+        "      - name: first",
+        "        uses: owner/a1",
+        "      # pipechecker: ignore PC009",
+        "      - name: second",
+        "        uses: owner/a2",
+    ]);
+    assert_eq!(before_and_after(&second, "PC009"), (vec![8, 11], vec![8]));
+    // the `env:` entry of the second step is not covered by a comment above the first
+    let env = job(&[
+        "      # pipechecker: ignore PC006",
+        "      - name: first",
+        "        run: echo hi",
+        "      - name: second",
+        "        run: echo hi",
+        "        env:",
+        &format!("          STEP_PASSWORD: {SECRET}"),
+    ]);
+    assert_eq!(before_and_after(&env, "PC006"), (vec![13], vec![13]));
+}
+
+#[test]
+fn the_comment_is_on_the_first_line_of_the_step_or_in_the_unbroken_comments_above_it() {
+    // at the end of the `- name:` line
+    let trailing = job(&[
+        "      - name: first # pipechecker: ignore PC009",
+        "        uses: owner/a1",
+    ]);
+    assert_eq!(before_and_after(&trailing, "PC009"), (vec![8], vec![]));
+    // among several comment lines directly above
+    let run = job(&[
+        "      # why we do this",
+        "      # pipechecker: ignore PC009",
+        "      # and who owns it",
+        "      - name: first",
+        "        uses: owner/a1",
+    ]);
+    assert_eq!(before_and_after(&run, "PC009"), (vec![11], vec![]));
+    // a blank line breaks the run
+    let blank = job(&[
+        "      # pipechecker: ignore PC009",
+        "",
+        "      - name: first",
+        "        uses: owner/a1",
+    ]);
+    assert_eq!(before_and_after(&blank, "PC009"), (vec![10], vec![10]));
+    // a comment above `steps:` is not above a step
+    let above_steps = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    # pipechecker: ignore PC009\n    steps:\n      - name: first\n        uses: owner/a1\n";
+    assert_eq!(before_and_after(above_steps, "PC009"), (vec![8], vec![8]));
+}
+
+#[test]
+fn a_comment_for_another_code_silences_nothing_in_the_step() {
+    let other = job(&[
+        "      # pipechecker: ignore PC011",
+        "      - name: first",
+        "        uses: owner/a1",
+    ]);
+    assert_eq!(before_and_after(&other, "PC009"), (vec![9], vec![9]));
+    // PC009 named, PC006 in the same step stays
+    let same_step = job(&[
+        "      # pipechecker: ignore PC009",
+        "      - name: first",
+        "        uses: owner/a1",
+        "        with:",
+        &format!("          password: {SECRET}"),
+    ]);
+    assert_eq!(before_and_after(&same_step, "PC009"), (vec![9], vec![]));
+    assert_eq!(before_and_after(&same_step, "PC006"), (vec![11], vec![11]));
+}
+
+#[test]
+fn the_older_places_for_a_comment_still_work() {
+    // on the finding's own line, at the end of it
+    let own = job(&[
+        "      - name: first",
+        "        uses: owner/a1 # pipechecker: ignore PC009",
+        "      - name: second",
+        "        uses: owner/a2",
+    ]);
+    assert_eq!(before_and_after(&own, "PC009"), (vec![8, 10], vec![10]));
+    // right above the finding's line, inside the step
+    let above = job(&[
+        "      - name: first",
+        "        # pipechecker: ignore PC009",
+        "        uses: owner/a1",
+        "      - name: second",
+        "        uses: owner/a2",
+    ]);
+    assert_eq!(before_and_after(&above, "PC009"), (vec![9, 11], vec![11]));
+    // above the job: every step of it
+    let job_level = "on: push\njobs:\n  # pipechecker: ignore PC009\n  build:\n    steps:\n      - uses: owner/a1\n      - uses: owner/a2\n";
+    assert_eq!(before_and_after(job_level, "PC009"), (vec![6, 7], vec![]));
+    // the whole file
+    let file = format!(
+        "# pipechecker: ignore-file PC009\n{}",
+        job(&["      - uses: owner/a1"])
+    );
+    assert_eq!(at(&file, "PC009"), Vec::<usize>::new());
+}
+
+#[test]
+fn a_step_that_is_only_a_uses_line_is_silenced_with_its_with_entry() {
+    let yaml = job(&[
+        "      # pipechecker: ignore PC009, PC006",
+        "      - uses: owner/a1",
+        "        with:",
+        &format!("          password: {SECRET}"),
+        "      - uses: owner/a2",
+    ]);
+    // the `uses:` line is the first line of its step (silenced before this change too); the `with:` entry is new
+    assert_eq!(before_and_after(&yaml, "PC009"), (vec![8, 11], vec![11]));
+    assert_eq!(before_and_after(&yaml, "PC006"), (vec![10], vec![]));
+    // one code named: the other finding of the step stays
+    let one = yaml.replace("PC009, PC006", "PC006");
+    assert_eq!(before_and_after(&one, "PC009"), (vec![8, 11], vec![8, 11]));
+    assert_eq!(before_and_after(&one, "PC006"), (vec![10], vec![]));
+}
+
+#[test]
+fn a_job_whose_steps_cannot_be_matched_to_lines_is_as_it_was() {
+    // flow style: the finding is on the job, whatever comment is near
+    let flow = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    # pipechecker: ignore PC009\n    steps: [{uses: owner/unpinned}]\n";
+    assert_eq!(before_and_after(flow, "PC009"), (vec![3], vec![3]));
+    // an alias: its findings are on the job; the written-out list next to it is matched as usual
+    let alias = "on: push\njobs:\n  build:\n    steps: &s\n      # pipechecker: ignore PC031\n      - uses: owner/a1@main\n      - uses: owner/a2@main\n  again:\n    # pipechecker: ignore PC031\n    steps: *s\n";
+    assert_eq!(
+        before_and_after(alias, "PC031"),
+        (vec![6, 7, 8, 8], vec![7, 8, 8])
+    );
+}
+
+#[test]
+fn circleci_and_gitlab_files_keep_the_findings_a_comment_above_a_step_does_not_silence() {
+    // a checkout on Windows has \r\n line ends; the patterns below have \n
+    let original = fixture("tests/fixtures/circleci/secrets.yml").replace("\r\n", "\n");
+    let step = "      - run: ./deploy.sh\n";
+    assert!(
+        original.contains(step),
+        "the circleci fixture has no deploy step"
+    );
+    let circleci = original.replace(
+        step,
+        "      # pipechecker: ignore PC006\n      - run: ./deploy.sh\n",
+    );
+    assert_eq!(code_lines_of(&circleci), expected(&[("PC006", 5)]));
+    // a CircleCI finding that really is inside a step: PC008 is on the `run:` line, line 9, in the span of the one step.
+    // The comment above that step (line 7) is not read as a step comment there, as before.
+    let inside = "version: 2.1\njobs:\n  build:\n    docker:\n      - image: cimg/base:stable\n    steps:\n      # pipechecker: ignore PC008\n      -\n        run: echo ${{ env.NOT_DECLARED }}\nworkflows:\n  main:\n    jobs:\n      - build\n";
+    assert_eq!(at(&muted(inside), "PC008"), [9]);
+    assert_eq!(at(inside, "PC008"), [9]);
+    let original = fixture("tests/fixtures/gitlab/secrets.yml").replace("\r\n", "\n");
+    let item = "    - ./deploy.sh\n";
+    assert!(
+        original.contains(item),
+        "the gitlab fixture has no script item"
+    );
+    let gitlab = original.replace(
+        item,
+        "    # pipechecker: ignore PC006, PC011\n    - ./deploy.sh\n",
+    );
+    assert_eq!(
+        code_lines_of(&gitlab),
+        expected(&[("PC006", 0), ("PC006", 10), ("PC011", 10)])
+    );
+}
+
+#[test]
+fn windows_line_endings_silence_the_same_findings() {
+    let yaml = job(&[
+        "      # pipechecker: ignore PC009",
+        "      - name: first",
+        "        uses: owner/a1",
+        "        with:",
+        &format!("          password: {SECRET}"),
+        "      - name: second # pipechecker: ignore PC006",
+        "        uses: owner/a2",
+        "        with:",
+        &format!("          password: {SECRET}"),
+        "      - name: third",
+        "        uses: owner/a3",
+    ]);
+    let windows = yaml.replace('\n', "\r\n");
+    for code in ["PC006", "PC009"] {
+        assert_eq!(at(&windows, code), at(&yaml, code), "{code}");
+    }
+    assert_eq!(at(&yaml, "PC009"), [13, 17]);
+    assert_eq!(at(&yaml, "PC006"), [11]);
 }
 
 // ---- the lines of a step list are strictly increasing, one per step ----

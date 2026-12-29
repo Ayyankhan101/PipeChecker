@@ -8,7 +8,7 @@
 #   RUNNER_TEMP             where the binary is put
 #   GITHUB_PATH             the folder is appended here
 #   GITHUB_OUTPUT           `version=<tag or latest>` and `verified=true|false` are appended here
-#   ACTION_REF              github.action_ref (a tag when the Action is used as `...@v0.7.5`)
+#   ACTION_REF              github.action_ref (a tag when the Action is used as `...@v0.7.6`)
 #   IN_VERSION              the `version` input, empty when not given
 #   PIPECHECKER_RELEASE_BASE  tests only: replaces https://github.com/Ayyankhan101/PipeChecker/releases
 #                             (action.yml sets it to an empty string, which means the default)
@@ -27,6 +27,16 @@ set -euo pipefail
 ACTION_REF="${ACTION_REF:-}"
 IN_VERSION="${IN_VERSION:-}"
 RELEASES="${PIPECHECKER_RELEASE_BASE:-https://github.com/Ayyankhan101/PipeChecker/releases}"
+
+# Say which ref the Action is used at, so the log shows what the choice below saw. Printable characters only, so the
+# value cannot start a workflow command on a line of its own. LC_ALL=C because BSD tr (macOS) fails on a byte that is
+# not valid UTF-8 in a UTF-8 locale; if the filter fails anyway, the ref is not shown, and the install goes on.
+# printf, not echo: bash in POSIX mode (xpg_echo) would read a backslash-n in the value as a line break.
+if [ -n "$ACTION_REF" ] && REF_SHOWN=$(printf '%s' "$ACTION_REF" | LC_ALL=C tr -cd '[:print:]'); then
+  printf "pipecheck: Action ref '%s'\n" "$REF_SHOWN"
+else
+  echo "pipecheck: Action ref not set"
+fi
 
 DEST="$RUNNER_TEMP/pipechecker-bin"
 BIN="$DEST/pipechecker"

@@ -6,12 +6,22 @@
 //!   build:                              #    silences PC011 for every finding in this job
 //! ```
 //!
+//! In a GitHub Actions file a comment on the first line of a step, or in the comment lines right above it, silences that
+//! code for every finding in the step (its `uses:`, `run:`, `with:` and `env:` lines):
+//!
+//! ```yaml
+//!     steps:
+//!       # pipechecker: ignore PC009     <- above the step's first line
+//!       - name: build
+//!         uses: owner/action              #    silenced
+//! ```
+//!
 //! `# pipechecker: ignore-file PC011` anywhere in the file silences that code for the whole file.
 //! Only named codes count; there is no "ignore everything" form on purpose.
 
 use crate::models::Issue;
 use regex::Regex;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 fn marker() -> &'static Regex {
@@ -137,7 +147,8 @@ pub fn add_comment(source: &str, issue: &Issue) -> Result<Suppression, String> {
     for (at, comment, scope) in tries {
         let text = insert_line(source, at, &comment);
         let mut probe = vec![issue.clone()];
-        apply(&text, &mut probe);
+        // these comments sit above a job or at the top of the file, which the other rules cover without the step rule
+        apply(&text, &mut probe, false);
         if probe.is_empty() {
             return Ok(Suppression {
                 text,
@@ -193,13 +204,18 @@ pub fn add_comments(source: &str, issues: &[Issue]) -> Result<BatchSuppression, 
     })
 }
 
-/// Drop every finding the file's own comments silence.
-pub(crate) fn apply(source: &str, issues: &mut Vec<Issue>) {
-    let _ = split(source, issues);
+/// Drop every finding the file's own comments silence. `by_step` is the rule for GitHub Actions files, see [`split`].
+pub(crate) fn apply(source: &str, issues: &mut Vec<Issue>, by_step: bool) {
+    let _ = split(source, issues, by_step);
 }
 
 /// Like [`apply`], and hands back the findings the comments silenced, in their order.
-pub(crate) fn split(source: &str, issues: &mut Vec<Issue>) -> Vec<Issue> {
+///
+/// A comment silences a finding when it is on the finding's line or in the unbroken run of comment-only lines above
+/// it, or the same for the line of the finding's job. With `by_step` (a GitHub Actions file) it also does when it is on
+/// the first line of the step the finding is in, or above that line: the finding is on a line of that step's list
+/// item. A job whose steps cannot be matched to lines, and a finding that is in no step, only get the first two.
+pub(crate) fn split(source: &str, issues: &mut Vec<Issue>, by_step: bool) -> Vec<Issue> {
     if !source.contains("pipechecker:") {
         return Vec::new();
     }
@@ -219,6 +235,8 @@ pub(crate) fn split(source: &str, issues: &mut Vec<Issue>) -> Vec<Issue> {
     if whole_file.is_empty() && per_line.iter().all(Vec::is_empty) {
         return Vec::new();
     }
+    // the steps of each job, read when the first finding in it needs them
+    let mut steps: HashMap<String, Vec<(usize, usize)>> = HashMap::new();
     let keeps = |issue: &Issue| {
         let Some(code) = issue.rule_code else {
             return true;
@@ -230,17 +248,26 @@ pub(crate) fn split(source: &str, issues: &mut Vec<Issue>) -> Vec<Issue> {
             return true;
         };
         let on_issue_line = loc.line > 0 && loc.line <= lines.len();
-        let header = loc
-            .job
-            .as_deref()
-            .filter(|j| !j.is_empty())
-            .and_then(|j| job_line(source, &lines, j));
+        let job = loc.job.as_deref().filter(|j| !j.is_empty());
+        let header = job.and_then(|j| job_line(source, &lines, j));
         let silenced_at = |line: usize| {
             codes_for_line(&lines, line, &per_line)
                 .iter()
                 .any(|c| c == code)
         };
-        !(on_issue_line && silenced_at(loc.line) || header.is_some_and(silenced_at))
+        if on_issue_line && silenced_at(loc.line) || header.is_some_and(silenced_at) {
+            return false;
+        }
+        let Some(job) = job.filter(|_| by_step && on_issue_line) else {
+            return true;
+        };
+        if !steps.contains_key(job) {
+            steps.insert(job.to_string(), crate::lines::step_spans(source, job));
+        }
+        let step = steps[job]
+            .iter()
+            .find(|(first, last)| (*first..=*last).contains(&loc.line));
+        !step.is_some_and(|(first, _)| silenced_at(*first))
     };
     let (kept, silenced) = std::mem::take(issues).into_iter().partition(keeps);
     *issues = kept;
@@ -254,6 +281,11 @@ mod tests {
 
     fn issue(code: &'static str, job: &str, line: usize) -> Issue {
         Issue::for_job_with_code(Severity::Warning, "m", job, line, 1, None, code)
+    }
+
+    /// The tests below are about the comments of a GitHub Actions file, so the rule for its steps is on.
+    fn apply(source: &str, issues: &mut Vec<Issue>) {
+        super::apply(source, issues, true);
     }
 
     fn found(code: &'static str, job: &str) -> Issue {
@@ -429,7 +461,7 @@ mod tests {
         };
         let (mut applied, mut split) = (make(), make());
         apply(src, &mut applied);
-        let silenced = super::split(src, &mut split);
+        let silenced = super::split(src, &mut split, true);
         assert_eq!(applied.len(), split.len());
         assert_eq!(silenced.len(), 1);
         assert_eq!(silenced[0].rule_code, Some("PC011"));
@@ -437,7 +469,7 @@ mod tests {
             silenced[0].location.as_ref().unwrap().job.as_deref(),
             Some("build")
         );
-        assert!(super::split("jobs: {}\n", &mut make()).is_empty());
+        assert!(super::split("jobs: {}\n", &mut make(), true).is_empty());
     }
 
     #[test]
@@ -551,7 +583,8 @@ mod tests {
         assert!(original.contains(job), "the fixture has no job `deploy`");
         let src = original.replace(job, "  # pipechecker: ignore PC006\n  deploy:\n    docker:");
         let mut v = vec![found("PC006", "deploy"), found("PC011", "deploy")];
-        apply(&src, &mut v);
+        // production never turns the step rule on for these providers
+        super::apply(&src, &mut v, false);
         let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
         assert_eq!(left, ["PC011"]);
     }
@@ -567,8 +600,108 @@ mod tests {
         );
         let src = original.replace(job, "# pipechecker: ignore PC006\ndeploy_job:\n");
         let mut v = vec![found("PC006", "deploy_job"), found("PC011", "deploy_job")];
-        apply(&src, &mut v);
+        // production never turns the step rule on for these providers
+        super::apply(&src, &mut v, false);
         let left: Vec<_> = v.iter().map(|i| i.rule_code.unwrap()).collect();
         assert_eq!(left, ["PC011"]);
+    }
+
+    // a comment on the first line of a step, or above it, covers the whole step
+
+    /// Job `build` with two steps: lines 5-7 and 8-9. The comment on line 4 is above the first step.
+    const STEPS: &str = "jobs:\n  build:\n    steps:\n      # pipechecker: ignore PC009\n      - uses: a\n        with:\n          k: v\n      - uses: b\n        with:\n";
+
+    fn left(src: &str, by_step: bool, list: Vec<Issue>) -> Vec<usize> {
+        let mut v = list;
+        super::apply(src, &mut v, by_step);
+        v.iter()
+            .map(|i| i.location.as_ref().unwrap().line)
+            .collect()
+    }
+
+    #[test]
+    fn the_step_rule_covers_every_line_of_the_step_below_the_comment_and_no_other_step() {
+        let all = || {
+            vec![
+                issue("PC009", "build", 5),
+                issue("PC009", "build", 7),
+                issue("PC009", "build", 8),
+                issue("PC009", "build", 9),
+            ]
+        };
+        assert_eq!(left(STEPS, true, all()), [8, 9]);
+        // a code the comment does not name, and a job the comment is not in
+        assert_eq!(
+            left(
+                STEPS,
+                true,
+                vec![issue("PC006", "build", 7), issue("PC009", "other", 7)]
+            ),
+            [7, 7]
+        );
+    }
+
+    #[test]
+    fn the_step_rule_is_for_github_actions_files_only() {
+        // CircleCI has a top-level `jobs:` with `steps:` too, and its lines are not to be trusted: the caller turns the rule off
+        let list = || vec![issue("PC009", "build", 7)];
+        assert!(left(STEPS, true, list()).is_empty());
+        assert_eq!(left(STEPS, false, list()), [7]);
+    }
+
+    #[test]
+    fn the_step_rule_leaves_a_finding_outside_every_step_to_the_older_rules() {
+        // line 3 is the `steps:` key and line 4 the comment: no step holds them
+        let src =
+            "jobs:\n  build:\n    steps:\n      # pipechecker: ignore PC009\n      - uses: a\n";
+        assert_eq!(left(src, true, vec![issue("PC009", "build", 3)]), [3]);
+        assert_eq!(left(src, true, vec![issue("PC009", "build", 0)]), [0]);
+        assert_eq!(left(src, true, vec![issue("PC009", "build", 99)]), [99]);
+        // flow style: no step has a line, nothing changes
+        let flow = "jobs:\n  build:\n    # pipechecker: ignore PC009\n    runs-on: x\n    steps: [{uses: a}]\n";
+        assert_eq!(left(flow, true, vec![issue("PC009", "build", 5)]), [5]);
+    }
+
+    #[test]
+    fn the_step_rule_needs_the_comment_on_the_first_line_or_directly_above_it() {
+        let trailing = "jobs:\n  build:\n    steps:\n      - uses: a # pipechecker: ignore PC009\n        with:\n          k: v\n";
+        assert!(left(trailing, true, vec![issue("PC009", "build", 6)]).is_empty());
+        let blank = "jobs:\n  build:\n    steps:\n      # pipechecker: ignore PC009\n\n      - uses: a\n        with:\n          k: v\n";
+        assert_eq!(left(blank, true, vec![issue("PC009", "build", 8)]), [8]);
+        // the comment is inside the step, below its first line: it covers the line under it, as before, and no more
+        let inside = "jobs:\n  build:\n    steps:\n      - uses: a\n        with:\n          # pipechecker: ignore PC009\n          k: v\n          l: w\n";
+        assert_eq!(
+            left(
+                inside,
+                true,
+                vec![issue("PC009", "build", 7), issue("PC009", "build", 8)]
+            ),
+            [8]
+        );
+    }
+
+    #[test]
+    fn many_findings_in_one_big_job_each_get_the_answer_of_their_own_step() {
+        // every second step has the comment above it; the finding of each is on its `with:` line
+        let mut src = String::from("jobs:\n  build:\n    steps:\n");
+        let (mut list, mut kept_lines, mut written) = (Vec::new(), Vec::new(), 3);
+        for n in 0..300 {
+            if n % 2 == 0 {
+                src.push_str("      # pipechecker: ignore PC009\n");
+                written += 1;
+            }
+            src.push_str(&format!("      - uses: a{n}\n        with:\n"));
+            list.push(issue("PC009", "build", written + 2));
+            if n % 2 == 1 {
+                kept_lines.push(written + 2);
+            }
+            written += 2;
+        }
+        let kept = left(&src, true, list);
+        assert_eq!(kept.len(), 150, "the steps without a comment keep theirs");
+        assert_eq!(
+            kept, kept_lines,
+            "exactly the findings of the uncommented steps"
+        );
     }
 }

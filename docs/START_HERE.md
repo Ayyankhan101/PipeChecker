@@ -93,11 +93,11 @@ On 31,667 real values from about 3,300 public workflows the old rule raised 1,34
        runs-on: ubuntu-latest
        steps:
          - uses: actions/checkout@v7
-         - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.5
+         - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.6
            with: { strict: "true" }
    ```
 
-   The `@v0.7.5` at the end names a release, and that release is the PipeChecker version the check runs. It changes only when you change that line.
+   The `@v0.7.6` at the end names a release, and that release is the PipeChecker version the check runs. It changes only when you change that line.
 
 ### Four ways to look at the same findings
 
@@ -133,7 +133,7 @@ rules:
   ml_secret_detection: true      # the learned detector for PC006
 ```
 
-Silence one finding where it happens with a comment on the job's line or the line above it, `# pipechecker: ignore PC011`. To adopt the tool on a project that already has findings, record them once and fail only on new ones:
+Silence one finding where it happens with a comment on the job's line or the line above it, `# pipechecker: ignore PC011`. In a GitHub Actions file, a comment on the first line of a step, or directly above it, works for that whole step. To adopt the tool on a project that already has findings, record them once and fail only on new ones:
 
 ```bash
 pipechecker --all --write-baseline .pipechecker-baseline.json

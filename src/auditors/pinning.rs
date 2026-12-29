@@ -14,7 +14,7 @@
 //! findings in all. The most flagged actions, by the number of files: `dtolnay/rust-toolchain` (30, on `@stable` or
 //! `@master`), `grafana/shared-workflows/actions/get-vault-secrets` (7) and
 //! `huggingface/transformers-ci/.github/workflows/daily-ci_reusable.yml` (6). For comparison, PC032 (off by default)
-//! would flag 1,147 of the 3,301 (34.7%); the rest have no action pinned to a tag.
+//! would flag 1,147 of the 3,301 (34.7%); the rest use only full commits or branches that PC031 names.
 
 use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Severity};
@@ -26,7 +26,7 @@ use crate::models::{rule_codes, Issue, Pipeline, Severity};
 /// - Actions without version pinning
 /// - Docker images in `container:` using :latest
 /// - Docker images in `services:` using :latest
-/// - Actions and reusable workflows on a branch (PC031) or on a tag (PC032, off by default)
+/// - Actions and reusable workflows on a branch (PC031) or not pinned to a full commit (PC032, off by default)
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
 
@@ -188,7 +188,7 @@ fn ref_issue(job_id: &str, uses: &str, locate: impl FnOnce() -> (usize, usize)) 
     } else {
         (
             format!("Job '{job_id}' uses an action that is not pinned to a full commit: {uses}"),
-            format!("A tag can be moved to different code. Pin the full commit SHA and keep the tag in a comment, for example: uses: {name}@<40-character commit> # {git_ref}"),
+            format!("A tag or a branch can be moved to different code, and a short commit is not a fixed pin. Pin the full commit SHA and keep the ref in a comment, for example: uses: {name}@<40-character commit> # {git_ref}"),
             rule_codes::ACTION_NOT_SHA,
         )
     };

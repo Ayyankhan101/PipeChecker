@@ -117,6 +117,109 @@ fn pc032_names_the_tag_and_the_fix() {
     );
 }
 
+/// A tag, a branch and a short commit cannot be told apart from the text of the ref, so the advice names all of them.
+#[test]
+fn pc032_advice_is_the_same_for_a_tag_a_short_commit_and_a_branch() {
+    let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/one@v4\n      - uses: owner/two@a1b2c3d\n      - uses: owner/three@release/v1\n";
+    let options = AuditOptions::default();
+    let found: Vec<Issue> = issues(wf, Some("rules:\n  PC032: info\n"), options)
+        .into_iter()
+        .filter(|i| i.rule_code == Some("PC032"))
+        .collect();
+    let advice: Vec<(&str, &str)> = found
+        .iter()
+        .map(|i| (i.message.as_str(), i.suggestion.as_deref().unwrap()))
+        .collect();
+    let expected = |name: &str, git_ref: &str| {
+        (
+            format!("Job 'a' uses an action that is not pinned to a full commit: {name}@{git_ref}"),
+            format!("A tag or a branch can be moved to different code, and a short commit is not a fixed pin. Pin the full commit SHA and keep the ref in a comment, for example: uses: {name}@<40-character commit> # {git_ref}"),
+        )
+    };
+    let expected = [
+        expected("owner/one", "v4"),
+        expected("owner/two", "a1b2c3d"),
+        expected("owner/three", "release/v1"),
+    ];
+    assert_eq!(advice.len(), 3, "{advice:?}");
+    for (got, want) in advice.iter().zip(&expected) {
+        assert_eq!(got.0, want.0);
+        assert_eq!(got.1, want.1);
+    }
+}
+
+/// The starter files `--init` writes for GitHub Actions. The two other templates are GitLab and CircleCI.
+const GITHUB_STARTERS: [&str; 6] = ["node", "rust", "docker", "python", "go", "java"];
+
+fn template(name: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("templates")
+        .join(format!("{name}.yml"));
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        .replace("\r\n", "\n")
+}
+
+#[test]
+fn no_starter_follows_a_branch_pc031_names_or_a_release_branch() {
+    for name in GITHUB_STARTERS {
+        let text = template(name);
+        let result = audit_content(&text, AuditOptions::default()).unwrap();
+        let moving: Vec<&str> = result
+            .issues
+            .iter()
+            .filter(|i| i.rule_code == Some("PC031"))
+            .map(|i| i.message.as_str())
+            .collect();
+        assert!(moving.is_empty(), "{name}.yml: {moving:?}");
+    }
+    // no starter, for any provider, tells a user to follow a `release/...` branch: it is not a pin
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("templates");
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("@release/"),
+            "{} names a release branch",
+            path.display()
+        );
+    }
+}
+
+/// PC031 only knows the branches in `MOVING_REFS`, so `@v1.14.3` or `@release/v1` would pass the test above. With PC032
+/// on, the publish action of the Python starter must not be reported at all: it is pinned to a full commit.
+#[test]
+fn the_python_starter_pins_its_publish_action_to_a_full_commit() {
+    let text = template("python");
+    assert!(text.contains("pypa/gh-action-pypi-publish@"), "{text}");
+    let found = issues(
+        &text,
+        Some("rules:\n  PC032: info\n"),
+        AuditOptions::default(),
+    );
+    let loose: Vec<&str> = found
+        .iter()
+        .filter(|i| i.message.contains("pypa/gh-action-pypi-publish"))
+        .map(|i| i.message.as_str())
+        .collect();
+    assert!(loose.is_empty(), "{loose:?}");
+    // the same audit does see a loose ref, so the check above is not blind
+    let loose_text = text.replace(
+        "gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086",
+        "gh-action-pypi-publish@v1.14.3",
+    );
+    let found = issues(
+        &loose_text,
+        Some("rules:\n  PC032: info\n"),
+        AuditOptions::default(),
+    );
+    assert!(
+        found.iter().any(|i| i.rule_code == Some("PC032")
+            && i.message.contains("gh-action-pypi-publish@v1.14.3")),
+        "{found:?}"
+    );
+}
+
 #[test]
 fn the_same_action_twice_gets_two_different_lines() {
     let wf = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: owner/tool@main\n      - run: echo hi\n      - uses: owner/tool@main\n";
