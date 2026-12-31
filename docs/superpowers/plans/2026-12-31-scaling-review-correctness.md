@@ -220,3 +220,56 @@ pub struct Scan { pub reports: Vec<FileReport>, pub failed: Vec<FailedFile>, pub
 Finish with local commits on `develop`, and report test counts, memory before and after, and anything not done. Then ask the user separately about: unarchiving, pushing, the PR to `main`, a version number (0.8.0 suggested, since SARIF and some results change), and switching on private vulnerability reporting, which only works while the repository is not archived.
 
 **Execution method:** native, in this session, one task after another; Tasks 1–2 and 5–6 share code, so separate workers would collide.
+
+## Decisions made while implementing
+
+- **Setup.** Work in the main checkout on `develop`, no worktree. Why: project CLAUDE.md says "Always work on the develop branch". If wrong: none, commits are local.
+- **Task 1.** Cycles() borrows (&[(&str, &[String])]) instead of owning Strings. Why: no copies for 5,000-job files. If wrong: none, private fn.
+- **Task 2.** Circleci::workflows takes &Pipeline (empty for other providers) instead of the text. Why: both auditors need the same guard. If wrong: none, crate-private.
+- **Task 2.** In an open-ended workflow an unknown `requires` name is dropped from Job.depends_on, not kept. Why: the page would draw a "missing job" box with no finding behind it. If wrong: a real typo in a matrix workflow is not drawn.
+- **Task 2.** A matrix entry answers to `alias:` or its job name, not to `name:`. Why: CircleCI documents alias that way. If wrong: a missing edge, never a false error (open-ended).
+- **Task 2.** The same PC004/PC005 message in two workflows is reported once. Why: one mistake read twice is noise, and baselines key on the message. If wrong: the second workflow's name is not shown until the first is fixed.
+- **Task 3.** The 11-level limit counts each template's own ancestors, not its place in a chain. Why: with a cache, a position-based limit would make results depend on the order of jobs. If wrong: only files GitLab rejects are read differently.
+- **Task 4.** Without a git repository the project is the CI file's own folder, so `../x.yml` there is "outside the project". Why: GitLab only includes files of the same repository. If wrong: another wording of the same Warning.
+- **Task 4.** The terminal browser's `S` preview audits with the file's path too. Why: otherwise its before/after counts of PC028 differ from the list it shows. If wrong: none.
+- **Task 5.** Write_sarif/write_json take the reports, and `Scan` arrives with Task 6. Why: fields nobody reads yet fail clippy -D warnings. If wrong: none, private to the binary.
+- **Task 5.** Text and GitHub output go through the same writer, so `| head` ends with a message and exit 2 there too. Why: the plan names only SARIF, the panic was the same. If wrong: a text run piped to `head` says one extra line on stderr.
+- **Task 6.** Detect_provider returns the YAML error instead of UnknownProvider("Not a valid YAML file"). Why: the plan's kind `invalid_yaml` could never appear otherwise, and the old text hid the line. If wrong: a library caller that matches UnknownProvider for broken YAML sees YamlError.
+- **Task 6.** An empty selection is status `complete`, policyResult `pass`, with a `reason`. Why: the exit code is 0 there. If wrong: a program that ignores `reason` reads "nothing checked" as a pass.
+- **Task 6.** `Scan` carries `reason` and `Style` carries `strict`. Why: both are needed by json-v2. If wrong: none, private to the binary.
+- **Task 7.** Listed_file checks the one path against the search's own rules instead of walking the folder. Why: the page asks twice per file, and a walk of 10,000 files each time would be slow. If wrong: a file beyond the 10,000-file limit can be opened although it is not listed.
+- **Task 7.** The depth limit is reported only when the first folder below it holds YAML directly. Why: source trees deeper than 8 levels are common and a notice in each would be noise. If wrong: YAML two or more levels below the limit is left out without a word.
+- **Task 7.** Several YAML documents in one file count as unreadable only where a CI system would read the file. Why: Kubernetes files are valid YAML and would fill the notice. If wrong: a multi-document pipeline in an unusual place is not named.
+- **Task 7.** The settings check for hack is in main.rs before hack::run, and build_scan shows the error for library callers. Why: same result for the user, and hack::run keeps its signature. If wrong: none seen.
+- **Task 7.** A dashboard save keeps ml_user_weights too. Why: it was dropped without a word. If wrong: none seen.
+- **Task 7.** The folder picker keeps its old 400-file count. Why: it runs on every click, also on a home folder. If wrong: its count (not shown on the page) stops at 400.
+- **Task 8.** A file that does not exist yet is written directly, not through a temporary file. Why: there is no old text to lose. If wrong: a crash can leave half of a new baseline.
+- **Task 8.** A full disk is an error, not a reason to write directly. Why: writing over the old file would lose both texts. If wrong: none seen.
+- **Task 8.** The existing path filter did not pick only the named file (any workflow beside it passed too), so --watch FILE compares the real path. If wrong: none seen.
+- **Task 8.** The lost watch after a rename was not reproduced: this Mac's file events do not have the problem, so the test passes on the old code here and only fails there on Linux. If wrong: the Linux fix is unproven until CI runs.
+- **Task 8.** `mtime` is in whole seconds, as /api/project sends it. If wrong: two changes in the same second are not told apart.
+- **Final.** A job that is listed but not defined is reported only when another job requires it, as in 0.7.6. Why: a new error for every such entry was not asked for. If wrong: a config CircleCI refuses can still pass here.
+- **Final.** A file without `jobs:`, or with a merge key under it, never gives "not defined". Why: its jobs can come from elsewhere. If wrong: a missed error in such files.
+- **Final.** PolicyResult is `pass` when nothing was selected. Why: same as exit code 0, and `reason` says why. If wrong: a program that reads only policyResult takes an empty run for a check.
+- **Final.** Valid YAML of the wrong shape (`jobs: [a]`) has kind `invalid_yaml`. Why: as the plan maps it. If wrong: a slightly misleading word in json-v2.
+- **Final.** A mistyped GitLab `needs` is only Info when the file has an `include:`. Why: the plan asks for it. If wrong: a real typo no longer fails the run in such files.
+- **Final.** With PC005 switched off the views draw no red loop. Why: the plan asks for it. If wrong: none seen.
+- **Final.** GitHub files with tens of thousands of jobs stay slow. Why: the same in 0.7.6. If wrong: a hostile file can hold up a scan.
+- **Final.** Windows was read, not run. Why: CI tests on Windows after a push. If wrong: CI on the pull request fails and needs a fix.
+
+## Found and left for later
+
+- A GitLab job that extends 20,000 templates takes about 4 s (0.16 s before).
+- The dashboard's backup folder and a dangling settings link can lead a write out of the chosen folder (older behaviour).
+- The backup copy of a private (0600) file is readable by others (older behaviour).
+- A broken pipeline inside a Helm chart's templates folder is not named as unreadable.
+- Two rare CircleCI configs still give a false PC004, as in 0.7.6: a numeric job key, an approval whose `type:` is a parameter.
+- A GitLab job that extends a template from an included file still gets the Warning PC003, "has no steps".
+- A folder without a settings file keeps the learned weights (`ml_user_weights`) of the folder that was open before it.
+
+## Not proven yet
+
+- The `--watch FILE` fix for Linux: the test never failed on the Mac it was written on. The Linux CI run has to pass.
+- Windows: the code was read, and only CI runs it.
+- Saves on a real network drive: tested on error codes only.
+- GitHub accepting the new SARIF: it is valid against the official schema, but no real upload was tried.
