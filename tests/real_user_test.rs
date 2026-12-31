@@ -1731,6 +1731,9 @@ fn a_report_nobody_reads_is_an_error_and_not_a_panic() {
         let o = Command::new(BIN)
             .args(&args)
             .current_dir(&project.dir)
+            // on a pull request CI sets these, and --diff would stop before it writes a report
+            .env_remove("GITHUB_BASE_REF")
+            .env_remove("CI_MERGE_REQUEST_TARGET_BRANCH_NAME")
             .stdout(OwnedFd::from(theirs))
             .stderr(std::process::Stdio::piped())
             .spawn()
