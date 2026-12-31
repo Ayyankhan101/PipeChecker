@@ -338,6 +338,37 @@ fn an_orb_job_can_be_required() {
     assert_eq!(needs(&yaml, "deploy"), NONE);
 }
 
+/// A job that was renamed under `jobs:` but not in the workflow: CircleCI refuses the file.
+#[test]
+fn a_listed_job_that_is_not_defined_is_reported() {
+    let yaml = config(
+        &["build", "deploy"],
+        "  release:\n    jobs:\n      - build\n      - test:\n          requires: [build]\n      - deploy:\n          requires: [test]\n",
+    );
+    assert_eq!(
+        messages(&yaml, "PC004"),
+        ["Job 'deploy' depends on non-existent job 'test'"]
+    );
+    assert_eq!(needs(&yaml, "deploy"), ["test"]);
+
+    // the advice names the job to define, not the name the step goes by
+    let yaml = config(
+        &["deploy"],
+        "  release:\n    jobs:\n      - unit:\n          name: test\n      - deploy:\n          requires: [test]\n",
+    );
+    let found = findings(&yaml, "PC004");
+    assert_eq!(found.len(), 1, "{found:?}");
+    let advice = found[0].suggestion.as_deref().unwrap();
+    assert!(advice.contains("'unit'"), "{advice}");
+}
+
+/// A merge key under `jobs:` can bring in jobs, so a job that is not spelled out there may still be defined.
+#[test]
+fn a_job_from_a_merge_key_is_not_called_missing() {
+    let yaml = "version: 2.1\nx: &shared\n  test:\n    docker: [{image: 'cimg/base:2026.01'}]\n    steps: [checkout]\njobs:\n  <<: *shared\n  deploy:\n    docker: [{image: 'cimg/base:2026.01'}]\n    steps: [checkout]\nworkflows:\n  release:\n    jobs:\n      - test\n      - deploy:\n          requires: [test]\n";
+    assert_eq!(messages(yaml, "PC004"), NONE);
+}
+
 #[test]
 fn a_required_name_that_is_not_in_the_workflow_is_reported() {
     let yaml = config(

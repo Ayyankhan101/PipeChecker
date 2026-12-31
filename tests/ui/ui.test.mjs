@@ -130,6 +130,12 @@ group('notices', (t) => {
   },
 });
 
+group('a notice stays', (t) => {
+  it('when the last answer is about a file that cannot be read as a pipeline', async () => {
+    assert.match(await t.page.textContent('#note'), /The settings file has a mistake/);
+  });
+}, { files: { '.pipecheckerrc.yml': 'rules:\n  PC999: error\n', 'refused.yml': 'on: push\njobs: [a]\n' } });
+
 group('no notices', (t) => {
   it('for a folder with nothing to say', async () => {
     assert.equal(await t.page.isVisible('#note'), false);

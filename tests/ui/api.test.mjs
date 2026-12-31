@@ -269,22 +269,32 @@ folder(
     'huge.yml': `# ${'x'.repeat(300 * 1024)}\n${SMALL}`,
     'k8s.yml': 'kind: Service\n---\nkind: Deployment\n',
     'settings.yml': 'just: a setting\n',
+    // a Helm template is no YAML until Helm fills it in; a folder that is only called templates is no reason to be quiet
+    'charts/app/Chart.yaml': 'name: app\n',
+    'charts/app/templates/web/deployment.yaml': '{{- if .Values.on }}\nkind: Deployment\n{{- end }}\n',
+    'templates/ci.yml': 'on: push\njobs: ]\n',
     '.gitlab-ci.yml': 'spec:\n  inputs: {}\n---\nbuild:\n  script: make\n',
   },
   (t) => {
     it('are named with the reason; other YAML is not', async () => {
       const r = (await t.call('GET', '/api/project')).json;
       const why = Object.fromEntries(r.unreadable.map((u) => [u.path, u.reason]));
-      assert.deepEqual(Object.keys(why).sort(), ['.gitlab-ci.yml', 'broken.yml', 'huge.yml']);
+      assert.deepEqual(Object.keys(why).sort(), ['.gitlab-ci.yml', 'broken.yml', 'huge.yml', 'templates/ci.yml']);
       assert.match(why['broken.yml'], /not valid YAML: .*line 2/);
       assert.match(why['huge.yml'], /256 KB/);
       assert.match(why['.gitlab-ci.yml'], /more than one YAML document/);
-      assert.equal(r.files.length, 6, 'they stay in the list of files');
+      assert.equal(r.files.length, 9, 'they stay in the list of files');
     });
   },
 );
 
 folder('settings with a mistake', { 'ci.yml': SMALL, '.pipecheckerrc.yml': 'rules:\n  PC999: error\n' }, (t) => {
+  it('are reported also for a file that cannot be read as a pipeline', async () => {
+    const r = await t.call('POST', '/api/audit', { body: { name: 'x.yml', content: 'on: push\njobs: [a]\n' } });
+    assert.equal(r.status, 422);
+    assert.match(r.json.config_error, /PC999/);
+  });
+
   it('are reported with the project and with every check', async () => {
     assert.match((await t.call('GET', '/api/project')).json.config_error, /PC999/);
     const r = await t.call('POST', '/api/audit', { body: { name: 'ci.yml', content: SMALL } });

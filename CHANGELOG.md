@@ -49,7 +49,8 @@ schema, and places where PipeChecker left something out without saying so. These
 - SARIF and JSON are written piece by piece. On 500 files with 10,500 findings the SARIF run needs about 22 MB of
   memory instead of 157 MB.
 - `--fix`, `--write-baseline`, the dashboard and the terminal browser replace a file in one step, so a crash or a full
-  disk cannot leave half of it. Links and permissions stay as they are. `--fix` still makes no backup copy.
+  disk cannot leave half of it. Links and permission bits stay as they are; an access list or an extended attribute of
+  the old file is lost. `--fix` still makes no backup copy.
 - The dashboard reads the same settings file as the command line, also one at the root of the repository, and saves to
   that file. It keeps `ml_user_weights`.
 - `SECURITY.md` says which versions get fixes and how to report a problem privately.

@@ -239,7 +239,9 @@ fn provider_of(path: &Path) -> Result<Option<&'static str>, String> {
             // several documents in one file are valid YAML (Kubernetes files are), but no pipeline PipeChecker reads
             let several = serde_yaml::Deserializer::from_str(&text)
                 .all(|d| serde_yaml::Value::deserialize(d).is_ok());
-            if !several {
+            if is_helm_template(path) {
+                Ok(None)
+            } else if !several {
                 Err(format!("not valid YAML: {e}"))
             } else if in_pipeline_place(path) {
                 Err("more than one YAML document in the file".into())
@@ -249,6 +251,14 @@ fn provider_of(path: &Path) -> Result<Option<&'static str>, String> {
         }
         Err(_) => Ok(None),
     }
+}
+
+/// Whether this is a template of a Helm chart, which becomes YAML only when Helm fills it in.
+fn is_helm_template(path: &Path) -> bool {
+    path.ancestors().any(|folder| {
+        folder.file_name().is_some_and(|name| name == "templates")
+            && folder.with_file_name("Chart.yaml").is_file()
+    })
 }
 
 /// Whether a CI system would read this file, going by where it is.

@@ -159,7 +159,8 @@ pub fn fix_source(path: &str, dry_run: bool) -> std::io::Result<(String, FixResu
 /// The text goes to a new file beside it, which then takes its name. A link stays a link: the file behind it is
 /// replaced. Where a new file cannot stand in for the old one, the text is written into the old one, which a power cut
 /// can leave half done: a file that is not a plain file, has a second name (hard link) or belongs to someone else, a
-/// folder nobody may add files to, and a file mounted on its own into a container.
+/// folder nobody may add files to, and a file mounted on its own into a container. The permission bits are kept; an
+/// access list or an extended attribute of the old file is not.
 pub(crate) fn replace_file(path: &Path, text: &str) -> io::Result<()> {
     let Ok(target) = path.canonicalize() else {
         return fs::write(path, text); // a new file: there is no old text to lose
@@ -176,14 +177,23 @@ pub(crate) fn replace_file(path: &Path, text: &str) -> io::Result<()> {
         name.to_string_lossy(),
         std::process::id()
     ));
-    let Ok(mut new) = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&beside)
-    else {
-        return fs::write(&target, text);
+    let mut new = match create_private(&beside) {
+        Ok(new) => new,
+        // no room for the new text: writing over the old file now would lose both
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+            ) =>
+        {
+            return Err(e)
+        }
+        Err(_) => return fs::write(&target, text),
     };
-    let written = new.write_all(text.as_bytes()).and_then(|()| new.sync_all());
+    let written = new
+        .write_all(text.as_bytes())
+        .and_then(|()| new.sync_all())
+        .or_else(|e| if cannot_sync(&e) { Ok(()) } else { Err(e) });
     let stands_in = new.metadata().is_ok_and(|new| same_owner(&old, &new))
         && fs::set_permissions(&beside, old.permissions()).is_ok();
     drop(new);
@@ -191,9 +201,25 @@ pub(crate) fn replace_file(path: &Path, text: &str) -> io::Result<()> {
         return Ok(());
     }
     let _ = fs::remove_file(&beside);
-    // no room for the new text (a full disk): writing over the old file now would lose both
-    written?;
+    written?; // the same: a full disk
     fs::write(&target, text)
+}
+
+/// Make a new file that only its owner can read: the file it will replace may be closed to others.
+fn create_private(path: &Path) -> io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
+
+/// Whether a sync failed only because the drive has none, as network drives on macOS do. The text itself was written.
+fn cannot_sync(e: &io::Error) -> bool {
+    use io::ErrorKind::{InvalidInput, Unsupported};
+    // 45 is macOS's ENOTSUP and 25 is ENOTTY: Rust has no kind for them
+    matches!(e.kind(), InvalidInput | Unsupported)
+        || cfg!(unix) && matches!(e.raw_os_error(), Some(25 | 45))
 }
 
 /// Whether a file that was just made has the owner and group of the old one, and the old one has a single name.
@@ -959,6 +985,25 @@ jobs:
         assert_eq!(seen, "old");
         assert_eq!(fs::read_to_string(&file).unwrap(), "new text");
         assert_eq!(names(&dir), ["ci.yml"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nobody_else_can_read_the_file_that_is_being_written() {
+        use std::os::unix::fs::PermissionsExt;
+        let new = create_private(&folder("private").join("new.tmp")).unwrap();
+        let mode = new.metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+    }
+
+    /// Network drives on macOS answer a sync with error 45, "not supported". The text is written all the same.
+    #[cfg(unix)]
+    #[test]
+    fn a_drive_that_cannot_sync_is_no_failed_save() {
+        let excused = |code| cannot_sync(&io::Error::from_raw_os_error(code));
+        assert!(excused(45) && excused(25) && excused(22));
+        // a disk that is full or broken did lose the text
+        assert!(!excused(28) && !excused(5));
     }
 
     #[cfg(unix)]

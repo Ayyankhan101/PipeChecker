@@ -231,8 +231,9 @@ const TABLE: &[(&str, &str, &str)] = &[
         (
             rule_codes::GITLAB_INCLUDE,
             "GitLab include needs a look",
-            "A GitLab 'include:' entry points at a local file that does not exist, or at a remote or \
-             project file that PipeChecker cannot read from here, so the jobs inside it were not \
+            "A GitLab 'include:' entry points at a local file that does not exist or lies outside the \
+             project, or at something PipeChecker cannot look up from here: a remote or project \
+             file, or a local path with a wildcard or a variable. The jobs inside it were not \
              checked. For local includes fix the path; for remote ones make sure the address works \
              in your runner and consider 'allow_failure' for resilience.",
         ),

@@ -10,7 +10,7 @@ use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
 use crate::parsers::circleci;
 use crate::parsers::gitlab::has_include;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Audit a pipeline for syntax and structural issues
 ///
@@ -113,7 +113,8 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     Ok(issues)
 }
 
-/// The `requires` names of each CircleCI workflow that nothing in the same workflow has.
+/// The `requires` names of each CircleCI workflow that nothing in the same workflow has, or that stand for a job
+/// nothing defines.
 fn missing_requires(
     pipeline: &Pipeline,
     workflows: &[circleci::Workflow],
@@ -123,21 +124,34 @@ fn missing_requires(
     known.extend(
         workflows
             .iter()
-            .flat_map(|w| w.invocations.iter().map(|i| i.name.as_str())),
+            .flat_map(|w| &w.invocations)
+            .filter(|i| i.undefined.is_none())
+            .map(|i| i.name.as_str()),
     );
     let mut issues: Vec<Issue> = Vec::new();
     let mut said = HashSet::new();
     for workflow in workflows.iter().filter(|w| !w.open_ended) {
-        let here: HashSet<&str> = workflow
+        // each name, with the job it stands for when nothing defines that job
+        let here: HashMap<&str, Option<&str>> = workflow
             .invocations
             .iter()
-            .map(|i| i.name.as_str())
+            .map(|i| (i.name.as_str(), i.undefined.as_deref()))
             .collect();
         for step in &workflow.invocations {
             let job = step.job.as_deref().unwrap_or(&step.name);
-            for need in step.requires.iter().filter(|n| !here.contains(n.as_str())) {
+            for need in &step.requires {
                 let place = &workflow.name;
-                let (message, advice) = if known.contains(need.as_str()) {
+                let undefined = match here.get(need.as_str()) {
+                    Some(None) => continue,
+                    Some(Some(id)) => Some(*id),
+                    None => None,
+                };
+                let (message, advice) = if let Some(id) = undefined {
+                    (
+                        format!("Job '{job}' depends on non-existent job '{need}'"),
+                        format!("Define '{id}' under `jobs:`, or correct its name in workflow '{place}'"),
+                    )
+                } else if known.contains(need.as_str()) {
                     (
                         format!(
                             "Job '{job}' requires '{need}', which is not in workflow '{place}'"

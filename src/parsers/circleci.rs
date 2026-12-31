@@ -80,8 +80,11 @@ pub fn parse(content: &str) -> Result<Pipeline> {
 pub(crate) struct Invocation {
     /// What `requires` calls it: its `name:`, its matrix `alias:`, or the job itself.
     pub name: String,
-    /// The job under `jobs:` it runs. `None` for an approval step and for a job that comes from an orb.
+    /// The job under `jobs:` it runs. `None` for an approval step, for a job that comes from an orb, and for one that
+    /// is not defined.
     pub job: Option<String>,
+    /// The job it should run when nothing defines that: it is not under `jobs:`, and not an approval or an orb job.
+    pub undefined: Option<String>,
     pub requires: Vec<String>,
 }
 
@@ -111,6 +114,8 @@ fn workflows_in(config: &Mapping) -> Vec<Workflow> {
     let Some(all) = section("workflows") else {
         return Vec::new();
     };
+    // a merge key can bring in jobs, and a file without `jobs:` is a part of a config
+    let lists_all_jobs = section("jobs").is_some_and(|jobs| !jobs.contains_key("<<"));
     all.iter()
         .filter_map(|(name, body)| {
             let Some(Value::Sequence(entries)) = body.get("jobs") else {
@@ -153,9 +158,12 @@ fn workflows_in(config: &Mapping) -> Vec<Workflow> {
                     || [key, name].iter().any(|n| n.contains("<<"))
                     || requires.iter().any(|r| r.contains("<<"));
                 let approval = setting("type").and_then(Value::as_str) == Some("approval");
+                let defined = defines("jobs", key);
+                let undefined = lists_all_jobs && !defined && !approval && !key.contains('/');
                 invocations.push(Invocation {
                     name: name.to_string(),
-                    job: (!approval && defines("jobs", key)).then(|| key.to_string()),
+                    job: (!approval && defined).then(|| key.to_string()),
+                    undefined: undefined.then(|| key.to_string()),
                     requires,
                 });
             }
@@ -213,6 +221,7 @@ fn needs_by_job(workflows: &[Workflow]) -> HashMap<String, Vec<String>> {
                 }
                 let need = match by_name.get(name.as_str()) {
                     Some(Invocation { job: Some(id), .. }) => id,
+                    Some(step) if step.undefined.is_some() && !workflow.open_ended => name,
                     Some(step) => {
                         todo.extend(step.requires.iter().rev());
                         continue;

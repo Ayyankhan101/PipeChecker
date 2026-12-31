@@ -551,7 +551,9 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 // a file PipeChecker cannot read is a normal outcome of pasting YAML, not a server fault
                 Err(e) => Response::json(
                     422,
-                    &serde_json::json!({ "error": e.to_string(), "unreadable": true }),
+                    &serde_json::json!({
+                        "error": e.to_string(), "unreadable": true, "config_error": config_error,
+                    }),
                 ),
             }
         }
