@@ -160,3 +160,21 @@ fn a_need_that_an_include_may_define_does_not_block() {
         );
     }
 }
+
+/// One reusable workflow called by two jobs is two jobs: nothing about them is missing, unknown or circular.
+#[test]
+fn two_callers_of_one_reusable_workflow() {
+    let dir = Dir::new();
+    dir.git();
+    dir.file(
+        ".github/workflows/build.yml",
+        "on: workflow_call\njobs:\n  make:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make\n",
+    );
+    let ci = dir.file(
+        ".github/workflows/ci.yml",
+        "on: push\njobs:\n  linux:\n    uses: ./.github/workflows/build.yml\n  mac:\n    needs: linux\n    uses: ./.github/workflows/build.yml\n",
+    );
+    for code in ["PC003", "PC004", "PC005"] {
+        assert_eq!(found(&ci, code), [], "{code}");
+    }
+}

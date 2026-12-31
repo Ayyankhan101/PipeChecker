@@ -7,6 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+An outside engineering review of 0.7.6 found wrong results for CircleCI and GitLab, SARIF that does not follow its
+schema, and places where PipeChecker left something out without saying so. These are fixed here.
+
+**If you already use PipeChecker, read this first.**
+
+- CircleCI: each workflow is now checked on its own. A PC005 or PC004 error that came from mixing two workflows, an
+  `approval` step, an orb job or a `name:` is gone. New: a `requires` name that is not in its workflow is reported as
+  PC004, also when a job with that name exists in another workflow.
+- GitLab: `extends` now works as GitLab does it. The last parent wins (it was the first), mappings are merged, lists are
+  replaced, and a parent's own `extends` is followed. Findings about images, scripts and time limits can change.
+- GitLab: a job named in `needs` that is not in the file is an Info note instead of an error when the file has an
+  `include:`, because an included file may define it.
+- SARIF results no longer have `fixes`: what was there broke the schema. The advice is now the second line of the message.
+- `--format sarif` prints nothing when no file could be checked. An empty report, uploaded, would close the
+  repository's alerts.
+- A circular dependency whose path was printed wrongly has a new message, so a baseline shows it once more.
+- `pipechecker hack` and a save in the dashboard stop on a settings file with a mistake. `hack` ended with exit code 0
+  and used the default settings; it now ends with 2.
+- A report that cannot be written (a closed pipe, a full disk) ends with exit code 2 and one line on stderr.
+- A file that is not YAML now says where it breaks. The text was `Unknown provider: Not a valid YAML file`.
+
+`--format json` keeps its shape, and exit codes 0, 1 and 2 keep their meaning.
+
+### Added
+
+- `--format json-v2`: one object for one file or many, with `status` (`complete`, `partial` or `failed`),
+  `policyResult`, the counts, and every file that could not be checked with the reason.
+- The text report says how many files could not be checked, `--format github` annotates each of them, and SARIF lists
+  them as notifications.
+- SARIF carries the list of rules with their help text.
+- The dashboard finds up to 10,000 YAML files and shows them 400 at a time with **Load more**. It names the files it
+  could not read, and says when the settings file has a mistake. It used to stop at 400 files without a word.
+- `/api/audit` takes the file's `path`, `/api/project` takes `after`, and `/api/save` takes `mtime`: a file that
+  changed since it was read is not written over.
+- PC028 has two new messages: a local include outside the project, and an include with a wildcard or a variable, which
+  is not checked.
+
+### Changed
+
+- SARIF and JSON are written piece by piece. On 500 files with 10,500 findings the SARIF run needs about 22 MB of
+  memory instead of 157 MB.
+- `--fix`, `--write-baseline`, the dashboard and the terminal browser replace a file in one step, so a crash or a full
+  disk cannot leave half of it. Links and permissions stay as they are. `--fix` still makes no backup copy.
+- The dashboard reads the same settings file as the command line, also one at the root of the repository, and saves to
+  that file. It keeps `ml_user_weights`.
+- `SECURITY.md` says which versions get fixes and how to report a problem privately.
+- Builds from source need far less disk: dev builds keep only file and line numbers as debug data.
+
+### Fixed
+
+- A circular dependency could be printed with a step that is not in the file, for example `a -> b -> c -> b -> c -> a`.
+- PC028 said that an existing `./file` or `/file` is missing. Local includes are now looked up from the root of the
+  repository and from the folder of the CI file. `include:` with a single mapping is read too.
+- The dashboard went on with a save when the backup could not be made.
+- `--watch FILE` watches the folder of the file, so it goes on after an editor replaces the file.
+- The README said that the dashboard's Apply fix keeps a copy. The dashboard has no such button any more.
+
 ## [0.7.6] - 2026-12-29
 
 Six follow-ups to 0.7.5: a folder run and the GitHub format now say how many Info notes they held back, an ignore
