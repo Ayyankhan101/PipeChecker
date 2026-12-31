@@ -20,15 +20,22 @@ schema, and places where PipeChecker left something out without saying so. These
 - GitLab: `extends` now works as GitLab does it. The last parent wins (it was the first), mappings are merged, lists are
   replaced, and a parent's own `extends` is followed. Findings about images, scripts and time limits can change.
 - GitLab: a job named in `needs` that is not in the file is an Info note instead of an error when the file has an
-  `include:`, because an included file may define it.
+  `include:`, because an included file may define it. Info notes are hidden in a folder run and in the GitHub format
+  unless you add `--verbose`. `PC004: error` under `rules:` in `.pipecheckerrc.yml` makes it an error again.
+- GitLab: variables that a job gets through `extends` are now checked too, so PC006 can report values it did not see
+  before. With `--strict` such a warning fails the run.
 - SARIF results no longer have `fixes`: what was there broke the schema. The advice is now the second line of the message.
 - `--format sarif` prints nothing when no file could be checked. An empty report, uploaded, would close the
-  repository's alerts.
+  repository's alerts. The upload step of your workflow then fails because it has no report. When only some files could
+  not be checked, the report is written without results for them, and an upload can close their alerts.
 - A circular dependency whose path was printed wrongly has a new message, so a baseline shows it once more.
 - `pipechecker hack` and a save in the dashboard stop on a settings file with a mistake. `hack` ended with exit code 0
   and used the default settings; it now ends with 2.
 - A report that cannot be written (a closed pipe, a full disk) ends with exit code 2 and one line on stderr.
 - A file that is not YAML now says where it breaks. The text was `Unknown provider: Not a valid YAML file`.
+- Rust library: text that is not YAML gives `PipecheckError::YamlError` (it was `UnknownProvider`), `audit_file` looks up
+  local includes from the place of the file (it was the current folder), and `fix_file` replaces the file instead of
+  writing into it. Building needs Rust 1.85 or newer.
 
 `--format json` keeps its shape, and exit codes 0, 1 and 2 keep their meaning.
 
