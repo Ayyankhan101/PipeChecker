@@ -23,8 +23,8 @@ use ratatui::{
 };
 
 use crate::auditors::secret_model::{confirm_threshold, sure_threshold, trace, Trace};
-use crate::gui_report::{build_report, raw_values, Report};
-use crate::{discover_workflows, load_config, parsers, AuditOptions, DiscoveryOptions};
+use crate::gui_report::{build_report_at, raw_values, Report};
+use crate::{discover_workflows, parsers, AuditOptions, DiscoveryOptions};
 
 const MIN_W: u16 = 100;
 const MIN_H: u16 = 34;
@@ -272,13 +272,16 @@ struct Scan {
 }
 
 fn build_scan(name: &str, content: &str, intro: bool) -> Scan {
-    let config = load_config();
-    let options = AuditOptions {
-        check_docker_images: true,
-        strict_mode: false,
-        rules: Some(config.rules),
-    };
-    let report = match build_report(content, name, options, &config) {
+    // settings with a mistake are shown as the error: a check on the default settings would look like the real one
+    let report = crate::try_load().and_then(|config| {
+        let options = AuditOptions {
+            check_docker_images: true,
+            strict_mode: false,
+            rules: Some(config.rules),
+        };
+        build_report_at(content, name, Path::new(name), options, &config).map_err(|e| e.to_string())
+    });
+    let report = match report {
         Ok(r) => r,
         Err(e) => {
             let tl = Timeline::new(content.lines().count(), 0, 0, 0, intro);
@@ -286,7 +289,7 @@ fn build_scan(name: &str, content: &str, intro: bool) -> Scan {
                 name: name.to_string(),
                 content: content.to_string(),
                 report: None,
-                error: Some(e.to_string()),
+                error: Some(e),
                 brains: Vec::new(),
                 skipped: 0,
                 log: Vec::new(),
@@ -722,6 +725,10 @@ fn layers(report: &Report) -> (Vec<usize>, Vec<bool>) {
     for i in 0..n {
         let mut stack = Vec::new();
         visit(i, report, &idx, &mut depth, &mut looped, &mut stack);
+    }
+    // Two CircleCI workflows can run the same jobs in opposite orders, which looks like a loop here and is none.
+    if !report.issues.iter().any(|i| i.code == Some("PC005")) {
+        looped.fill(false);
     }
     (depth.into_iter().map(|d| d.unwrap_or(0)).collect(), looped)
 }
@@ -1362,6 +1369,22 @@ mod tests {
             })
         });
         assert!(red_arrow, "no red loop edge");
+    }
+
+    #[test]
+    fn opposite_orders_in_two_circleci_workflows_are_not_drawn_as_a_loop() {
+        let looped = |workflows: &str| {
+            let yaml = format!(
+                "version: 2.1\njobs:\n  a:\n    steps: [checkout]\n  b:\n    steps: [checkout]\nworkflows:\n{workflows}"
+            );
+            let report = build_scan("config.yml", &yaml, false).report.unwrap();
+            assert_eq!(report.jobs.iter().map(|j| j.needs.len()).sum::<usize>(), 2);
+            layers(&report).1
+        };
+        let two = "  one:\n    jobs: [a, {b: {requires: [a]}}]\n  two:\n    jobs: [b, {a: {requires: [b]}}]\n";
+        assert_eq!(looped(two), [false, false]);
+        let one = "  one:\n    jobs: [{a: {requires: [b]}}, {b: {requires: [a]}}]\n";
+        assert_eq!(looped(one), [true, true]);
     }
 
     #[test]

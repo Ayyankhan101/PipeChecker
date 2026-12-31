@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+# A release is never cancelled half-way: some packages could be published and others not, and a published version
+# cannot be published again.
+# pipechecker: ignore PC016
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false

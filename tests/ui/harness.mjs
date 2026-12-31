@@ -1,7 +1,7 @@
 // Starts the real `pipechecker gui` on a free port, on a throwaway HOME and a folder of small synthetic workflows.
 // Nothing here touches your files or ~/.pipechecker.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,7 +90,10 @@ export async function startServer(files = WORKFLOWS) {
   const work = join(dir, 'work');
   mkdirSync(home);
   mkdirSync(work);
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(work, name), text);
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, name)), { recursive: true });
+    writeFileSync(join(work, name), text);
+  }
   const child = spawn(bin, ['gui', '--port', '0', '--no-open', '--dir', work], {
     env: { ...process.env, HOME: home, USERPROFILE: home },
   });
@@ -122,6 +125,7 @@ export async function startServer(files = WORKFLOWS) {
     stop: async () => {
       child.kill();
       await exited;
+      rmSync(dir, { recursive: true, force: true });
     },
   };
 }

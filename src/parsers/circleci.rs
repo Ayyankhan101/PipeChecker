@@ -11,7 +11,8 @@
 
 use crate::error::Result;
 use crate::models::{EnvVar, Job, Pipeline, Provider, Step};
-use serde_yaml::Value;
+use serde_yaml::{Mapping, Value};
+use std::collections::{HashMap, HashSet};
 
 /// Parse CircleCI configuration YAML content
 ///
@@ -39,51 +40,8 @@ pub fn parse(content: &str) -> Result<Pipeline> {
         }
     }
 
-    // Parse workflows to understand job ordering
-    let mut workflow_deps: std::collections::HashMap<String, Vec<String>> =
-        std::collections::HashMap::new();
-    if let Some(workflows_val) = mapping.get("workflows") {
-        if let Some(workflows_map) = workflows_val.as_mapping() {
-            for (_wf_name, wf_val) in workflows_map {
-                if let Some(Value::Sequence(job_list)) = wf_val.get("jobs") {
-                    for job_entry in job_list {
-                        match job_entry {
-                            Value::String(s) => {
-                                workflow_deps.entry(s.clone()).or_default();
-                            }
-                            Value::Mapping(m) => {
-                                // Could be job with requires or job name as key
-                                if let Some(Value::String(job_name)) = m.keys().next() {
-                                    workflow_deps.entry(job_name.clone()).or_default();
-                                    if let Some(config_map) = m
-                                        .get(Value::String(job_name.clone()))
-                                        .and_then(|v| v.as_mapping())
-                                    {
-                                        if let Some(Value::Sequence(reqs)) =
-                                            config_map.get("requires")
-                                        {
-                                            let deps: Vec<String> = reqs
-                                                .iter()
-                                                .filter_map(|r| {
-                                                    if let Value::String(s) = r {
-                                                        Some(s.clone())
-                                                    } else {
-                                                        None
-                                                    }
-                                                })
-                                                .collect();
-                                            workflow_deps.insert(job_name.clone(), deps);
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // What each job waits for, over all workflows
+    let needs = needs_by_job(&workflows_in(mapping));
 
     // Parse jobs
     let mut jobs = Vec::new();
@@ -100,7 +58,7 @@ pub fn parse(content: &str) -> Result<Pipeline> {
                     None => continue,
                 };
 
-                let job = parse_job(&id, job_map, &workflow_deps)?;
+                let job = parse_job(&id, job_map, &needs)?;
                 jobs.push(job);
             }
         }
@@ -118,10 +76,172 @@ pub fn parse(content: &str) -> Result<Pipeline> {
     })
 }
 
+/// One entry of a workflow's `jobs:` list.
+pub(crate) struct Invocation {
+    /// What `requires` calls it: its `name:`, its matrix `alias:`, or the job itself.
+    pub name: String,
+    /// The job under `jobs:` it runs. `None` for an approval step, for a job that comes from an orb, and for one that
+    /// is not defined.
+    pub job: Option<String>,
+    /// The job it should run when nothing defines that: it is not under `jobs:`, and not an approval or an orb job.
+    pub undefined: Option<String>,
+    pub requires: Vec<String>,
+}
+
+/// A workflow. `requires` only reaches entries of the same workflow, so each one is a graph of its own.
+pub(crate) struct Workflow {
+    pub name: String,
+    pub invocations: Vec<Invocation>,
+    /// CircleCI may know names here that this file does not spell out (a matrix, a `<< parameter >>`, a merge key,
+    /// a job used twice, a job group), so a name that is not found is no proof of a mistake.
+    pub open_ended: bool,
+}
+
+/// The workflows of a CircleCI pipeline; none for another provider.
+pub(crate) fn workflows(pipeline: &Pipeline) -> Vec<Workflow> {
+    if pipeline.provider != Provider::CircleCI {
+        return Vec::new();
+    }
+    match serde_yaml::from_str(&pipeline.source) {
+        Ok(Value::Mapping(config)) => workflows_in(&config),
+        _ => Vec::new(),
+    }
+}
+
+fn workflows_in(config: &Mapping) -> Vec<Workflow> {
+    let section = |name: &str| config.get(name).and_then(Value::as_mapping);
+    let defines = |part: &str, name: &str| section(part).is_some_and(|m| m.contains_key(name));
+    let Some(all) = section("workflows") else {
+        return Vec::new();
+    };
+    // a merge key can bring in jobs, and a file without `jobs:` is a part of a config
+    let lists_all_jobs = section("jobs").is_some_and(|jobs| !jobs.contains_key("<<"));
+    all.iter()
+        .filter_map(|(name, body)| {
+            let Some(Value::Sequence(entries)) = body.get("jobs") else {
+                return None;
+            };
+            let mut open_ended = false;
+            let mut invocations: Vec<Invocation> = Vec::new();
+            for entry in entries {
+                let (key, settings) = match entry {
+                    Value::String(key) => (key.as_str(), None),
+                    Value::Mapping(m) => match m.iter().next() {
+                        Some((Value::String(key), settings)) => {
+                            (key.as_str(), settings.as_mapping())
+                        }
+                        _ => continue,
+                    },
+                    _ => continue,
+                };
+                let setting = |name: &str| settings.and_then(|s| s.get(name));
+                let matrix = setting("matrix");
+                let called = match matrix {
+                    Some(matrix) => matrix.get("alias"),
+                    None => setting("name"),
+                };
+                let name = called.and_then(Value::as_str).unwrap_or(key);
+                let requires: Vec<String> = setting("requires")
+                    .and_then(Value::as_sequence)
+                    .into_iter()
+                    .flatten()
+                    // `- build`, or `- build: [failed]` to wait for a certain result
+                    .filter_map(|r| match r {
+                        Value::Mapping(m) => m.keys().next()?.as_str(),
+                        other => other.as_str(),
+                    })
+                    .map(str::to_string)
+                    .collect();
+                open_ended |= matrix.is_some()
+                    || setting("<<").is_some()
+                    || defines("job-groups", key)
+                    || [key, name].iter().any(|n| n.contains("<<"))
+                    || requires.iter().any(|r| r.contains("<<"));
+                let approval = setting("type").and_then(Value::as_str) == Some("approval");
+                let defined = defines("jobs", key);
+                let undefined = lists_all_jobs && !defined && !approval && !key.contains('/');
+                invocations.push(Invocation {
+                    name: name.to_string(),
+                    job: (!approval && defined).then(|| key.to_string()),
+                    undefined: undefined.then(|| key.to_string()),
+                    requires,
+                });
+            }
+            open_ended |= number_repeats(&mut invocations);
+            Some(Workflow {
+                name: super::scalar_text(name),
+                invocations,
+                open_ended,
+            })
+        })
+        .collect()
+}
+
+/// Entries that share a name become `build-1`, `build-2`, the way CircleCI numbers them. True when there were any.
+fn number_repeats(invocations: &mut [Invocation]) -> bool {
+    let mut uses: HashMap<String, usize> = HashMap::new();
+    for i in invocations.iter() {
+        *uses.entry(i.name.clone()).or_default() += 1;
+    }
+    uses.retain(|_, count| *count > 1);
+    let mut numbered: HashMap<String, usize> = HashMap::new();
+    for i in invocations
+        .iter_mut()
+        .filter(|i| uses.contains_key(&i.name))
+    {
+        let n = numbered.entry(i.name.clone()).or_default();
+        *n += 1;
+        i.name = format!("{}-{n}", i.name);
+    }
+    !uses.is_empty()
+}
+
+/// The jobs each job waits for in any workflow, by their id under `jobs:`. An approval step or an orb job is not a
+/// job of this file, so what it waits for in turn takes its place. A name that nothing in the workflow has is kept,
+/// unless CircleCI may still know it.
+///
+/// This is one list per job for the views that draw a pipeline as one graph. Two workflows may run the same jobs in
+/// opposite orders, so it can hold a loop that no run has: look for cycles in [`workflows`] instead.
+fn needs_by_job(workflows: &[Workflow]) -> HashMap<String, Vec<String>> {
+    let mut all: HashMap<String, Vec<String>> = HashMap::new();
+    for workflow in workflows {
+        let by_name: HashMap<&str, &Invocation> = workflow
+            .invocations
+            .iter()
+            .map(|i| (i.name.as_str(), i))
+            .collect();
+        for invocation in &workflow.invocations {
+            let Some(job) = &invocation.job else { continue };
+            let needs = all.entry(job.clone()).or_default();
+            let mut seen = HashSet::new();
+            let mut todo: Vec<&String> = invocation.requires.iter().rev().collect();
+            while let Some(name) = todo.pop() {
+                if !seen.insert(name) {
+                    continue;
+                }
+                let need = match by_name.get(name.as_str()) {
+                    Some(Invocation { job: Some(id), .. }) => id,
+                    Some(step) if step.undefined.is_some() && !workflow.open_ended => name,
+                    Some(step) => {
+                        todo.extend(step.requires.iter().rev());
+                        continue;
+                    }
+                    None if workflow.open_ended => continue,
+                    None => name,
+                };
+                if need != job && !needs.contains(need) {
+                    needs.push(need.clone());
+                }
+            }
+        }
+    }
+    all
+}
+
 fn parse_job(
     id: &str,
     map: &serde_yaml::Mapping,
-    workflow_deps: &std::collections::HashMap<String, Vec<String>>,
+    needs: &HashMap<String, Vec<String>>,
 ) -> Result<Job> {
     let mut steps = Vec::new();
     let mut env = Vec::new();
@@ -250,8 +370,7 @@ fn parse_job(
         }
     }
 
-    // Get dependencies from workflow definition
-    let depends_on = workflow_deps.get(id).cloned().unwrap_or_default();
+    let depends_on = needs.get(id).cloned().unwrap_or_default();
 
     // Parse CircleCI's `max_time` (equivalent to timeout-minutes)
     let timeout_minutes = map.get("max_time").and_then(|v| v.as_u64());

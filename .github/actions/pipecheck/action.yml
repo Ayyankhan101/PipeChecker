@@ -11,7 +11,7 @@ inputs:
     required: false
     default: '.github/workflows'
   format:
-    description: 'Output: github (annotations on the pull request), text, json or sarif'
+    description: 'Output: github (annotations on the pull request), text, json, json-v2 or sarif'
     required: false
     default: 'github'
   baseline:
@@ -35,12 +35,12 @@ inputs:
     required: false
     default: ''
   version:
-    description: 'Release to install, for example v0.7.6. Default: the tag the action is used at (@v0.7.6); on any other ref, the latest release'
+    description: 'Release to install, for example v0.7.7. Default: the tag the action is used at (@v0.7.7); on any other ref, the latest release'
     required: false
     default: ''
 outputs:
   version:
-    description: 'The release that was installed: a tag such as v0.7.6, or latest'
+    description: 'The release that was installed: a tag such as v0.7.7, or latest'
     value: ${{ steps.install.outputs.version }}
   verified:
     description: 'true if the download was checked against the release SHA256SUMS, false if it was not (a release without the list, or built from source)'

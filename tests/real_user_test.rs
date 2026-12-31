@@ -493,6 +493,66 @@ fn a_bare_watch_starts_by_checking_the_whole_project() {
     );
 }
 
+/// Editors and PipeChecker itself save by putting a new file in the place of the old one. A watch on the file is lost
+/// then (Linux), so the second save is the one that shows it. The files beside it are not checked.
+#[test]
+fn watching_one_file_goes_on_after_it_is_replaced() {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    let p = Proj::new();
+    p.wf("one.yml", CLEAN);
+    p.wf("other.yml", CLEAN);
+    let mut child = Command::new(BIN)
+        .args(["./.github/workflows/one.yml", "--watch"])
+        .current_dir(&p.dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let seen = Arc::new(Mutex::new(String::new()));
+    let writer = Arc::clone(&seen);
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 512];
+        while let Ok(n) = stdout.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            writer
+                .lock()
+                .unwrap()
+                .push_str(&String::from_utf8_lossy(&buf[..n]));
+        }
+    });
+    let folder = p.dir.join(".github/workflows");
+    let mut missed = None;
+    for (n, job) in ["first", "second", "third"].into_iter().enumerate() {
+        let text = BAD.replace("ghost", &format!("ghost-{job}"));
+        assert_ne!(text, BAD);
+        // the watch starts after the first pass, at a moment nobody can see from outside: save again until it shows
+        let wanted = format!("ghost-{job}");
+        let end = Instant::now() + Duration::from_secs(20);
+        while !seen.lock().unwrap().contains(&wanted) {
+            if Instant::now() > end {
+                missed = Some(n);
+                break;
+            }
+            fs::write(folder.join("other.yml"), BAD.replace("ghost", "neighbour")).unwrap();
+            fs::write(folder.join("new.tmp"), &text).unwrap();
+            fs::rename(folder.join("new.tmp"), folder.join("one.yml")).unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    let seen = seen.lock().unwrap();
+    assert_eq!(missed, None, "a save was not noticed: {seen}");
+    assert!(!seen.contains("neighbour"), "{seen}");
+}
+
 #[test]
 fn fix_without_a_file_still_picks_one_and_says_so() {
     let p = Proj::new();
@@ -1635,9 +1695,277 @@ fn json_and_sarif_never_mention_the_hidden_notes() {
     for format in ["json", "sarif"] {
         let o = p.run(&["--all", "--format", format]);
         // the whole of stdout is one document, and the notes are in it (JSON and SARIF always carry Info)
-        let _ = json(&o);
-        assert_eq!(out(&o).matches("PC011").count(), 3, "{format}");
+        let doc = json(&o);
+        let notes = if format == "json" {
+            out(&o).matches("PC011").count()
+        } else {
+            // the rule list names PC011 too, so count the results
+            let results = doc["runs"][0]["results"].as_array().unwrap();
+            results.iter().filter(|r| r["ruleId"] == "PC011").count()
+        };
+        assert_eq!(notes, 3, "{format}");
         assert!(!out(&o).contains("not shown"), "{format}");
         assert!(!err(&o).contains("not shown"), "{format}: {}", err(&o));
     }
+}
+
+/// A report that could not be written is not a report, and must not look like a panic either.
+#[cfg(unix)]
+#[test]
+fn a_report_nobody_reads_is_an_error_and_not_a_panic() {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+    let p = folder_with_notes();
+    let nothing = Proj::new();
+    nothing.repo("master");
+    for (project, args) in [
+        (&p, vec!["--all", "--format", "sarif"]),
+        (&p, vec!["--all", "--format", "json"]),
+        (&p, vec!["--all", "--format", "github", "--verbose"]),
+        (&p, vec!["--all"]),
+        (&p, vec![".github/workflows/one.yml"]),
+        (&nothing, vec!["--diff", "--format", "sarif"]),
+    ] {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        drop(ours);
+        let o = Command::new(BIN)
+            .args(&args)
+            .current_dir(&project.dir)
+            // on a pull request CI sets these, and --diff would stop before it writes a report
+            .env_remove("GITHUB_BASE_REF")
+            .env_remove("CI_MERGE_REQUEST_TARGET_BRANCH_NAME")
+            .stdout(OwnedFd::from(theirs))
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+            .wait_with_output()
+            .unwrap();
+        let stderr = err(&o);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {stderr}");
+        assert!(
+            stderr.contains("pipechecker: cannot write the report: "),
+            "{args:?}: {stderr}"
+        );
+        assert!(!stderr.contains("panicked"), "{args:?}: {stderr}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A scan that could not check every file
+// ---------------------------------------------------------------------------
+
+const BROKEN: &str = "jobs: [";
+
+/// One clean file and one that is not YAML.
+fn half_broken() -> Proj {
+    let p = Proj::new();
+    p.wf("broken.yml", BROKEN);
+    p.wf("clean.yml", CLEAN);
+    p
+}
+
+/// The part of a `json-v2` document that says what was checked.
+fn counts(doc: &serde_json::Value) -> serde_json::Value {
+    let mut counts = doc.clone();
+    let map = counts.as_object_mut().unwrap();
+    for key in ["schema", "tool", "errors", "files"] {
+        map.remove(key).expect(key);
+    }
+    counts
+}
+
+#[test]
+fn a_broken_file_makes_json_v2_partial() {
+    let p = half_broken();
+    let o = p.run(&["--all", "--format", "json-v2"]);
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    let doc = json(&o);
+    assert_eq!(doc["schema"], 2);
+    assert_eq!(doc["tool"], env!("CARGO_PKG_VERSION"));
+    let expected = serde_json::json!({
+        "status": "partial", "policyResult": "unknown",
+        "discovered": 2, "ignored": 0, "selected": 2, "audited": 1, "failed": 1,
+        "findings": 0, "reason": null,
+    });
+    assert_eq!(counts(&doc), expected);
+    assert_eq!(doc["errors"][0]["path"], ".github/workflows/broken.yml");
+    assert_eq!(doc["errors"][0]["kind"], "invalid_yaml");
+    let message = doc["errors"][0]["message"].as_str().unwrap();
+    assert!(message.contains("YAML parsing error"), "{message}");
+    assert_eq!(doc["errors"].as_array().unwrap().len(), 1);
+    // the files are the objects of `--format json`
+    assert_eq!(doc["files"], json(&p.run(&["--all", "--format", "json"])));
+}
+
+#[test]
+fn json_v2_says_how_the_check_ended() {
+    let p = Proj::new();
+    p.wf("a.yml", WARN_ONLY);
+    let result = |args: &[&str]| {
+        let o = p.run(args);
+        let doc = json(&o);
+        assert_eq!(doc["status"], "complete");
+        (
+            o.status.code(),
+            doc["policyResult"].as_str().unwrap().to_string(),
+        )
+    };
+    let args = ["--all", "--format", "json-v2"];
+    assert_eq!(result(&args), (Some(0), "pass".into()));
+    let strict = ["--all", "--format", "json-v2", "--strict"];
+    assert_eq!(result(&strict), (Some(1), "fail".into()));
+    p.wf("bad.yml", BAD);
+    assert_eq!(result(&args), (Some(1), "fail".into()));
+    // a finding that fails the run is known even when another file could not be read
+    p.wf("broken.yml", BROKEN);
+    let doc = json(&p.run(&args));
+    assert_eq!(doc["status"], "partial");
+    assert_eq!(doc["policyResult"], "fail");
+    // one file gives the same kind of document
+    let one = json(&p.run(&[".github/workflows/bad.yml", "--format", "json-v2"]));
+    assert_eq!(one["files"].as_array().unwrap().len(), 1);
+    assert_eq!(one["findings"], 1);
+}
+
+#[test]
+fn json_v1_is_unchanged_by_a_broken_file() {
+    let p = half_broken();
+    let o = p.run(&["--all", "--format", "json"]);
+    assert_eq!(o.status.code(), Some(1));
+    let doc = json(&o);
+    assert_eq!(doc.as_array().unwrap().len(), 1);
+    assert_eq!(doc[0]["file"], ".github/workflows/clean.yml");
+    assert!(err(&o).contains("Error auditing .github/workflows/broken.yml: "));
+}
+
+#[test]
+fn an_empty_diff_gives_a_reason() {
+    let p = Proj::new();
+    p.repo("master");
+    let o = p.run(&["--diff", "--format", "json-v2"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let expected = serde_json::json!({
+        "status": "complete", "policyResult": "pass",
+        "discovered": 0, "ignored": 0, "selected": 0, "audited": 0, "failed": 0,
+        "findings": 0, "reason": "No workflow files changed since master",
+    });
+    assert_eq!(counts(&json(&o)), expected);
+}
+
+#[test]
+fn selected_equals_audited_plus_failed() {
+    let p = half_broken();
+    p.wf("old.yml", BAD);
+    p.write(".pipecheckerrc.yml", "ignore:\n  - old.yml\n");
+    let doc = json(&p.run(&["--all", "--format", "json-v2"]));
+    assert_eq!(doc["discovered"], 3);
+    assert_eq!(doc["ignored"], 1);
+    assert_eq!(doc["selected"], 2);
+    assert_eq!(doc["audited"], 1);
+    assert_eq!(doc["failed"], 1);
+    p.write(".pipecheckerrc.yml", "ignore:\n  - \"*.yml\"\n");
+    let o = p.run(&["--all", "--format", "json-v2"]);
+    assert_eq!(o.status.code(), Some(0));
+    let doc = json(&o);
+    assert_eq!(doc["ignored"], 3);
+    assert_eq!(doc["selected"], 0);
+    assert_eq!(doc["status"], "complete");
+    assert_eq!(
+        doc["reason"],
+        "Every workflow file is ignored by the settings"
+    );
+}
+
+#[test]
+fn a_single_broken_file_gives_a_json_v2_document() {
+    let p = half_broken();
+    let file = ".github/workflows/broken.yml";
+    let o = p.run(&[file, "--format", "json-v2"]);
+    assert_eq!(o.status.code(), Some(1));
+    let doc = json(&o);
+    assert_eq!(doc["status"], "failed");
+    assert_eq!(doc["policyResult"], "unknown");
+    assert_eq!(doc["files"], serde_json::json!([]));
+    let missing = json(&p.run(&["nope.yml", "--format", "json-v2"]));
+    assert_eq!(missing["errors"][0]["kind"], "unreadable");
+    p.write("notes.yml", "title: hello\n");
+    let other = json(&p.run(&["notes.yml", "--format", "json-v2"]));
+    assert_eq!(other["errors"][0]["kind"], "unknown_provider");
+    // version 1 has no way to say it, and still prints nothing
+    let o = p.run(&[file, "--format", "json"]);
+    assert_eq!((o.status.code(), out(&o)), (Some(1), String::new()));
+}
+
+/// An empty but valid SARIF file, uploaded, closes every code-scanning alert the repository has.
+#[test]
+fn sarif_prints_nothing_when_no_file_could_be_checked() {
+    let p = Proj::new();
+    p.wf("a.yml", BROKEN);
+    p.wf("b.yml", BROKEN);
+    for target in ["--all", ".github/workflows/a.yml"] {
+        let o = p.run(&[target, "--format", "sarif"]);
+        assert_eq!((o.status.code(), out(&o)), (Some(1), String::new()));
+        assert!(err(&o).contains("Error auditing"), "{}", err(&o));
+    }
+}
+
+#[test]
+fn sarif_says_which_file_could_not_be_checked() {
+    let p = half_broken();
+    let doc = json(&p.run(&["--all", "--format", "sarif"]));
+    let run = &doc["runs"][0]["invocations"][0];
+    assert_eq!(run["executionSuccessful"], false);
+    let notes = run["toolExecutionNotifications"].as_array().unwrap();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0]["level"], "error");
+    let text = notes[0]["message"]["text"].as_str().unwrap();
+    assert!(text.contains("YAML parsing error"), "{text}");
+    assert_eq!(
+        notes[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        ".github/workflows/broken.yml"
+    );
+    let clean = json(&p.run(&[".github/workflows/clean.yml", "--format", "sarif"]));
+    assert_eq!(
+        clean["runs"][0]["invocations"],
+        serde_json::json!([{ "executionSuccessful": true, "toolExecutionNotifications": [] }])
+    );
+}
+
+#[test]
+fn the_text_report_says_partial() {
+    let p = half_broken();
+    let line = "⚠️  1 of 2 files could not be checked. This result is partial.";
+    let text = out(&p.run(&["--all"]));
+    let (_, after) = text.split_once("Total: ").expect("a total");
+    assert!(after.contains(line), "{text}");
+    assert!(out(&p.run(&["--all", "--quiet"])).contains(line));
+    p.wf("broken.yml", CLEAN);
+    assert!(!out(&p.run(&["--all"])).contains("could not be checked"));
+}
+
+#[test]
+fn github_format_annotates_the_broken_file() {
+    let p = half_broken();
+    let file = ".github/workflows/broken.yml";
+    let start = format!("::error file={file},title=Not checked::YAML parsing error");
+    for target in ["--all", file] {
+        let o = p.run(&[target, "--format", "github"]);
+        assert_eq!(o.status.code(), Some(1));
+        assert!(out(&o).starts_with(&start), "{}", out(&o));
+        assert!(err(&o).contains("could not be checked"), "{}", err(&o));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The terminal animation and settings with a mistake
+// ---------------------------------------------------------------------------
+
+#[test]
+fn hack_stops_on_settings_with_a_mistake() {
+    let p = Proj::new();
+    p.wf("clean.yml", CLEAN);
+    p.write(".pipecheckerrc.yml", "rules:\n  PC999: error\n");
+    let o = p.run(&["hack"]);
+    assert_eq!(o.status.code(), Some(2), "{}", err(&o));
+    assert!(err(&o).contains("PC999"), "{}", err(&o));
 }

@@ -134,7 +134,8 @@ impl Baseline {
             findings,
         };
         let text = serde_json::to_string_pretty(&doc).expect("baseline serializes");
-        fs::write(path, text + "\n").map_err(|e| format!("{path}: cannot write baseline: {e}"))
+        crate::fix::replace_file(Path::new(path), &(text + "\n"))
+            .map_err(|e| format!("{path}: cannot write baseline: {e}"))
     }
 
     pub fn total(&self) -> usize {

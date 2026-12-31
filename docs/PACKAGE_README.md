@@ -18,7 +18,7 @@ Prebuilt binaries for Linux, macOS and Windows, each on x64 and ARM64, are on th
 The checks are also a Rust crate. The command-line program, the dashboard, the animated terminal screen and the file watcher sit behind the `app` feature, which is on by default. A project that only wants the checks turns it off and builds just serde, serde_yaml_ng, serde_json, petgraph, thiserror and regex:
 
 ```toml
-pipechecker = { version = "0.7.6", default-features = false }
+pipechecker = { version = "0.7.7", default-features = false }
 ```
 
 ## Use it
@@ -36,7 +36,7 @@ pipechecker tui                  # browse findings; fix, silence or baseline the
 pipechecker hack                 # animated terminal UI
 ```
 
-Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations on the pull request). Exit code: `0` clean, `1` an error was found, `2` the tool could not do what you asked.
+Output formats (`--format`): `text`, `json`, `json-v2`, `sarif`, and `github` (annotations on the pull request). For a program, use `json-v2` and read `status` and the exit code: `partial` means that some files could not be checked. Exit code: `0` clean, `1` an error was found or a file could not be checked, `2` the tool could not do what you asked.
 
 Use `pipechecker artifact-trace .github/workflows/ci.yml` to find the job that declares an artifact upload or see suggested producers when the names differ. [Interactive demo](https://ayyankhan101.github.io/PipeChecker/artifact-trace.html) · [Artifact tracing guide](https://github.com/Ayyankhan101/PipeChecker/blob/main/docs/ARTIFACT_TRACE.md)
 

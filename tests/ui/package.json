@@ -7,6 +7,9 @@
     "test": "node --test"
   },
   "devDependencies": {
+    "ajv": "8.21.0",
+    "ajv-draft-04": "1.0.0",
+    "ajv-formats": "3.0.1",
     "playwright": "1.65.1"
   }
 }

@@ -14,10 +14,10 @@ before(async () => {
 after(() => browser.close());
 
 // A group of tests on one server and one fresh page each. `errors` collects page errors and console errors.
-function group(name, fn, { scheme = 'light' } = {}) {
+function group(name, fn, { scheme = 'light', files } = {}) {
   describe(name, () => {
     const t = { srv: null, page: null, errors: [] };
-    before(async () => (t.srv = await startServer()));
+    before(async () => (t.srv = await startServer(files)));
     after(() => t.srv.stop());
     beforeEach(async () => {
       t.errors = [];
@@ -106,6 +106,59 @@ for (const scheme of ['light', 'dark']) {
     });
   }, { scheme });
 }
+
+// ---- notices above the file list ------------------------------------------------------------------------------
+const SMALL = 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n';
+group('notices', (t) => {
+  it('say which files are not shown, which could not be read, and that the settings have a mistake', async () => {
+    const note = () => t.page.textContent('#note');
+    assert.match(await note(), /The settings file has a mistake, so these results use the default settings: .*PC999/);
+    assert.match(await note(), /Showing 400 of 405 YAML files\./);
+    assert.match(await note(), /1 file could not be read: broken\.yml \(not valid YAML/);
+    await t.page.click('#moreBtn');
+    await t.page.waitForFunction(() => document.querySelector('#sF').textContent === '403' && document.querySelector('#prog').hidden);
+    assert.doesNotMatch(await note(), /Showing/);
+    assert.match(await note(), /1 file could not be read/);
+    assert.equal(await t.page.locator('.frow').count(), 403);
+    assert.equal(await t.page.locator('.frow', { hasText: 'checking' }).count(), 0, 'the added files are checked too');
+  });
+
+  it('do not cost a redraw of the whole list for every checked file', async () => {
+    await t.page.addInitScript(() => {
+      window.draws = 0;
+      const draw = Element.prototype.replaceChildren;
+      Element.prototype.replaceChildren = function (...nodes) {
+        if (this.id === 'files') window.draws++;
+        return draw.apply(this, nodes);
+      };
+    });
+    const start = Date.now();
+    await t.page.reload();
+    await t.page.waitForFunction(() => document.querySelector('#prog').hidden && document.querySelector('#sF').textContent !== '0');
+    const most = 10 + (Date.now() - start) / 250;
+    const draws = await t.page.evaluate(() => window.draws);
+    assert.ok(draws > 0 && draws <= most, `the list was drawn ${draws} times, at most ${Math.floor(most)} expected`);
+  });
+}, {
+  files: {
+    '.pipecheckerrc.yml': 'rules:\n  PC999: error\n',
+    'broken.yml': 'on: push\njobs: ]\n',
+    ...Object.fromEntries(Array.from({ length: 403 }, (_, i) => [`ci/f${String(i).padStart(3, '0')}.yml`, SMALL])),
+  },
+});
+
+group('a notice stays', (t) => {
+  it('when the last answer is about a file that cannot be read as a pipeline', async () => {
+    assert.match(await t.page.textContent('#note'), /The settings file has a mistake/);
+  });
+}, { files: { '.pipecheckerrc.yml': 'rules:\n  PC999: error\n', 'refused.yml': 'on: push\njobs: [a]\n' } });
+
+group('no notices', (t) => {
+  it('for a folder with nothing to say', async () => {
+    assert.equal(await t.page.isVisible('#note'), false);
+    assert.equal(await t.page.textContent('#note'), '');
+  });
+});
 
 // ---- folder popup --------------------------------------------------------------------------------------------
 group('folder popup', (t) => {
@@ -363,3 +416,39 @@ it('uses the five fixtures it expects', () => {
   assert.deepEqual(Object.keys(WORKFLOWS).sort(), ['circular.yml', 'clean.yml', 'missing.yml', 'secrets.yml', 'unsure.yml']);
   assert.ok(existsSync(new URL('../fixtures/github/circular.yml', import.meta.url)));
 });
+
+// ---- CircleCI ------------------------------------------------------------------------------------------------
+const circle = (workflows) => `version: 2.1
+jobs:
+  a:
+    docker: [{image: cimg/base:2026.01}]
+    steps: [checkout]
+  b:
+    docker: [{image: cimg/base:2026.01}]
+    steps: [checkout]
+workflows:
+${workflows}`;
+
+group(
+  'CircleCI workflows',
+  (t) => {
+    it('does not call opposite orders in two workflows a circular wait', async () => {
+      await pick(t.page, 'opposite.yml');
+      const f = await flow(t.page);
+      assert.equal(f.back, 0);
+      assert.ok(!f.phases.some((p) => /circular/i.test(p)), f.phases.join(' | '));
+      assert.equal(await t.page.$$eval('svg .edge', (e) => e.length), 3); // a to b, b to a, and the start
+    });
+
+    it('still draws a circular wait inside one workflow', async () => {
+      await pick(t.page, 'loop.yml');
+      assert.equal((await flow(t.page)).back, 1);
+    });
+  },
+  {
+    files: {
+      'opposite.yml': circle('  one:\n    jobs: [a, {b: {requires: [a]}}]\n  two:\n    jobs: [b, {a: {requires: [b]}}]\n'),
+      'loop.yml': circle('  one:\n    jobs: [{a: {requires: [b]}}, {b: {requires: [a]}}]\n'),
+    },
+  },
+);

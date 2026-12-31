@@ -6,9 +6,9 @@ use clap::Parser;
 use pipechecker::baseline::Baseline;
 use pipechecker::{
     audit_file, audit_file_with_history, config, discover_workflows, AuditOptions, Config,
-    DiscoveryOptions, RunHistory,
+    DiscoveryOptions, PipecheckError, RunHistory,
 };
-use report::{FileReport, Format, Style};
+use report::{FailedFile, FileReport, Format, Scan, Style};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::{fs, path::Path, process, time::Duration, time::Instant};
@@ -33,6 +33,12 @@ fn audit_one(file: &str, options: AuditOptions) -> pipechecker::Result<pipecheck
 fn usage_error(msg: impl std::fmt::Display) -> ! {
     eprintln!("pipechecker: {msg}");
     process::exit(2)
+}
+
+/// Print the report. When that fails the run has no result, so it stops with exit code 2.
+fn emit(scan: &Scan, multi: bool, style: &Style, elapsed: Duration) {
+    report::emit(scan, multi, style, elapsed)
+        .unwrap_or_else(|e| usage_error(format!("cannot write the report: {e}")));
 }
 
 fn init_from_template(template: Option<String>, force: bool) {
@@ -283,7 +289,8 @@ struct Cli {
     #[arg(long, requires = "fix")]
     fix_dry_run: bool,
 
-    /// Output format: text (default), json, sarif, or github (workflow annotations)
+    /// Output format: text (default), json, json-v2 (also says which files could not be checked), sarif, or github
+    /// (workflow annotations)
     #[arg(short, long, value_name = "FORMAT")]
     format: Option<String>,
 
@@ -458,6 +465,7 @@ impl Cli {
         };
         Style {
             format,
+            strict: self.effective_strict(),
             quiet: self.effective_quiet(),
             verbose: self.verbose,
         }
@@ -499,19 +507,21 @@ fn record_baseline(reports: &[FileReport]) -> Baseline {
 }
 
 /// Audit every target and apply, in this order: the rule-code levels from the config file, then the
-/// baseline. (Comments in the file itself are applied by the audit.) Returns the reports and whether
-/// any file could not be read or parsed.
+/// baseline. (Comments in the file itself are applied by the audit.)
 fn audit_targets(
     plan: &Plan,
     config: &Config,
     options: AuditOptions,
     mut baseline: Option<&mut Baseline>,
     verbose: bool,
-) -> (Vec<FileReport>, bool) {
-    let mut reports = Vec::new();
-    let mut unreadable = false;
+) -> Scan {
+    let mut scan = Scan {
+        discovered: plan.targets.len(),
+        ..Scan::default()
+    };
     for target in &plan.targets {
         if plan.multi && config.should_ignore(&target.display) {
+            scan.ignored += 1;
             continue;
         }
         if verbose {
@@ -524,7 +534,7 @@ fn audit_targets(
                     .as_deref_mut()
                     .map_or(0, |b| b.filter(&target.display, &mut result.issues));
                 result.refresh_summary();
-                reports.push(FileReport {
+                scan.reports.push(FileReport {
                     file: target.display.clone(),
                     result,
                     baselined,
@@ -532,11 +542,24 @@ fn audit_targets(
             }
             Err(e) => {
                 eprintln!("Error auditing {}: {}", target.display, e);
-                unreadable = true;
+                scan.failed.push(FailedFile {
+                    file: target.display.clone(),
+                    kind: match e {
+                        PipecheckError::IoError(_) => "unreadable",
+                        PipecheckError::YamlError(_) => "invalid_yaml",
+                        PipecheckError::UnknownProvider(_) => "unknown_provider",
+                        PipecheckError::InvalidPipeline(_) => "invalid_pipeline",
+                        _ => "audit_failed",
+                    },
+                    message: e.to_string(),
+                });
             }
         }
     }
-    (reports, unreadable)
+    if scan.ignored == scan.discovered {
+        scan.reason = Some("Every workflow file is ignored by the settings".to_string());
+    }
+    scan
 }
 
 /// `pipechecker train-feedback`: read the saved verdicts, fit the head, write it only if it is safe.
@@ -622,6 +645,9 @@ fn main() {
         return;
     }
     if let Some(Commands::Hack { file }) = &cli.command {
+        if let Err(e) = config::try_load() {
+            usage_error(e);
+        }
         if let Err(e) = pipechecker::hack::run(file.as_deref()) {
             eprintln!("hack mode error: {e}");
             process::exit(1);
@@ -784,44 +810,55 @@ fn main() {
         if style.format == Format::Text {
             println!("{}", plan.nothing_to_do);
         } else {
-            report::emit(&[], true, &style, Duration::ZERO);
+            let nothing = Scan {
+                reason: Some(plan.nothing_to_do),
+                ..Scan::default()
+            };
+            emit(&nothing, true, &style, Duration::ZERO);
         }
         return;
     }
 
     let started = Instant::now();
-    let (reports, unreadable) =
-        audit_targets(&plan, &config, options, baseline.as_mut(), cli.verbose);
+    let scan = audit_targets(&plan, &config, options, baseline.as_mut(), cli.verbose);
 
     if let Some(path) = &cli.write_baseline {
-        if unreadable {
+        if !scan.failed.is_empty() {
             eprintln!("Baseline not written to {path} because the scan failed.");
             process::exit(1);
         }
-        let recorded = record_baseline(&reports);
+        let recorded = record_baseline(&scan.reports);
         recorded.write(path).unwrap_or_else(|e| usage_error(e));
         eprintln!(
             "Baseline written to {path}: {} finding(s) in {} file(s). From now on, run with --baseline {path} to fail only on new findings.",
             recorded.total(),
-            reports.len()
+            scan.reports.len()
         );
         process::exit(0);
     }
 
-    if reports.is_empty() && !plan.multi {
-        // the one file could not be checked: the error is already printed, there is nothing to report
-        process::exit(1);
+    if scan.reports.is_empty() && !scan.failed.is_empty() {
+        // No file could be checked, and the errors are already printed. An empty SARIF file must not follow: uploaded,
+        // it would close the alerts of the last good run. Text and JSON have nothing to say about a single file.
+        let silent = match style.format {
+            Format::Sarif => true,
+            Format::Text | Format::Json => !plan.multi,
+            Format::JsonV2 | Format::Github => false,
+        };
+        if silent {
+            process::exit(1);
+        }
     }
 
-    report::emit(&reports, plan.multi, &style, started.elapsed());
+    emit(&scan, plan.multi, &style, started.elapsed());
 
     if cli.verbose && !plan.multi {
-        if let Some(r) = reports.first() {
+        if let Some(r) = scan.reports.first() {
             eprintln!("📊 {}", r.result.summary);
         }
     }
 
-    if unreadable || report::failed(&reports, cli.effective_strict()) {
+    if !scan.failed.is_empty() || report::failed(&scan.reports, style.strict) {
         process::exit(1);
     }
 }
@@ -891,6 +928,7 @@ fn watch_mode(cli: &Cli) {
     // what a pass prints: always text, whatever --format says
     let style = Style {
         format: Format::Text,
+        strict: cli.effective_strict(),
         quiet: cli.effective_quiet(),
         verbose: cli.verbose,
     };
@@ -903,11 +941,11 @@ fn watch_mode(cli: &Cli) {
             }
         };
         let started = Instant::now();
-        let (reports, _) = audit_targets(plan, &config, audit_options(cli, &config), None, false);
-        if reports.is_empty() && !plan.nothing_to_do.is_empty() {
+        let scan = audit_targets(plan, &config, audit_options(cli, &config), None, false);
+        if scan.reports.is_empty() && !plan.nothing_to_do.is_empty() {
             println!("{}", plan.nothing_to_do);
         } else {
-            report::emit(&reports, plan.multi, &style, started.elapsed());
+            emit(&scan, plan.multi, &style, started.elapsed());
         }
     };
 
@@ -929,13 +967,22 @@ fn watch_mode(cli: &Cli) {
         }
     };
 
-    let watch_path = if let Some(file) = &cli.file {
-        Path::new(file)
-    } else {
-        Path::new(".")
+    // One file: watch the folder it is really in. A save that puts a new file in its place ends a watch on the file
+    // itself (Linux).
+    let named = cli.file.as_deref();
+    let only = named.filter(|f| !Path::new(f).is_dir()).map(|file| {
+        let real = Path::new(file).canonicalize().unwrap_or_else(|e| {
+            eprintln!("Failed to watch {file}: {e}");
+            process::exit(1);
+        });
+        (file, real)
+    });
+    let (watch_path, mode) = match only.as_ref().and_then(|(_, real)| real.parent()) {
+        Some(folder) => (folder, RecursiveMode::NonRecursive),
+        None => (Path::new(named.unwrap_or(".")), RecursiveMode::Recursive),
     };
 
-    if let Err(e) = watcher.watch(watch_path, RecursiveMode::Recursive) {
+    if let Err(e) = watcher.watch(watch_path, mode) {
         eprintln!("Failed to watch {}: {}", watch_path.display(), e);
         process::exit(1);
     }
@@ -949,10 +996,19 @@ fn watch_mode(cli: &Cli) {
                     notify::EventKind::Modify(_) | notify::EventKind::Create(_)
                 ) {
                     for path in event.paths {
+                        if let Some((file, real)) = &only {
+                            if path.canonicalize().is_ok_and(|p| p == *real) {
+                                eprintln!("\n🔄 File changed: {file}");
+                                pass(&Plan {
+                                    targets: vec![Target::at(file)],
+                                    multi: false,
+                                    nothing_to_do: String::new(),
+                                });
+                            }
+                            continue;
+                        }
                         let path_str = path.to_string_lossy();
-                        // Only trigger if it's a workflow file or the explicitly passed file
-                        if (cli.file.as_deref().is_some_and(|f| path_str.ends_with(f))
-                            || path_str.contains(".github/workflows")
+                        if (path_str.contains(".github/workflows")
                             || path_str.contains(".gitlab-ci")
                             || path_str.contains(".circleci"))
                             && (path_str.ends_with(".yml") || path_str.ends_with(".yaml"))

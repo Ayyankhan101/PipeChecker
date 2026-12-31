@@ -14,7 +14,7 @@
 //! off, and then builds only serde, serde_yaml_ng, serde_json, petgraph, thiserror and regex:
 //!
 //! ```toml
-//! pipechecker = { version = "0.7.6", default-features = false }
+//! pipechecker = { version = "0.7.7", default-features = false }
 //! ```
 //!
 //! # Example
@@ -86,7 +86,7 @@ pub use models::{rule_codes, AuditOptions, AuditResult, Issue, Severity};
 #[must_use = "audit results should be handled"]
 pub fn audit_file(path: &str, options: AuditOptions) -> Result<AuditResult> {
     let content = std::fs::read_to_string(path)?;
-    audit_content(&content, options)
+    audit_content_at(&content, Path::new(path), options)
 }
 
 /// Like [`audit_file`], and also returns the findings that `# pipechecker: ignore` comments in the file silenced,
@@ -98,17 +98,30 @@ pub fn audit_file_with_suppressed(
     options: AuditOptions,
 ) -> Result<(AuditResult, Vec<Issue>)> {
     let content = std::fs::read_to_string(path)?;
-    audit_content_and_suppressed(&content, options)
+    audit_content_and_suppressed(&content, Some(Path::new(path)), options)
 }
 
 /// Audit pipeline configuration content
 #[must_use = "audit results should be handled"]
 pub fn audit_content(content: &str, options: AuditOptions) -> Result<AuditResult> {
-    audit_content_and_suppressed(content, options).map(|(result, _)| result)
+    audit_content_and_suppressed(content, None, options).map(|(result, _)| result)
+}
+
+/// Like [`audit_content`], for content that belongs to the file `source`, which does not have to exist: a GitLab
+/// `include: local:` is looked up from there instead of from the current folder.
+#[doc(hidden)]
+#[must_use = "audit results should be handled"]
+pub fn audit_content_at(
+    content: &str,
+    source: &Path,
+    options: AuditOptions,
+) -> Result<AuditResult> {
+    audit_content_and_suppressed(content, Some(source), options).map(|(result, _)| result)
 }
 
 fn audit_content_and_suppressed(
     content: &str,
+    source: Option<&Path>,
     options: AuditOptions,
 ) -> Result<(AuditResult, Vec<Issue>)> {
     let start = Instant::now();
@@ -123,7 +136,12 @@ fn audit_content_and_suppressed(
         let for_this_provider =
             check.providers.is_empty() || check.providers.contains(&pipeline.provider);
         if for_this_provider && (check.enabled)(&options) {
-            issues.extend((check.run)(&pipeline, &options)?);
+            // the only check that looks at other files, so the only one that must know where this one is
+            issues.extend(if check.name == "include" {
+                auditors::include::audit_at(&pipeline, source)?
+            } else {
+                (check.run)(&pipeline, &options)?
+            });
         }
     }
 
@@ -156,7 +174,8 @@ pub fn audit_file_with_history(
     runs: &[RunRecord],
 ) -> Result<AuditResult> {
     let content = std::fs::read_to_string(path)?;
-    audit_content_with_history(&content, options, runs)
+    let result = audit_content_at(&content, Path::new(path), options)?;
+    add_history(&content, result, runs)
 }
 
 /// Like [`audit_content`], plus the opt-in run-history check (PC025).
@@ -166,7 +185,10 @@ pub fn audit_content_with_history(
     options: AuditOptions,
     runs: &[RunRecord],
 ) -> Result<AuditResult> {
-    let mut result = audit_content(content, options)?;
+    add_history(content, audit_content(content, options)?, runs)
+}
+
+fn add_history(content: &str, mut result: AuditResult, runs: &[RunRecord]) -> Result<AuditResult> {
     let pipeline = parsers::parse(content, result.provider)?;
     if pipeline.provider == crate::models::Provider::GitHubActions {
         result

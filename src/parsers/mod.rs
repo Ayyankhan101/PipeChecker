@@ -26,14 +26,7 @@ pub(crate) fn scalar_text(v: &Value) -> String {
 
 /// Detect CI/CD provider from YAML content
 pub fn detect_provider(content: &str) -> Result<Provider> {
-    let yaml: Value = match serde_yaml::from_str(content) {
-        Ok(v) => v,
-        Err(_) => {
-            return Err(PipecheckError::UnknownProvider(
-                "Not a valid YAML file".to_string(),
-            ))
-        }
-    };
+    let yaml: Value = serde_yaml::from_str(content)?;
 
     if let Some(map) = yaml.as_mapping() {
         // GitHub Actions: 'on' and ('jobs' or 'runs-on')

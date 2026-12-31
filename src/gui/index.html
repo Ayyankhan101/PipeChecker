@@ -56,6 +56,10 @@ svg.ic{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;str
 .sh{padding:12px 14px;display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line)}
 .sh input{flex:1;min-width:0;background:var(--code);border:1px solid var(--line);border-radius:calc(var(--r) - 4px);padding:.35em .6em}
 .chipbtn{background:none;border:1px solid var(--line);border-radius:999px;padding:.2em .7em;cursor:pointer;white-space:nowrap;color:var(--muted)}
+.note{max-height:12em;overflow:auto;padding:8px 14px;border-bottom:1px solid var(--line);color:var(--muted);font-size:.85em;overflow-wrap:anywhere}
+.note[hidden]{display:none}
+.note p{margin:.25em 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.note .chipbtn{padding:0 .6em}
 .flist{flex:1;overflow:auto}
 .frow{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;padding:11px 14px;cursor:pointer}
 .frow:hover,.frow[aria-current=true]{background:var(--code)}
@@ -408,6 +412,7 @@ svg .mk{fill:var(--muted)}svg .mk.r{fill:var(--bad)}
 <main class="work">
   <aside class="panel" aria-label="Pipelines">
     <div class="sh"><input id="q" placeholder="Filter files   ( f )" aria-label="Filter files"><button class="chipbtn" id="sortBtn">Worst first</button></div>
+    <div class="note" id="note" role="status" hidden></div>
     <div class="flist" id="files"></div>
   </aside>
   <section class="panel" aria-label="Pipeline file">
@@ -482,8 +487,7 @@ const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg
 $$('[data-ic]').forEach(e=>e.insertAdjacentHTML('afterbegin',ic(e.dataset.ic)));
 const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const SICO={error:'x',warning:'alert',info:'info'},SORD={error:0,warning:1,info:2};
-const CAP=400;
-const S={base:'',files:[],res:{},src:{},sel:null,tab:'problems',sort:'worst',q:'',gen:0,done:0,total:0,fi:-1,vi:-1,proof:null,distill:null,shown:false,view:'flow',job:null,hl:null,labels:{},nlab:null};
+const S={base:'',files:[],res:{},src:{},sel:null,tab:'problems',sort:'worst',q:'',gen:0,done:0,total:0,seen:0,yaml:0,next:null,cut:null,bad:[],cfgErr:null,fi:-1,vi:-1,proof:null,distill:null,shown:false,view:'flow',job:null,hl:null,labels:{},nlab:null};
 
 async function api(path,body){
   const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
@@ -501,27 +505,41 @@ function counts(n){const w=h('span','');if(!(n.e+n.w+n.i)){const s=h('span','cou
 /* strip */
 function strip(){let e=0,w=0,i=0,old=0,br=0,n=0;S.files.forEach(f=>{if(ok(f.path)){const x=nums(S.res[f.path]);e+=x.e;w+=x.w;i+=x.i;old+=x.old;br+=x.brain;n++}});
   $('#sF').textContent=S.files.length.toLocaleString();$('#sE').textContent=e;$('#sW').textContent=w;$('#sI').textContent=i;$('#sOld').textContent=old;$('#sBrain').textContent=br;
-  $('#sCap').textContent=n?`possible passwords in the ${n} pipeline${n>1?'s':''} checked`+(S.files.length>S.total&&S.total?` (first ${S.total} of ${S.files.length.toLocaleString()})`:''):'';
+  $('#sCap').textContent=n?`possible passwords in the ${n} pipeline${n>1?'s':''} checked`:'';
   const busy=S.total&&S.done<S.total;$('#prog').hidden=!busy;$('#progBar').style.width=(S.total?S.done/S.total*100:0)+'%'}
 
 /* file list */
 function list(){const l=$('#files');l.replaceChildren();
   const L=S.files.filter(f=>f.path.toLowerCase().includes(S.q.toLowerCase())).sort(S.sort==='worst'?(a,b)=>rank(b.path)-rank(a.path)||a.path.localeCompare(b.path):(a,b)=>a.path.localeCompare(b.path));
-  if(!S.files.length){l.append(h('div','empty','No pipeline files here. Choose another folder.'));return}
+  if(!S.files.length){l.append(h('div','empty',S.next?'No pipeline among the YAML files loaded so far.':'No pipeline files here. Choose another folder.'));return}
   if(!L.length)l.append(h('div','empty','No file matches.'));
   L.forEach(f=>{const b=h('button','frow');b.dataset.path=f.path;b.setAttribute('aria-current',String(f.path===S.sel));b.append(h('span','nm',nice(f.path)));b.title=f.path;
     const sub=h('span','sub'),r=S.res[f.path];
-    if(!r)sub.append(h('span','',f._i>=CAP?'click to check':'checking…'));else if(r.unreadable)sub.append(h('span','','cannot read as a pipeline'));
+    if(!r)sub.append(h('span','','checking…'));else if(r.unreadable)sub.append(h('span','','cannot read as a pipeline'));
     else{const n=nums(r);sub.append(counts(n));if(n.brain){const p=h('span','pill');p.innerHTML=ic('key')+' '+n.brain+' secret';sub.append(p)}}
     if(dir(f.path))sub.append(h('span','fo',dir(f.path)));b.append(sub);b.onclick=()=>pick(f.path);l.append(b)})}
 $('#q').oninput=e=>{S.q=e.target.value;list()};
 $('#sortBtn').onclick=()=>{S.sort=S.sort==='worst'?'name':'worst';$('#sortBtn').textContent=S.sort==='worst'?'Worst first':'A to Z';list()};
 let raf=0;const refresh=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;strip();list();if(S.sel&&ok(S.sel)&&!S.shown)show()})};
+/* a draw rebuilds every row, so while files are checked it runs four times a second, not after each file */
+let late=0;const refreshSoon=()=>{if(!late)late=setTimeout(()=>{late=0;refresh()},250)};
+
+/* what the list cannot show by itself: settings with a mistake, files that are not listed, files that cannot be read */
+function note(){const n=$('#note'),P=[],num=x=>x.toLocaleString(),line=x=>{const p=h('p','',x);p.title=x;P.push(p);return p};
+  if(S.next){const b=h('button','chipbtn','Load more');b.id='moreBtn';b.onclick=more;line(`Showing ${num(S.seen)} of ${num(S.yaml)} YAML files. `).append(b)}
+  if(S.cfgErr)line('The settings file has a mistake, so these results use the default settings: '+S.cfgErr.replace(S.base+'/',''));
+  if(S.cut)line(`The search stopped at ${S.cut}, so files may be missing here.`);
+  if(S.bad.length){const k=S.bad.length,first=S.bad.slice(0,3).map(u=>`${u.path} (${u.reason})`).join('; ');
+    line(`${num(k)} file${k===1?'':'s'} could not be read: ${first}${k>3?`; and ${num(k-3)} more`:''}`).title=S.bad.slice(0,50).map(u=>u.path).join('\n')}
+  n.replaceChildren(...P);n.hidden=!P.length}
+function take(pr){S.files.push(...pr.files.filter(f=>f.pipeline));S.seen+=pr.files.length;S.yaml=pr.total;S.next=pr.next;S.cut=pr.truncated;S.bad.push(...pr.unreadable);S.cfgErr=pr.config_error;note()}
+async function more(){const b=S.base,a=S.next;$('#moreBtn').disabled=true;
+  try{const pr=await api('/api/project?after='+encodeURIComponent(a));if(S.base===b&&S.next===a){take(pr);scanAll()}}catch(e){tl('err',e.message);note()}}
 
 /* scanning */
-async function check(p){if(S.res[p])return;try{const f=await api('/api/file?path='+encodeURIComponent(p));S.src[p]=f.content;S.res[p]=await api('/api/audit',{name:base(p),content:f.content})}catch(e){S.res[p]={unreadable:true,error:e.message}}}
-async function scanAll(){const my=++S.gen,L=S.files.slice(0,CAP);S.done=0;S.total=L.length;let i=0;const t0=performance.now();strip();
-  await Promise.all(Array.from({length:6},async()=>{while(i<L.length&&my===S.gen){const f=L[i++];await check(f.path);if(my!==S.gen)return;S.done++;refresh()}}));if(my===S.gen){refresh();strip();tl('dim',`# checked ${S.done} pipeline${S.done===1?'':'s'} in ${((performance.now()-t0)/1000).toFixed(1)} s with the same engine · old rule flags ${$('#sOld').textContent}, the brain flags ${$('#sBrain').textContent}`)}}
+async function check(p){if(S.res[p])return;try{const f=await api('/api/file?path='+encodeURIComponent(p));S.src[p]=f.content;const r=await api('/api/audit',{name:base(p),path:p,content:f.content});S.res[p]=r;if(r.config_error!==S.cfgErr){S.cfgErr=r.config_error;note()}}catch(e){S.res[p]={unreadable:true,error:e.message}}}
+async function scanAll(){const my=++S.gen,L=[...S.files];S.done=0;S.total=L.length;let i=0;const t0=performance.now();strip();
+  await Promise.all(Array.from({length:6},async()=>{while(i<L.length&&my===S.gen){const f=L[i++];await check(f.path);if(my!==S.gen)return;S.done++;refreshSoon()}}));if(my===S.gen){refresh();strip();tl('dim',`# checked ${S.done} pipeline${S.done===1?'':'s'} in ${((performance.now()-t0)/1000).toFixed(1)} s with the same engine · old rule flags ${$('#sOld').textContent}, the brain flags ${$('#sBrain').textContent}`)}}
 
 /* one file */
 async function pick(p){S.sel=p;S.shown=false;S.fi=-1;S.vi=-1;S.job=null;S.hl=null;list();if(!S.res[p]){$('#dName').textContent=nice(p);$('#code').replaceChildren(h('div','empty','Checking…'));await check(p)}if(S.sel===p){refresh();show();schedule(p)}}
@@ -572,11 +590,11 @@ async function openPath(path){try{const pr=await api('/api/open',{path});popOpen
 $('#pathIn').onkeydown=e=>{if(e.key==='Escape'){popOpen(false);$('#folderBtn').focus()}};
 $('#pathForm').onsubmit=e=>{e.preventDefault();const v=$('#pathIn').value.trim();if(v)openPath(v)};
 $('#sysBtn').onclick=async()=>{try{const r=await api('/api/pick',{kind:'folder'});if(r.path)openPath(r.path)}catch(e){$('#sysBtn').hidden=true;$('#popMsg').textContent=e.message}};
-function load(pr){S.gen++;S.base=pr.base;S.files=pr.files.filter(f=>f.pipeline);S.files.forEach((f,i)=>f._i=i);S.res={};S.src={};S.sel=null;S.shown=false;S.done=0;S.total=0;
+function load(pr){S.gen++;S.base=pr.base;S.files=[];S.seen=0;S.bad=[];take(pr);S.res={};S.src={};S.sel=null;S.shown=false;S.done=0;S.total=0;
   $('#base').textContent=pr.base.split('/').filter(Boolean).pop()||pr.base;$('#folderBtn').title=pr.base;
   $('#dName').textContent='No file selected';$('#dChips').replaceChildren();$('#code').replaceChildren();$('#gwrap').replaceChildren();$('#rp').replaceChildren();$('#tProblems').textContent='Problems';$('#tPass').textContent='Secret check';
   lastRun='';loadLabels();tl('dim',`# opened ${pr.base} · ${S.files.length} pipeline${S.files.length===1?'':'s'} found. Checking each one with the same engine…`);strip();list();scanAll().then(()=>{if(!S.sel){const w=[...S.files].filter(f=>ok(f.path)).sort((a,b)=>rank(b.path)-rank(a.path))[0];if(w)pick(w.path)}});
-  if(pr.select){const m=S.files.find(f=>base(f.path)===pr.select);if(m)pick(m.path)}}
+  if(pr.select){const m=S.files.find(f=>base(f.path)===pr.select);if(m)pick(m.path);else if(pr.next)tl('err',`${pr.select} is not among the files loaded so far. Press Load more above the list.`)}}
 
 /* theme */
 $('#themeBtn').onclick=()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches,t=dark?'light':'dark';d.dataset.theme=t;try{localStorage.setItem('pc-theme',t)}catch(e){}};
@@ -1030,21 +1048,21 @@ function flowBuild(r){const wrap=$('#gwrap');wrap.replaceChildren();ft.forEach(c
   const start={id:'__start',kind:'start',needs:[],e:0,w:0,i:0,codes:[],brain:0},nodeOf=id=>id&&N.has(id)?N.get(id):start;
   r.issues.forEach(is=>{const n=nodeOf(is.job),rk=SORD[is.severity];n[is.severity==='error'?'e':is.severity==='warning'?'w':'i']++;if(!n.codes.includes(is.code))n.codes.push(is.code);(n.msgs=n.msgs||[]).push(is.code+' '+is.message);if(n.wr==null||rk<n.wr||(rk===n.wr&&is.code==='PC006')){n.wr=rk;n.wc=is.code}});
   (r.values||[]).filter(v=>v.flagged).forEach(v=>nodeOf(v.job).brain++);
-  const lv={},st={},back=new Set();
+  const lv={},st={},back=new Set(),loop=r.issues.some(x=>x.code==='PC005'); /* jobs of two CircleCI workflows can point at each other without a loop */
   const L=id=>{if(lv[id]!=null)return lv[id];st[id]=1;let m=-1;N.get(id).needs.forEach(d=>{if(st[d]===1)back.add(d+'>'+id);else m=Math.max(m,L(d))});st[id]=2;return lv[id]=m+1};
   [...N.keys()].forEach(L);
   const cols=[[start]];start.lv=0;[...N.values()].forEach(n=>{n.lv=lv[n.id]+1;(cols[n.lv]=cols[n.lv]||[]).push(n)});
   cols.forEach(c=>c.sort((a,b)=>(a.job?a.job.line:1e9)-(b.job?b.job.line:1e9)));
   const subs=cols.map(c=>Math.ceil(c.length/MAXR)||1),rows=Math.max(...cols.map(c=>Math.min(MAXR,c.length)));
   let x=PX;cols.forEach((c,l)=>{c.x0=x;x+=subs[l]*NW+(subs[l]-1)*12+GX});
-  const W=x-GX+PX,H=PY+rows*(NH+GY)+8+(back.size?64:0);
+  const W=x-GX+PX,H=PY+rows*(NH+GY)+8+(loop&&back.size?64:0);
   cols.forEach(c=>{const r0=Math.min(MAXR,c.length);c.forEach((n,k)=>{n.x=c.x0+Math.floor(k/MAXR)*(NW+12);n.y=PY+(rows-r0)*(NH+GY)/2+(k%MAXR)*(NH+GY)})});
   const svg=se('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'The jobs of this pipeline and their problems'}),defs=se('defs');
   [['ar',''],['arb','r']].forEach(([id,c])=>{const m=se('marker',{id,viewBox:'0 0 8 8',refX:7,refY:4,markerWidth:6,markerHeight:6,orient:'auto'});m.append(se('path',{d:'M0 0L8 4L0 8z',class:'mk '+c}));defs.append(m)});svg.append(defs);
   cols.forEach((c,l)=>{const w=subs[l]*NW+(subs[l]-1)*12;svg.append(se('text',{class:'ph',x:c.x0+w/2,y:16,'text-anchor':'middle'},l===0?'Start':(()=>{const jb=c.filter(n=>n.kind!=='ghost').length,gh=c.length-jb;return `Phase ${l}`+(jb>1?` · ${jb} jobs in parallel`:'')+(gh?` · ${gh} missing`:'')})()))});
   const edge=(a,b,c)=>{if(c==='back'){const xa=a.x+NW/2,ya=a.y+NH,xb=b.x+NW/2,yb=b.y+NH,m=Math.max(ya,yb)+54;svg.append(se('path',{class:'edge back',d:`M${xa} ${ya}C${xa} ${m} ${xb} ${m} ${xb} ${yb}`,'marker-end':'url(#arb)'}),se('text',{class:'ph cyc',x:(xa+xb)/2,y:m-4,'text-anchor':'middle'},'circular wait'));return}
     const x1=a.x+NW,y1=a.y+NH/2,x2=b.x,y2=b.y+NH/2,dx=Math.max(30,Math.abs(x2-x1)/2);svg.append(se('path',{class:'edge '+(c||''),d:`M${x1} ${y1}C${x1+dx} ${y1} ${x2-dx} ${y2} ${x2} ${y2}`,'marker-end':`url(#${c?'arb':'ar'})`}))};
-  N.forEach(n=>n.needs.forEach(d=>{const a=N.get(d);edge(a,n,back.has(d+'>'+n.id)?'back':a.kind==='ghost'?'ghost':'')}));
+  N.forEach(n=>n.needs.forEach(d=>{const a=N.get(d);edge(a,n,loop&&back.has(d+'>'+n.id)?'back':a.kind==='ghost'?'ghost':'')}));
   const roots=(cols[1]||[]).filter(n=>n.kind==='job'&&n.needs.every(d=>back.has(d+'>'+n.id)));(roots.length<=12?roots:roots.slice(0,1)).forEach(n=>edge(start,n,''));
   N.set('__start',start);
   [...N.values()].forEach(n=>{const k=n.e?'error':n.w?'warning':n.i?'hint':'',tot=n.e+n.w+n.i,g=se('g',{transform:`translate(${n.x} ${n.y})`}),

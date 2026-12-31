@@ -4,6 +4,8 @@ use std::env::current_dir;
 use std::fs;
 use std::process::Command;
 
+/// Never `cargo run` here: on macOS each one deletes and copies the binary again, and a test running beside it may
+/// then find no binary.
 const BIN: &str = env!("CARGO_BIN_EXE_pipechecker");
 
 /// Run `--init --template <name>` inside a fresh temp folder, so the repository itself is never touched.
@@ -73,8 +75,8 @@ fn github_templates_pass_the_linter_they_ship_with() {
 
 #[test]
 fn test_diff_branch_default() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--help"])
+    let output = Command::new(BIN)
+        .args(["--help"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -85,8 +87,8 @@ fn test_diff_branch_default() {
 
 #[test]
 fn test_help_shows_diff() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--help"])
+    let output = Command::new(BIN)
+        .args(["--help"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -99,8 +101,8 @@ fn test_help_shows_diff() {
 
 #[test]
 fn test_quiet_mode() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--quiet", "tests/fixtures/github/valid.yml"])
+    let output = Command::new(BIN)
+        .args(["--quiet", "tests/fixtures/github/valid.yml"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -111,8 +113,8 @@ fn test_quiet_mode() {
 
 #[test]
 fn test_strict_mode() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--strict", "tests/fixtures/github/valid.yml"])
+    let output = Command::new(BIN)
+        .args(["--strict", "tests/fixtures/github/valid.yml"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -124,8 +126,8 @@ fn test_strict_mode() {
 
 #[test]
 fn test_json_format() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "-f", "json", "tests/fixtures/github/valid.yml"])
+    let output = Command::new(BIN)
+        .args(["-f", "json", "tests/fixtures/github/valid.yml"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -136,8 +138,8 @@ fn test_json_format() {
 
 #[test]
 fn test_verbose_mode() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--verbose", "tests/fixtures/github/valid.yml"])
+    let output = Command::new(BIN)
+        .args(["--verbose", "tests/fixtures/github/valid.yml"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -148,13 +150,8 @@ fn test_verbose_mode() {
 
 #[test]
 fn test_no_pinning_flag() {
-    let output = Command::new("cargo")
-        .args([
-            "run",
-            "--",
-            "--no-pinning",
-            "tests/fixtures/github/valid.yml",
-        ])
+    let output = Command::new(BIN)
+        .args(["--no-pinning", "tests/fixtures/github/valid.yml"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -177,8 +174,8 @@ jobs:
     let tmp_path = "tests/fixtures/github/_test_fix_tmp.yml";
     fs::write(tmp_path, content).expect("write test file");
 
-    let output = Command::new("cargo")
-        .args(["run", "--", "--fix", tmp_path])
+    let output = Command::new(BIN)
+        .args(["--fix", tmp_path])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -192,8 +189,8 @@ jobs:
 
 #[test]
 fn test_fix_already_pinned() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--fix", "tests/fixtures/github/valid.yml"])
+    let output = Command::new(BIN)
+        .args(["--fix", "tests/fixtures/github/valid.yml"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -204,8 +201,8 @@ fn test_fix_already_pinned() {
 
 #[test]
 fn test_ci_flag() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--ci", "tests/fixtures/github/valid.yml"])
+    let output = Command::new(BIN)
+        .args(["--ci", "tests/fixtures/github/valid.yml"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -217,8 +214,8 @@ fn test_ci_flag() {
 
 #[test]
 fn test_explain_flag() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--explain", "PC001"])
+    let output = Command::new(BIN)
+        .args(["--explain", "PC001"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -229,8 +226,8 @@ fn test_explain_flag() {
 
 #[test]
 fn test_explain_invalid_code() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--explain", "PC999"])
+    let output = Command::new(BIN)
+        .args(["--explain", "PC999"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -240,8 +237,8 @@ fn test_explain_invalid_code() {
 
 #[test]
 fn test_help_shows_ci_flag() {
-    let output = Command::new("cargo")
-        .args(["run", "--", "--help"])
+    let output = Command::new(BIN)
+        .args(["--help"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -252,10 +249,8 @@ fn test_help_shows_ci_flag() {
 
 #[test]
 fn test_diff_with_file() {
-    let output = Command::new("cargo")
+    let output = Command::new(BIN)
         .args([
-            "run",
-            "--",
             "--diff",
             "--diff-branch",
             "HEAD",
@@ -271,13 +266,8 @@ fn test_diff_with_file() {
 
 #[test]
 fn test_no_permissions_flag() {
-    let output = Command::new("cargo")
-        .args([
-            "run",
-            "--",
-            "--no-permissions",
-            "tests/fixtures/github/valid.yml",
-        ])
+    let output = Command::new(BIN)
+        .args(["--no-permissions", "tests/fixtures/github/valid.yml"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");
@@ -287,13 +277,8 @@ fn test_no_permissions_flag() {
 
 #[test]
 fn test_no_schema_flag() {
-    let output = Command::new("cargo")
-        .args([
-            "run",
-            "--",
-            "--no-schema",
-            "tests/fixtures/github/valid.yml",
-        ])
+    let output = Command::new(BIN)
+        .args(["--no-schema", "tests/fixtures/github/valid.yml"])
         .current_dir(current_dir().unwrap())
         .output()
         .expect("Failed to run command");

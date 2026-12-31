@@ -268,12 +268,16 @@ const FILE_NAMES: [&str; 3] = [
     ".pipechecker.yml",
 ];
 
+/// The nearest folder at or above `start` that holds `.git`. `start` must be absolute: this works on its text.
+pub(crate) fn git_root(start: &Path) -> Option<&Path> {
+    start.ancestors().find(|d| d.join(".git").exists())
+}
+
 /// The config file that applies to `start`: in that folder, or in a parent folder up to the root of
 /// the git repository it is in. Outside a git repository only `start` itself is searched, so a stray
 /// file in a parent folder (for example your home folder) is never picked up by accident.
 pub fn find_from(start: &Path) -> Option<PathBuf> {
-    let git_root = start.ancestors().find(|d| d.join(".git").exists());
-    let last = git_root.unwrap_or(start);
+    let last = git_root(start).unwrap_or(start);
     for dir in start.ancestors() {
         for name in FILE_NAMES {
             let candidate = dir.join(name);

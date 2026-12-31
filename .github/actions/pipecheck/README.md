@@ -15,12 +15,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.6
+      - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.7
 ```
 
-The tag after the `@` also decides which PipeChecker release is installed: `@v0.7.6` installs PipeChecker 0.7.6. You get a new release only when you change the tag. For the strictest setup, pin the Action to the full commit of the release and add `with: { version: v0.7.6 }` too (see [Which release is installed](#which-release-is-installed)).
+The tag after the `@` also decides which PipeChecker release is installed: `@v0.7.7` installs PipeChecker 0.7.7. You get a new release only when you change the tag. For the strictest setup, pin the Action to the full commit of the release and add `with: { version: v0.7.7 }` too (see [Which release is installed](#which-release-is-installed)).
 
-If you already use `@main`: PipeChecker 0.7.6 finds that line as PC031, an Info note. It does not fail your run. The Action's default output (`format: github`) shows Info notes only when you add `args: --verbose`. Change `@main` to `@v0.7.6` and the note goes away.
+If you already use `@main`: PipeChecker 0.7.7 finds that line as PC031, an Info note. It does not fail your run. The Action's default output (`format: github`) shows Info notes only when you add `args: --verbose`. Change `@main` to `@v0.7.7` and the note goes away.
 
 ## Inputs
 
@@ -29,25 +29,25 @@ If you already use `@main`: PipeChecker 0.7.6 finds that line as PC031, an Info 
 | `path` | `.github/workflows` | File or folder to check |
 | `strict` | `false` | Fail on warnings too |
 | `fail-on-warning` | `false` | Same as `strict` |
-| `format` | `github` | How the findings are shown: `github` (errors and warnings as annotations on the pull request; Info notes only with `--verbose` in `args`), `text`, `json` or `sarif`. A `--format` (or `-f`) in `args` wins |
+| `format` | `github` | How the findings are shown: `github` (errors and warnings as annotations on the pull request; Info notes only with `--verbose` in `args`), `text`, `json`, `json-v2` or `sarif`. A `--format` (or `-f`) in `args` wins |
 | `baseline` | `''` | A baseline file made with `--write-baseline`: fail only on findings that are not in it |
 | `diff` | `false` | Check only files changed in this pull request (check out with `fetch-depth: 0`) |
 | `diff-branch` | `''` | Base branch for `diff`. Empty: the target of the pull request; on a push there is no pull request, so the remote's default branch is used |
 | `args` | `''` | Extra arguments, for example `--quiet` |
-| `version` | the tag the action is used at, else the latest release | Release to install, for example `v0.7.6` (a missing `v` is added) |
+| `version` | the tag the action is used at, else the latest release | Release to install, for example `v0.7.7` (a missing `v` is added) |
 
 ## Outputs
 
 | Output | Description |
 |--------|-------------|
-| `version` | The release that was installed: a tag such as `v0.7.6`, or `latest` |
+| `version` | The release that was installed: a tag such as `v0.7.7`, or `latest` |
 | `verified` | `true` if the download was checked against the release's `SHA256SUMS`, `false` if it was not (a release without that file, or built from source) |
 
 The Action puts `pipechecker` on the `PATH` for the steps after it. To stop the job before one of them uses a binary that was not checked, give the Action an `id` and add a step like this right after it. The step runs only when `verified` is not `true`, and `exit 1` then fails the job:
 
 ```yaml
 - id: pc
-  uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.6
+  uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.7
 - name: Stop if the download was not verified
   if: steps.pc.outputs.verified != 'true'
   run: exit 1
@@ -57,11 +57,11 @@ By the time this step runs, the Action has already run `pipechecker` once on you
 
 ## Which release is installed
 
-1. The `version` input, if you give one. It must look like `v0.7.6` or `0.7.6`; anything else stops the step with a message.
-2. Otherwise the tag the action is used at: `uses: ...pipecheck@v0.7.6` installs release `v0.7.6`.
+1. The `version` input, if you give one. It must look like `v0.7.7` or `0.7.7`; anything else stops the step with a message.
+2. Otherwise the tag the action is used at: `uses: ...pipecheck@v0.7.7` installs release `v0.7.7`.
 3. Otherwise (a branch or a commit) the latest release. The log says so: `not pinned to a release tag, installing the latest release`.
 
-If you pin the action to a full commit (`@<40 characters>`), also set `version`, for example `with: { version: v0.7.6 }`. Otherwise the commit tells the action nothing about a release, and the latest release is installed. You find a release's commit on its tag page on GitHub, or with `git rev-list -n 1 v0.7.6` in a clone.
+If you pin the action to a full commit (`@<40 characters>`), also set `version`, for example `with: { version: v0.7.7 }`. Otherwise the commit tells the action nothing about a release, and the latest release is installed. You find a release's commit on its tag page on GitHub, or with `git rev-list -n 1 v0.7.7` in a clone.
 
 ## Checksums
 
@@ -74,24 +74,24 @@ Releases from 0.7.5 on carry a `SHA256SUMS` file. The action downloads it with t
 
 The list comes from the same release, so it catches a damaged or incomplete download and a file that does not belong to the release. It is not a signature.
 
-The last log line says what happened, for example `installed pipechecker-linux-x64 (v0.7.6, verified)`.
+The last log line says what happened, for example `installed pipechecker-linux-x64 (v0.7.7, verified)`.
 
 ## Examples
 
 ```yaml
 # strict, only changed files
-- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.6
+- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.7
   with:
     strict: true
     diff: true
 
 # one GitLab file
-- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.6
+- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.7
   with:
     path: .gitlab-ci.yml
 
 # extra arguments
-- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.6
+- uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.7
   with:
     args: '--quiet --format json'
 ```
