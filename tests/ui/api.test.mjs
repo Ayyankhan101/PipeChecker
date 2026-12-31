@@ -1,7 +1,7 @@
 // HTTP-level tests of `pipechecker gui`: every endpoint the page uses, the error cases, and the security guards.
 // One real server on a throwaway HOME and five small workflows (see harness.mjs). No browser needed.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -355,3 +355,23 @@ folder(
     });
   },
 );
+
+folder('saving a file', { 'ci.yml': SMALL }, (t) => {
+  it('is refused when the file changed since the page read it', async () => {
+    const file = join(t.srv.work, 'ci.yml');
+    const { mtime } = (await t.call('GET', '/api/project')).json.files[0];
+    const save = (body) => t.call('POST', '/api/save', { body: { path: 'ci.yml', ...body } });
+    writeFileSync(file, `${SMALL}# by hand\n`);
+    utimesSync(file, mtime + 60, mtime + 60);
+
+    const stale = await save({ content: 'on: push\n', mtime });
+    assert.equal(stale.status, 422);
+    assert.match(stale.json.error, /changed/);
+    assert.equal((await save({ content: 'on: push\n', mtime: 'yesterday' })).status, 400);
+    assert.equal(readFileSync(file, 'utf8'), `${SMALL}# by hand\n`);
+
+    assert.equal((await save({ content: `${SMALL}# two\n`, mtime: mtime + 60 })).status, 200);
+    assert.equal((await save({ content: `${SMALL}# three\n` })).status, 200, 'without a time it works as before');
+    assert.equal(readFileSync(file, 'utf8'), `${SMALL}# three\n`);
+  });
+});

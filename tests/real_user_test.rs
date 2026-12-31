@@ -493,6 +493,66 @@ fn a_bare_watch_starts_by_checking_the_whole_project() {
     );
 }
 
+/// Editors and PipeChecker itself save by putting a new file in the place of the old one. A watch on the file is lost
+/// then (Linux), so the second save is the one that shows it. The files beside it are not checked.
+#[test]
+fn watching_one_file_goes_on_after_it_is_replaced() {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    let p = Proj::new();
+    p.wf("one.yml", CLEAN);
+    p.wf("other.yml", CLEAN);
+    let mut child = Command::new(BIN)
+        .args(["./.github/workflows/one.yml", "--watch"])
+        .current_dir(&p.dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let seen = Arc::new(Mutex::new(String::new()));
+    let writer = Arc::clone(&seen);
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 512];
+        while let Ok(n) = stdout.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            writer
+                .lock()
+                .unwrap()
+                .push_str(&String::from_utf8_lossy(&buf[..n]));
+        }
+    });
+    let folder = p.dir.join(".github/workflows");
+    let mut missed = None;
+    for (n, job) in ["first", "second", "third"].into_iter().enumerate() {
+        let text = BAD.replace("ghost", &format!("ghost-{job}"));
+        assert_ne!(text, BAD);
+        // the watch starts after the first pass, at a moment nobody can see from outside: save again until it shows
+        let wanted = format!("ghost-{job}");
+        let end = Instant::now() + Duration::from_secs(20);
+        while !seen.lock().unwrap().contains(&wanted) {
+            if Instant::now() > end {
+                missed = Some(n);
+                break;
+            }
+            fs::write(folder.join("other.yml"), BAD.replace("ghost", "neighbour")).unwrap();
+            fs::write(folder.join("new.tmp"), &text).unwrap();
+            fs::rename(folder.join("new.tmp"), folder.join("one.yml")).unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    let seen = seen.lock().unwrap();
+    assert_eq!(missed, None, "a save was not noticed: {seen}");
+    assert!(!seen.contains("neighbour"), "{seen}");
+}
+
 #[test]
 fn fix_without_a_file_still_picks_one_and_says_so() {
     let p = Proj::new();

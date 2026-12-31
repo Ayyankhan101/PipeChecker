@@ -4,7 +4,9 @@
 //! - Pin unpinned GitHub Actions to their latest known SHA/version
 
 use std::collections::HashMap;
-use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::{fs, io};
 
 /// Known action version mappings (action_name -> pinned reference).
 /// Majors checked against each action's latest release on 2026-12-01; actions that do not exist are not listed.
@@ -146,10 +148,64 @@ pub fn fix_source(path: &str, dry_run: bool) -> std::io::Result<(String, FixResu
     let result = fix_content(&content);
 
     if !dry_run && result.fixed > 0 {
-        fs::write(path, fixed_text(&content, &result))?;
+        replace_file(Path::new(path), &fixed_text(&content, &result))?;
     }
 
     Ok((content, result))
+}
+
+/// Write `text` to the file at `path`, so that whatever goes wrong the file holds all of the old text or all of the new.
+///
+/// The text goes to a new file beside it, which then takes its name. A link stays a link: the file behind it is
+/// replaced. Where a new file cannot stand in for the old one, the text is written into the old one, which a power cut
+/// can leave half done: a file that is not a plain file, has a second name (hard link) or belongs to someone else, a
+/// folder nobody may add files to, and a file mounted on its own into a container.
+pub(crate) fn replace_file(path: &Path, text: &str) -> io::Result<()> {
+    let Ok(target) = path.canonicalize() else {
+        return fs::write(path, text); // a new file: there is no old text to lose
+    };
+    let old = fs::metadata(&target)?;
+    let Some(name) = target.file_name().filter(|_| old.is_file()) else {
+        return fs::write(&target, text);
+    };
+    // a file that may not be written stays as it is, even in a folder where it could be replaced
+    fs::OpenOptions::new().write(true).open(&target)?;
+    // not `.yml`, so that nothing takes it for a workflow
+    let beside = target.with_file_name(format!(
+        ".{}.pipechecker-{}.tmp",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
+    let Ok(mut new) = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&beside)
+    else {
+        return fs::write(&target, text);
+    };
+    let written = new.write_all(text.as_bytes()).and_then(|()| new.sync_all());
+    let stands_in = new.metadata().is_ok_and(|new| same_owner(&old, &new))
+        && fs::set_permissions(&beside, old.permissions()).is_ok();
+    drop(new);
+    if written.is_ok() && stands_in && fs::rename(&beside, &target).is_ok() {
+        return Ok(());
+    }
+    let _ = fs::remove_file(&beside);
+    // no room for the new text (a full disk): writing over the old file now would lose both
+    written?;
+    fs::write(&target, text)
+}
+
+/// Whether a file that was just made has the owner and group of the old one, and the old one has a single name.
+#[cfg(unix)]
+fn same_owner(old: &fs::Metadata, new: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    old.nlink() == 1 && old.uid() == new.uid() && old.gid() == new.gid()
+}
+
+#[cfg(not(unix))]
+fn same_owner(_old: &fs::Metadata, _new: &fs::Metadata) -> bool {
+    true
 }
 
 /// The file's new text for a fix of `content`: what `fix_file` writes.
@@ -847,5 +903,142 @@ jobs:
             fixed_text(mixed, &fix_content(mixed)),
             "a: 1\r\nb: 2\n  - uses: actions/checkout@v7\r\n"
         );
+    }
+
+    /// A new folder under the temporary folder, and how many files it holds.
+    fn folder(name: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("pipechecker_replace_{name}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_new_file_can_be_written() {
+        let dir = folder("new");
+        replace_file(&dir.join("new.json"), "text").unwrap();
+        assert_eq!(fs::read_to_string(dir.join("new.json")).unwrap(), "text");
+        assert_eq!(names(&dir), ["new.json"]);
+        assert!(replace_file(&dir.join("no/such/folder.json"), "text").is_err());
+    }
+
+    #[test]
+    fn a_second_fix_changes_nothing() {
+        let dir = folder("twice");
+        let file = dir.join("ci.yml");
+        fs::write(&file, "steps:\n  - uses: actions/checkout\n").unwrap();
+        let path = file.to_str().unwrap();
+        assert_eq!(fix_file(path, false).unwrap().fixed, 1);
+        let once = fs::read_to_string(&file).unwrap();
+        assert_eq!(fix_file(path, false).unwrap().fixed, 0);
+        assert_eq!(fs::read_to_string(&file).unwrap(), once);
+        assert_eq!(names(&dir), ["ci.yml"]);
+    }
+
+    /// The old text is never cut short: whoever has the file open still reads all of it.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_is_replaced_in_one_step() {
+        use std::io::Read;
+        let dir = folder("step");
+        let file = dir.join("ci.yml");
+        fs::write(&file, "old").unwrap();
+        let mut open = fs::File::open(&file).unwrap();
+        replace_file(&file, "new text").unwrap();
+        let mut seen = String::new();
+        open.read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, "old");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new text");
+        assert_eq!(names(&dir), ["ci.yml"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replace_file_keeps_the_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let file = folder("mode").join("ci.yml");
+        fs::write(&file, "old").unwrap();
+        for mode in [0o755, 0o600, 0o664] {
+            fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
+            replace_file(&file, "new").unwrap();
+            let now = fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(now & 0o777, mode, "{mode:o}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_file_is_not_replaced() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = folder("readonly");
+        let file = dir.join("ci.yml");
+        fs::write(&file, "old").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
+        // root may write to any file, so there is nothing to refuse
+        if fs::OpenOptions::new().write(true).open(&file).is_ok() {
+            return;
+        }
+        assert!(replace_file(&file, "new").is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "old");
+        assert_eq!(names(&dir), ["ci.yml"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_stays_a_symlink() {
+        let dir = folder("link");
+        fs::create_dir(dir.join("real")).unwrap();
+        fs::write(dir.join("real/ci.yml"), "old").unwrap();
+        for (link, to) in [("ci.yml", "real/ci.yml"), ("dangling.yml", "real/new.yml")] {
+            std::os::unix::fs::symlink(to, dir.join(link)).unwrap();
+            replace_file(&dir.join(link), "new").unwrap();
+            let kind = fs::symlink_metadata(dir.join(link)).unwrap().file_type();
+            assert!(kind.is_symlink(), "{link}");
+            assert_eq!(fs::read_to_string(dir.join(to)).unwrap(), "new", "{link}");
+        }
+        assert_eq!(names(&dir.join("real")), ["ci.yml", "new.yml"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_with_two_names_keeps_both() {
+        let dir = folder("hard");
+        fs::write(dir.join("ci.yml"), "old").unwrap();
+        fs::hard_link(dir.join("ci.yml"), dir.join("same.yml")).unwrap();
+        replace_file(&dir.join("ci.yml"), "new").unwrap();
+        assert_eq!(fs::read_to_string(dir.join("same.yml")).unwrap(), "new");
+    }
+
+    /// A folder nobody may add files to still lets its files be changed, as before.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_in_a_locked_folder_is_written_directly() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = folder("locked");
+        let file = dir.join("ci.yml");
+        fs::write(&file, "old").unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+        let written = replace_file(&file, "new");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        written.unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+    }
+
+    #[test]
+    fn no_temporary_file_is_left_after_an_error() {
+        let dir = folder("error");
+        fs::create_dir(dir.join("ci.yml")).unwrap();
+        assert!(replace_file(&dir.join("ci.yml"), "new").is_err());
+        assert_eq!(names(&dir), ["ci.yml"]);
+        assert_eq!(names(&dir.join("ci.yml")), [""; 0]);
     }
 }

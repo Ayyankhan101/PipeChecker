@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
+use crate::fix::replace_file;
 use crate::{parsers, try_load_from, Config};
 
 const MAX_OUTPUT: u64 = 2 * 1024 * 1024;
@@ -474,15 +475,36 @@ pub fn backups_of(base: &Path, file: &Path) -> Vec<BackupCopy> {
     found
 }
 
+/// Copy `file` with [`backup`], then replace its text; without the copy nothing is written. Returns the copy's path.
+fn save_over(base: &Path, file: &Path, text: &str) -> Result<String, String> {
+    let kept = backup(base, file)
+        .ok_or_else(|| format!("could not back up {}: nothing written", rel(base, file)))?;
+    replace_file(file, text).map_err(|e| format!("could not write: {e}"))?;
+    Ok(kept)
+}
+
 /// Save new text for a discovered workflow file, keeping a backup of the old one.
 pub fn save_file(base: &Path, path: &str, content: &str) -> Result<Value, String> {
+    save_file_read_at(base, path, content, None)
+}
+
+/// Like [`save_file`]. `read_at` is the file's `mtime` when the text was read ([`project`] gives it): when the file on
+/// disk has another one, somebody changed it in between and nothing is written.
+pub fn save_file_read_at(
+    base: &Path,
+    path: &str,
+    content: &str,
+    read_at: Option<u64>,
+) -> Result<Value, String> {
     if content.len() > 1024 * 1024 {
         return Err("file too large (limit 1 MB)".into());
     }
     let root = base.canonicalize().map_err(|e| e.to_string())?;
     let target = listed_file(base, path)?;
-    let kept = backup(&root, &target);
-    std::fs::write(&target, content).map_err(|e| format!("could not write: {e}"))?;
+    if read_at.is_some_and(|t| t != mtime(&target)) {
+        return Err(format!("{path} changed since it was read: nothing written"));
+    }
+    let kept = save_over(&root, &target, content)?;
     Ok(json!({ "saved": path, "backup": kept, "bytes": content.len() }))
 }
 
@@ -733,14 +755,19 @@ pub fn save_config(base: &Path, body: &Value) -> Result<Value, String> {
     // the team's own weights.
     config.codes = old.codes;
     config.ml_user_weights = config.ml_user_weights.or(old.ml_user_weights);
-    let target = file
-        .clone()
-        .unwrap_or_else(|| root.join(".pipecheckerrc.yml"));
-    // the copy goes beside the settings file, which may be above the chosen folder
-    let folder = target.parent().unwrap_or(&root);
-    let kept = file.and_then(|f| backup(folder, &f));
     let yaml = serde_yaml::to_string(&config).map_err(|e| e.to_string())?;
-    std::fs::write(&target, yaml).map_err(|e| format!("could not write: {e}"))?;
+    let (target, kept) = match file {
+        Some(file) => {
+            // the copy goes beside the settings file, which may be above the chosen folder
+            let kept = save_over(file.parent().unwrap_or(&root), &file, &yaml)?;
+            (file, Some(kept))
+        }
+        None => {
+            let new = root.join(".pipecheckerrc.yml");
+            replace_file(&new, &yaml).map_err(|e| format!("could not write: {e}"))?;
+            (new, None)
+        }
+    };
     Ok(json!({ "saved": rel(&root, &target), "backup": kept }))
 }
 
@@ -960,6 +987,26 @@ mod tests {
             fs::read_to_string(dir.join("notes.txt")).unwrap(),
             "keep me"
         );
+    }
+
+    #[test]
+    fn a_save_without_a_backup_is_refused() {
+        let dir = project_dir("nobackup");
+        let ci = dir.join(".github/workflows/ci.yml");
+        let settings = dir.join(".pipecheckerrc.yml");
+        fs::write(&settings, "ignore: []\n").unwrap();
+        // a plain file where the folder of copies belongs
+        fs::write(dir.join(".pipechecker-backups"), "").unwrap();
+        let before = fs::read_to_string(&ci).unwrap();
+        for refused in [
+            save_file(&dir, ".github/workflows/ci.yml", "on: push\n"),
+            save_config(&dir, &json!({ "ignore": ["x"], "rules": {} })),
+        ] {
+            let e = refused.unwrap_err();
+            assert!(e.contains("could not back up"), "{e}");
+        }
+        assert_eq!(fs::read_to_string(&ci).unwrap(), before);
+        assert_eq!(fs::read_to_string(&settings).unwrap(), "ignore: []\n");
     }
 
     #[test]

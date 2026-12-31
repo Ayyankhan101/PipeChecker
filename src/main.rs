@@ -967,13 +967,22 @@ fn watch_mode(cli: &Cli) {
         }
     };
 
-    let watch_path = if let Some(file) = &cli.file {
-        Path::new(file)
-    } else {
-        Path::new(".")
+    // One file: watch the folder it is really in. A save that puts a new file in its place ends a watch on the file
+    // itself (Linux).
+    let named = cli.file.as_deref();
+    let only = named.filter(|f| !Path::new(f).is_dir()).map(|file| {
+        let real = Path::new(file).canonicalize().unwrap_or_else(|e| {
+            eprintln!("Failed to watch {file}: {e}");
+            process::exit(1);
+        });
+        (file, real)
+    });
+    let (watch_path, mode) = match only.as_ref().and_then(|(_, real)| real.parent()) {
+        Some(folder) => (folder, RecursiveMode::NonRecursive),
+        None => (Path::new(named.unwrap_or(".")), RecursiveMode::Recursive),
     };
 
-    if let Err(e) = watcher.watch(watch_path, RecursiveMode::Recursive) {
+    if let Err(e) = watcher.watch(watch_path, mode) {
         eprintln!("Failed to watch {}: {}", watch_path.display(), e);
         process::exit(1);
     }
@@ -987,10 +996,19 @@ fn watch_mode(cli: &Cli) {
                     notify::EventKind::Modify(_) | notify::EventKind::Create(_)
                 ) {
                     for path in event.paths {
+                        if let Some((file, real)) = &only {
+                            if path.canonicalize().is_ok_and(|p| p == *real) {
+                                eprintln!("\n🔄 File changed: {file}");
+                                pass(&Plan {
+                                    targets: vec![Target::at(file)],
+                                    multi: false,
+                                    nothing_to_do: String::new(),
+                                });
+                            }
+                            continue;
+                        }
                         let path_str = path.to_string_lossy();
-                        // Only trigger if it's a workflow file or the explicitly passed file
-                        if (cli.file.as_deref().is_some_and(|f| path_str.ends_with(f))
-                            || path_str.contains(".github/workflows")
+                        if (path_str.contains(".github/workflows")
                             || path_str.contains(".gitlab-ci")
                             || path_str.contains(".circleci"))
                             && (path_str.ends_with(".yml") || path_str.ends_with(".yaml"))

@@ -393,7 +393,19 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
             ) else {
                 return Response::error(400, "need \"path\" and \"content\"");
             };
-            match crate::gui_ops::save_file(base, path, content) {
+            let read_at = match v.get("mtime") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(t) => match t.as_u64() {
+                    Some(t) => Some(t),
+                    None => {
+                        return Response::error(
+                            400,
+                            "\"mtime\" must be the number the file list gave",
+                        )
+                    }
+                },
+            };
+            match crate::gui_ops::save_file_read_at(base, path, content, read_at) {
                 Ok(r) => Response::json(200, &r),
                 Err(e) => Response::error(422, &e),
             }

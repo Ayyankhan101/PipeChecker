@@ -1302,7 +1302,7 @@ impl App {
         let Some(kept) = gui_ops::backup(&base, &file) else {
             return Some(format!("could not back up {name}: nothing written"));
         };
-        if let Err(e) = std::fs::write(&file, &preview.updated) {
+        if let Err(e) = crate::fix::replace_file(&file, &preview.updated) {
             return Some(format!("could not write {name}: {e}"));
         }
         // Short when it sits under the current folder; otherwise say which folder holds it.
