@@ -7,8 +7,9 @@
 //! - Missing `needs` targets
 
 use crate::error::Result;
-use crate::models::{rule_codes, Issue, Pipeline, Severity};
+use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
 use crate::parsers::circleci;
+use crate::parsers::gitlab::has_include;
 use std::collections::HashSet;
 
 /// Audit a pipeline for syntax and structural issues
@@ -22,6 +23,8 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
     let job_ids: HashSet<&str> = pipeline.jobs.iter().map(|j| j.id.as_str()).collect();
     let workflows = circleci::workflows(pipeline);
+    // read only when a need is missing
+    let mut included = None;
 
     // Check for empty jobs
     if pipeline.jobs.is_empty() {
@@ -72,6 +75,24 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         for dep in job.depends_on.iter().filter(|_| workflows.is_empty()) {
             if !job_ids.contains(dep.as_str()) {
                 let (line, col) = pipeline.find_job_line(&job.id, "needs");
+                let included = *included.get_or_insert_with(|| {
+                    pipeline.provider == Provider::GitLabCI && has_include(&pipeline.source)
+                });
+                if included {
+                    issues.push(Issue::for_job_with_code(
+                        Severity::Info,
+                        &format!(
+                            "Job '{}' needs '{dep}', which is not in this file. An included file may define it.",
+                            job.id
+                        ),
+                        &job.id,
+                        line,
+                        col,
+                        Some(format!("Check that an included file has a job '{dep}'")),
+                        rule_codes::MISSING_DEPENDENCY,
+                    ));
+                    continue;
+                }
                 issues.push(Issue::for_job_with_code(
                     Severity::Error,
                     &format!("Job '{}' depends on non-existent job '{}'", job.id, dep),

@@ -760,8 +760,10 @@ impl App {
         };
         // The comments are only offered when auditing the new text shows exactly that rule's findings gone.
         let check = audit_options().and_then(|options| {
-            let before = crate::audit_content(&original, options).map_err(|e| e.to_string())?;
-            let after = crate::audit_content(&batch.text, options).map_err(|e| e.to_string())?;
+            let before = crate::audit_content_at(&original, Path::new(&path), options)
+                .map_err(|e| e.to_string())?;
+            let after = crate::audit_content_at(&batch.text, Path::new(&path), options)
+                .map_err(|e| e.to_string())?;
             Ok((before.issues, after.issues))
         });
         let (before, after) = match check {

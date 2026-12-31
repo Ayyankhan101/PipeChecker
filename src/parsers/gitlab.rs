@@ -307,17 +307,11 @@ pub fn parse_includes(content: &str) -> Result<IncludeInfo> {
 
     let mut info = IncludeInfo::default();
 
-    let include_val = mapping.get("include");
-
-    let Some(include_block) = include_val else {
-        return Ok(info);
-    };
-
-    let Value::Sequence(includes) = include_block else {
-        if let Value::String(s) = include_block {
-            classify_include(s, &mut info);
-        }
-        return Ok(info);
+    // One entry, or a list of them
+    let includes = match mapping.get("include") {
+        Some(Value::Sequence(list)) => list.as_slice(),
+        Some(one) => std::slice::from_ref(one),
+        None => return Ok(info),
     };
 
     for item in includes {
@@ -345,6 +339,16 @@ pub fn parse_includes(content: &str) -> Result<IncludeInfo> {
     }
 
     Ok(info)
+}
+
+/// Whether the file includes anything, also a `template:` or a `component:`, which [`parse_includes`] leaves out.
+pub(crate) fn has_include(content: &str) -> bool {
+    let yaml: Value = serde_yaml::from_str(content).unwrap_or_default();
+    match yaml.get("include") {
+        None | Some(Value::Null) => false,
+        Some(Value::Sequence(list)) => !list.is_empty(),
+        Some(_) => true,
+    }
 }
 
 fn classify_include(s: &str, info: &mut IncludeInfo) {
