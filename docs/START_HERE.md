@@ -93,11 +93,11 @@ On 31,667 real values from about 3,300 public workflows the old rule raised 1,34
        runs-on: ubuntu-latest
        steps:
          - uses: actions/checkout@v7
-         - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.6
+         - uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.7
            with: { strict: "true" }
    ```
 
-   The `@v0.7.6` at the end names a release, and that release is the PipeChecker version the check runs. It changes only when you change that line.
+   The `@v0.7.7` at the end names a release, and that release is the PipeChecker version the check runs. It changes only when you change that line.
 
 ### Four ways to look at the same findings
 
