@@ -190,10 +190,7 @@ pub(crate) fn replace_file(path: &Path, text: &str) -> io::Result<()> {
         }
         Err(_) => return fs::write(&target, text),
     };
-    let written = new
-        .write_all(text.as_bytes())
-        .and_then(|()| new.sync_all())
-        .or_else(|e| if cannot_sync(&e) { Ok(()) } else { Err(e) });
+    let written = write_synced(&mut new, text, |new| new.sync_all());
     let stands_in = new.metadata().is_ok_and(|new| same_owner(&old, &new))
         && fs::set_permissions(&beside, old.permissions()).is_ok();
     drop(new);
@@ -212,6 +209,16 @@ fn create_private(path: &Path) -> io::Result<fs::File> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(path)
+}
+
+/// Write all of `text`, then sync it. A drive that has no sync is no error; a write that failed always is one.
+fn write_synced<W: Write>(
+    out: &mut W,
+    text: &str,
+    sync: impl FnOnce(&W) -> io::Result<()>,
+) -> io::Result<()> {
+    out.write_all(text.as_bytes())?;
+    sync(out).or_else(|e| if cannot_sync(&e) { Ok(()) } else { Err(e) })
 }
 
 /// Whether a sync failed only because the drive has none, as network drives on macOS do. The text itself was written.
@@ -1004,6 +1011,35 @@ jobs:
         assert!(excused(45) && excused(25) && excused(22));
         // a disk that is full or broken did lose the text
         assert!(!excused(28) && !excused(5));
+    }
+
+    /// Only the sync may fail with "not supported". A write that stops half-way with it has lost text.
+    #[cfg(unix)]
+    #[test]
+    fn a_write_that_stops_half_way_is_always_an_error() {
+        struct Stops(i32);
+        impl Write for Stops {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::from_raw_os_error(self.0))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let refused = |code| Err(io::Error::from_raw_os_error(code));
+        for code in [22, 25, 45] {
+            assert!(
+                write_synced(&mut Stops(code), "text", |_| Ok(())).is_err(),
+                "{code}"
+            );
+            let mut held = Vec::new();
+            assert!(
+                write_synced(&mut held, "text", |_| refused(code)).is_ok(),
+                "{code}"
+            );
+            assert_eq!(held, b"text");
+        }
+        assert!(write_synced(&mut Vec::new(), "text", |_| refused(28)).is_err());
     }
 
     #[cfg(unix)]

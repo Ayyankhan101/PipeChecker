@@ -14,7 +14,9 @@ schema, and places where PipeChecker left something out without saying so. These
 
 - CircleCI: each workflow is now checked on its own. A PC005 or PC004 error that came from mixing two workflows, an
   `approval` step, an orb job or a `name:` is gone. New: a `requires` name that is not in its workflow is reported as
-  PC004, also when a job with that name exists in another workflow.
+  PC004, also when a job with that name exists in another workflow. Not checked any more: the `requires` names of a
+  workflow that has a matrix, a `<< parameter >>`, a merge key, a job group or a job used twice, because CircleCI makes
+  up names there that the file does not show. A misspelled name in such a workflow was an error and is now silent.
 - GitLab: `extends` now works as GitLab does it. The last parent wins (it was the first), mappings are merged, lists are
   replaced, and a parent's own `extends` is followed. Findings about images, scripts and time limits can change.
 - GitLab: a job named in `needs` that is not in the file is an Info note instead of an error when the file has an
@@ -49,8 +51,10 @@ schema, and places where PipeChecker left something out without saying so. These
 - SARIF and JSON are written piece by piece. On 500 files with 10,500 findings the SARIF run needs about 22 MB of
   memory instead of 157 MB.
 - `--fix`, `--write-baseline`, the dashboard and the terminal browser replace a file in one step, so a crash or a full
-  disk cannot leave half of it. Links and permission bits stay as they are; an access list or an extended attribute of
-  the old file is lost. `--fix` still makes no backup copy.
+  disk does not leave half of it. Where that is not possible they write into the file as before: a folder nobody may
+  add files to, a file with a second name (hard link) or another owner, and a single file mounted into a container.
+  Links and permission bits stay as they are; an access list or an extended attribute of the old file is lost. `--fix`
+  still makes no backup copy.
 - The dashboard reads the same settings file as the command line, also one at the root of the repository, and saves to
   that file. It keeps `ml_user_weights`.
 - `SECURITY.md` says which versions get fixes and how to report a problem privately.
