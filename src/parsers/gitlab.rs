@@ -9,14 +9,15 @@
 //! - Docker image references via `image` keyword
 //! - Service definitions
 //! - `include` block parsing (local + remote detection)
-//! - `extends:` support with shallow merge semantics
+//! - `extends:` support with GitLab's deep merge
 //! - Hidden job filtering (keys starting with `.`)
 //! - `rules:` block parsing per job
 //! - Top-level `workflow:rules:` parsing
 
 use crate::error::Result;
 use crate::models::{EnvVar, Job, Pipeline, Provider, RuleCondition, Step};
-use serde_yaml::Value;
+use serde_yaml::{Mapping, Value};
+use std::collections::{HashMap, HashSet};
 
 /// Information about included files from `include:` blocks
 #[derive(Debug, Clone, Default)]
@@ -29,61 +30,86 @@ pub struct IncludeInfo {
     pub project: Vec<String>,
 }
 
-/// Resolve `extends:` — merge parent job fields into child job (task 2.1)
+/// GitLab follows at most this many levels of `extends`, and refuses a file that has more.
+const MAX_EXTENDS: usize = 11;
+
+/// Resolve `extends:` the way GitLab does (task 2.1)
 ///
-/// Handles both `extends: .base` (single string) and `extends: [.base, .deploy]` (list).
-/// Performs shallow merge per GitLab semantics: child fields override parent fields.
-fn resolve_extends(mapping: &serde_yaml::Mapping) -> serde_yaml::Mapping {
-    let mut resolved = serde_yaml::Mapping::new();
-
-    // First pass: clone all entries
-    for (k, v) in mapping {
-        resolved.insert(k.clone(), v.clone());
-    }
-
-    // Second pass: resolve extends for each job
-    for (key, value) in mapping.clone() {
-        if let Value::Mapping(job_map) = value {
-            let mut merged = job_map.clone();
-            resolve_extends_for_job(&mut merged, mapping);
-            resolved.insert(key, Value::Mapping(merged));
+/// Handles both `extends: .base` (single string) and `extends: [.base, .deploy]` (list), and parents that extend
+/// others in turn. Mappings are merged key by key, and anything else is replaced: a later parent wins over an earlier
+/// one, the job itself wins over all of them, and `null` takes a key away. A loop, a parent that is not in this file
+/// and a level past GitLab's limit are left out.
+fn resolve_extends(mapping: &Mapping) -> Mapping {
+    let mut done = HashMap::new();
+    for (key, _) in mapping {
+        if let Some(name) = key.as_str() {
+            resolve_entry(name, mapping, &mut done);
         }
     }
-
-    resolved
+    mapping
+        .iter()
+        .map(
+            |(key, value)| match key.as_str().and_then(|name| done.remove(name)) {
+                Some((_, mut entry)) => {
+                    entry.retain(|_, v| !v.is_null());
+                    (key.clone(), Value::Mapping(entry))
+                }
+                None => (key.clone(), value.clone()),
+            },
+        )
+        .collect()
 }
 
-/// Resolve extends for a single job by merging parent fields
-fn resolve_extends_for_job(job_map: &mut serde_yaml::Mapping, all_entries: &serde_yaml::Mapping) {
-    let extends_val = match job_map.get(Value::String("extends".to_string())) {
-        Some(v) => v.clone(),
-        None => return,
-    };
+/// Add `name` and everything it extends to `done`, as (levels of `extends` above it, merged entry). Each entry is
+/// merged once, however many others share it, and `path` stands in for recursion, so a long chain is no problem.
+fn resolve_entry<'a>(
+    name: &'a str,
+    all: &'a Mapping,
+    done: &mut HashMap<&'a str, (usize, Mapping)>,
+) {
+    let entry = |name: &str| all.get(name).and_then(Value::as_mapping);
+    let mut path = vec![name];
+    let mut on_path = HashSet::from([name]);
+    while let Some(&name) = path.last() {
+        let own = entry(name).filter(|_| !done.contains_key(name));
+        if let Some(own) = own {
+            let parents: Vec<&str> = match own.get("extends") {
+                Some(Value::String(parent)) => vec![parent.as_str()],
+                Some(Value::Sequence(list)) => list.iter().filter_map(Value::as_str).collect(),
+                _ => Vec::new(),
+            };
+            let waiting = parents
+                .iter()
+                .find(|p| !done.contains_key(*p) && !on_path.contains(*p) && entry(p).is_some());
+            if let Some(parent) = waiting {
+                path.push(parent);
+                on_path.insert(parent);
+                continue;
+            }
+            let mut merged = Mapping::new();
+            let mut levels = 0;
+            for (above, parent) in parents.iter().filter_map(|p| done.get(p)) {
+                if *above < MAX_EXTENDS {
+                    deep_merge(&mut merged, parent);
+                    levels = levels.max(above + 1);
+                }
+            }
+            deep_merge(&mut merged, own);
+            merged.remove("extends");
+            done.insert(name, (levels, merged));
+        }
+        path.pop();
+        on_path.remove(name);
+    }
+}
 
-    // Remove extends from the child
-    job_map.remove(Value::String("extends".to_string()));
-
-    // Get the list of parent names
-    let parent_names: Vec<String> = match &extends_val {
-        Value::String(s) => vec![s.clone()],
-        Value::Sequence(seq) => seq
-            .iter()
-            .filter_map(|v| v.as_str().map(String::from))
-            .collect(),
-        _ => return,
-    };
-
-    // Merge each parent (later parents override earlier ones, child overrides all)
-    for parent_name in &parent_names {
-        let parent_val = match all_entries.get(Value::String(parent_name.clone())) {
-            Some(Value::Mapping(m)) => m.clone(),
-            _ => continue,
-        };
-
-        // Insert parent fields only if child doesn't already have them
-        for (pk, pv) in parent_val {
-            if !job_map.contains_key(&pk) {
-                job_map.insert(pk, pv);
+/// Put `from` over `into`: mappings key by key, everything else replaced.
+fn deep_merge(into: &mut Mapping, from: &Mapping) {
+    for (key, value) in from {
+        match (into.get_mut(key), value) {
+            (Some(Value::Mapping(old)), Value::Mapping(new)) => deep_merge(old, new),
+            _ => {
+                into.insert(key.clone(), value.clone());
             }
         }
     }
