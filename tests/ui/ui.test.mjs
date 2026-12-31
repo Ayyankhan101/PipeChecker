@@ -107,6 +107,36 @@ for (const scheme of ['light', 'dark']) {
   }, { scheme });
 }
 
+// ---- notices above the file list ------------------------------------------------------------------------------
+const SMALL = 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n';
+group('notices', (t) => {
+  it('say which files are not shown, which could not be read, and that the settings have a mistake', async () => {
+    const note = () => t.page.textContent('#note');
+    assert.match(await note(), /The settings file has a mistake, so these results use the default settings: .*PC999/);
+    assert.match(await note(), /Showing 400 of 405 YAML files\./);
+    assert.match(await note(), /1 file could not be read: broken\.yml \(not valid YAML/);
+    await t.page.click('#moreBtn');
+    await t.page.waitForFunction(() => document.querySelector('#sF').textContent === '403' && document.querySelector('#prog').hidden);
+    assert.doesNotMatch(await note(), /Showing/);
+    assert.match(await note(), /1 file could not be read/);
+    assert.equal(await t.page.locator('.frow').count(), 403);
+    assert.equal(await t.page.locator('.frow', { hasText: 'checking' }).count(), 0, 'the added files are checked too');
+  });
+}, {
+  files: {
+    '.pipecheckerrc.yml': 'rules:\n  PC999: error\n',
+    'broken.yml': 'on: push\njobs: ]\n',
+    ...Object.fromEntries(Array.from({ length: 403 }, (_, i) => [`ci/f${String(i).padStart(3, '0')}.yml`, SMALL])),
+  },
+});
+
+group('no notices', (t) => {
+  it('for a folder with nothing to say', async () => {
+    assert.equal(await t.page.isVisible('#note'), false);
+    assert.equal(await t.page.textContent('#note'), '');
+  });
+});
+
 // ---- folder popup --------------------------------------------------------------------------------------------
 group('folder popup', (t) => {
   // under 900 px the header wraps, so the header's bottom is no longer the folder button's bottom

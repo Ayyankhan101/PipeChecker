@@ -23,8 +23,8 @@ use ratatui::{
 };
 
 use crate::auditors::secret_model::{confirm_threshold, sure_threshold, trace, Trace};
-use crate::gui_report::{build_report, raw_values, Report};
-use crate::{discover_workflows, load_config, parsers, AuditOptions, DiscoveryOptions};
+use crate::gui_report::{build_report_at, raw_values, Report};
+use crate::{discover_workflows, parsers, AuditOptions, DiscoveryOptions};
 
 const MIN_W: u16 = 100;
 const MIN_H: u16 = 34;
@@ -272,13 +272,16 @@ struct Scan {
 }
 
 fn build_scan(name: &str, content: &str, intro: bool) -> Scan {
-    let config = load_config();
-    let options = AuditOptions {
-        check_docker_images: true,
-        strict_mode: false,
-        rules: Some(config.rules),
-    };
-    let report = match build_report(content, name, options, &config) {
+    // settings with a mistake are shown as the error: a check on the default settings would look like the real one
+    let report = crate::try_load().and_then(|config| {
+        let options = AuditOptions {
+            check_docker_images: true,
+            strict_mode: false,
+            rules: Some(config.rules),
+        };
+        build_report_at(content, name, Path::new(name), options, &config).map_err(|e| e.to_string())
+    });
+    let report = match report {
         Ok(r) => r,
         Err(e) => {
             let tl = Timeline::new(content.lines().count(), 0, 0, 0, intro);
@@ -286,7 +289,7 @@ fn build_scan(name: &str, content: &str, intro: bool) -> Scan {
                 name: name.to_string(),
                 content: content.to_string(),
                 report: None,
-                error: Some(e.to_string()),
+                error: Some(e),
                 brains: Vec::new(),
                 skipped: 0,
                 log: Vec::new(),

@@ -1892,3 +1892,17 @@ fn github_format_annotates_the_broken_file() {
         assert!(err(&o).contains("could not be checked"), "{}", err(&o));
     }
 }
+
+// ---------------------------------------------------------------------------
+// The terminal animation and settings with a mistake
+// ---------------------------------------------------------------------------
+
+#[test]
+fn hack_stops_on_settings_with_a_mistake() {
+    let p = Proj::new();
+    p.wf("clean.yml", CLEAN);
+    p.write(".pipecheckerrc.yml", "rules:\n  PC999: error\n");
+    let o = p.run(&["hack"]);
+    assert_eq!(o.status.code(), Some(2), "{}", err(&o));
+    assert!(err(&o).contains("PC999"), "{}", err(&o));
+}

@@ -16,11 +16,6 @@ use crate::{parsers, try_load_from, Config};
 
 const MAX_OUTPUT: u64 = 2 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(60);
-const CONFIG_NAMES: [&str; 3] = [
-    ".pipecheckerrc.yml",
-    ".pipecheckerrc.yaml",
-    ".pipechecker.yml",
-];
 /// Arguments the console must not start: interactive modes, and the server itself.
 const BLOCKED: [&str; 4] = ["gui", "hack", "--watch", "-w"];
 
@@ -55,11 +50,18 @@ fn git(base: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-fn config_path(base: &Path) -> Option<PathBuf> {
-    CONFIG_NAMES
-        .iter()
-        .map(|n| base.join(n))
-        .find(|p| p.exists())
+/// The settings that apply to `base`, and the file they come from: the same file the command line would read there,
+/// so inside a git repository it may be in a parent folder. No file means the default settings.
+pub(crate) fn folder_settings(base: &Path) -> (Option<PathBuf>, Result<Config, String>) {
+    // `find_from` climbs through the text of the path, so "." has to become a full path first
+    let root = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
+    match crate::config::find_from(&root) {
+        Some(file) => {
+            let settings = try_load_from(&file.to_string_lossy());
+            (Some(file), settings)
+        }
+        None => (None, Ok(Config::default())),
+    }
 }
 
 /// Folders that never hold the pipelines a person means, skipped when looking for YAML files.
@@ -80,9 +82,15 @@ const SKIP_DIRS: [&str; 13] = [
 ];
 /// Hidden folders that do hold pipelines.
 const PIPELINE_DIRS: [&str; 3] = [".github", ".circleci", ".gitlab"];
-const MAX_YAML: usize = 400;
+/// Files in one answer of `/api/project`; the page asks for the next ones.
+const PAGE: usize = 400;
+/// The folder picker counts no further than this: it runs on every click, also on a whole home folder.
+const PICKER_FILES: usize = 400;
+const MAX_FILES: usize = 10_000;
 const MAX_DIRS: usize = 6000;
 const MAX_DEPTH: usize = 8;
+/// Larger files are not read to find out whether they are pipelines.
+const MAX_LOOK: u64 = 256 * 1024;
 
 /// True for names ending in `.yml` or `.yaml`.
 pub fn is_yaml_name(name: &str) -> bool {
@@ -94,69 +102,197 @@ fn is_yaml(name: &str) -> bool {
     n.ends_with(".yml") || n.ends_with(".yaml")
 }
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, visited: &mut usize) {
-    if depth > MAX_DEPTH || out.len() >= MAX_YAML || *visited >= MAX_DIRS {
-        return;
-    }
-    *visited += 1;
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut entries: Vec<_> = entries.flatten().collect();
-    entries.sort_by_key(|e| e.file_name());
-    for e in entries {
-        let name = e.file_name().to_string_lossy().into_owned();
-        // file_type() does not follow symlinks, so a link can never lead out of the folder
-        let Ok(kind) = e.file_type() else { continue };
-        if kind.is_dir() {
-            let hidden = name.starts_with('.') && !PIPELINE_DIRS.contains(&name.as_str());
-            if hidden || SKIP_DIRS.contains(&name.as_str()) {
-                continue;
-            }
-            walk(&e.path(), depth + 1, out, visited);
-        } else if kind.is_file() && is_yaml(&name) && out.len() < MAX_YAML {
-            out.push(e.path());
+/// What ended a search for YAML files before it had seen everything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Limit {
+    Files,
+    Folders,
+    Depth,
+}
+
+impl Limit {
+    fn text(self) -> &'static str {
+        match self {
+            Limit::Files => "10,000 files",
+            Limit::Folders => "6,000 folders",
+            Limit::Depth => "8 folder levels",
         }
     }
 }
 
-/// Every YAML file under `base` (up to 400, 8 levels deep): pipelines in any folder layout, not only
-/// `.github/workflows`. Symbolic links are never followed.
-pub fn yaml_files(base: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut visited = 0;
-    walk(base, 0, &mut out, &mut visited);
-    out
+struct Search {
+    files: Vec<PathBuf>,
+    folders: usize,
+    max_files: usize,
+    stopped: Option<Limit>,
 }
 
-fn provider_of(path: &Path) -> Option<&'static str> {
-    use crate::models::Provider;
-    let text = std::fs::read_to_string(path)
-        .ok()
-        .filter(|t| t.len() <= 262_144)?;
-    match parsers::detect_provider(&text).ok()? {
-        Provider::GitHubActions => Some("GitHub Actions"),
-        Provider::GitLabCI => Some("GitLab CI"),
-        Provider::CircleCI => Some("CircleCI"),
+impl Search {
+    fn run(base: &Path, max_files: usize) -> Search {
+        let mut search = Search {
+            files: Vec::new(),
+            folders: 0,
+            max_files,
+            stopped: None,
+        };
+        search.walk(base, 0);
+        search
+    }
+
+    fn walk(&mut self, dir: &Path, depth: usize) {
+        if self.folders >= MAX_DIRS {
+            self.stopped = Some(Limit::Folders);
+            return;
+        }
+        self.folders += 1;
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let name = e.file_name().to_string_lossy().into_owned();
+            // file_type() does not follow symlinks, so a link can never lead out of the folder
+            let Ok(kind) = e.file_type() else { continue };
+            if kind.is_dir() && is_searched(&name) {
+                if depth < MAX_DEPTH {
+                    self.walk(&e.path(), depth + 1);
+                } else if self.stopped.is_none() && holds_yaml(&e.path()) {
+                    // deep folders are common in source code; only one with YAML in it is worth a word
+                    self.stopped = Some(Limit::Depth);
+                }
+            } else if kind.is_file() && is_yaml(&name) {
+                if self.files.len() < self.max_files {
+                    self.files.push(e.path());
+                } else {
+                    self.stopped = Some(Limit::Files);
+                }
+            }
+            if matches!(self.stopped, Some(Limit::Files | Limit::Folders)) {
+                return;
+            }
+        }
     }
 }
 
-/// Everything the Project view shows: files, config, git state, templates.
+/// Whether the search goes into a folder with this name.
+fn is_searched(name: &str) -> bool {
+    let hidden = name.starts_with('.') && !PIPELINE_DIRS.contains(&name);
+    !hidden && !SKIP_DIRS.contains(&name)
+}
+
+fn holds_yaml(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|e| is_yaml(&e.file_name().to_string_lossy()))
+    })
+}
+
+/// Every YAML file under `base` (up to 10,000, 8 levels deep): pipelines in any folder layout, not only
+/// `.github/workflows`. Symbolic links are never followed.
+pub fn yaml_files(base: &Path) -> Vec<PathBuf> {
+    Search::run(base, MAX_FILES).files
+}
+
+/// The full path of `path` when it is one of the files the search finds under `base`. The page names files by path, so
+/// everything that reads or writes one asks here first. It checks the one path and does not walk the folder.
+pub(crate) fn listed_file(base: &Path, path: &str) -> Result<PathBuf, String> {
+    let root = base.canonicalize().map_err(|e| e.to_string())?;
+    // links are resolved here, so what is checked is the real place of the file
+    let target = root
+        .join(path)
+        .canonicalize()
+        .map_err(|_| "no such file".to_string())?;
+    let listed = target.is_file()
+        && target.strip_prefix(&root).is_ok_and(|inside| {
+            let names: Vec<_> = inside.iter().map(|n| n.to_string_lossy()).collect();
+            names.split_last().is_some_and(|(file, folders)| {
+                is_yaml(file)
+                    && folders.len() <= MAX_DEPTH
+                    && folders.iter().all(|f| is_searched(f))
+            })
+        });
+    if listed {
+        Ok(target)
+    } else {
+        Err("only YAML files found in the project can be used".into())
+    }
+}
+
+/// The CI system a file is for, `None` for other YAML, or why it could not be read.
+fn provider_of(path: &Path) -> Result<Option<&'static str>, String> {
+    use crate::models::Provider;
+    use crate::PipecheckError;
+    use serde::Deserialize;
+    let size = std::fs::metadata(path).map_or(0, |m| m.len());
+    if size > MAX_LOOK {
+        return Err("larger than 256 KB".into());
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot be read: {e}"))?;
+    match parsers::detect_provider(&text) {
+        Ok(Provider::GitHubActions) => Ok(Some("GitHub Actions")),
+        Ok(Provider::GitLabCI) => Ok(Some("GitLab CI")),
+        Ok(Provider::CircleCI) => Ok(Some("CircleCI")),
+        Err(PipecheckError::YamlError(e)) => {
+            // several documents in one file are valid YAML (Kubernetes files are), but no pipeline PipeChecker reads
+            let several = serde_yaml::Deserializer::from_str(&text)
+                .all(|d| serde_yaml::Value::deserialize(d).is_ok());
+            if !several {
+                Err(format!("not valid YAML: {e}"))
+            } else if in_pipeline_place(path) {
+                Err("more than one YAML document in the file".into())
+            } else {
+                Ok(None)
+            }
+        }
+        Err(_) => Ok(None),
+    }
+}
+
+/// Whether a CI system would read this file, going by where it is.
+fn in_pipeline_place(path: &Path) -> bool {
+    let path = path.to_string_lossy().replace('\\', "/");
+    path.contains("/.github/workflows/")
+        || path.contains("/.circleci/")
+        || path.ends_with(".gitlab-ci.yml")
+}
+
+/// Everything the Project view shows: files, config, git state, templates. The first page of [`project_page`].
 pub fn project(base: &Path) -> Value {
+    project_page(base, None)
+}
+
+/// Like [`project`], with the files that follow `after` in path order (at most 400). `next` is the `after` of the next
+/// page, or null; `total` counts every YAML file found; `truncated` says which limit cut the search short, if any.
+pub fn project_page(base: &Path, after: Option<&str>) -> Value {
     let root = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
-    let mut files: Vec<Value> = yaml_files(base)
+    let search = Search::run(base, MAX_FILES);
+    let mut found: Vec<(String, PathBuf)> = search
+        .files
         .into_iter()
-        .filter(|p| {
-            p.canonicalize()
-                .map(|c| c.starts_with(&root))
-                .unwrap_or(false)
-        })
-        .map(|p| {
-            let provider = provider_of(&p);
+        .map(|p| (rel(base, &p), p))
+        .collect();
+    found.sort();
+    let total = found.len();
+    let start = after.map_or(0, |a| found.partition_point(|(path, _)| path.as_str() <= a));
+    let page = &found[start..total.min(start + PAGE)];
+    let next = page
+        .last()
+        .filter(|_| start + page.len() < total)
+        .map(|(path, _)| path);
+    let mut unreadable: Vec<Value> = Vec::new();
+    let mut files: Vec<Value> = page
+        .iter()
+        .map(|(path, p)| {
+            let provider = provider_of(p).unwrap_or_else(|reason| {
+                unreadable.push(json!({ "path": path, "reason": reason }));
+                None
+            });
             json!({
-                "path": rel(base, &p),
-                "bytes": std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0),
-                "mtime": mtime(&p),
+                "path": path,
+                "bytes": std::fs::metadata(p).map(|m| m.len()).unwrap_or(0),
+                "mtime": mtime(p),
                 "provider": provider,
                 "pipeline": provider.is_some(),
             })
@@ -164,22 +300,22 @@ pub fn project(base: &Path) -> Value {
         .collect();
     // pipelines first, then other YAML
     files.sort_by_key(|f| !f["pipeline"].as_bool().unwrap_or(false));
-    let cfg_file = config_path(base);
     // a config file with a mistake is reported to the page, not quietly replaced by the defaults
-    let (config, config_error): (Config, Option<String>) = match cfg_file
-        .as_ref()
-        .map(|p| try_load_from(&p.to_string_lossy()))
-    {
-        Some(Ok(c)) => (c, None),
-        Some(Err(e)) => (Config::default(), Some(e)),
-        None => (Config::default(), None),
+    let (config_file, settings) = folder_settings(base);
+    let (config, config_error) = match settings {
+        Ok(config) => (config, None),
+        Err(e) => (Config::default(), Some(e)),
     };
     json!({
         "base": root.to_string_lossy(),
         "files": files,
+        "total": total,
+        "next": next,
+        "truncated": search.stopped.map(Limit::text),
+        "unreadable": unreadable,
         "config": config,
         "config_error": config_error,
-        "config_file": cfg_file.map(|p| rel(base, &p)),
+        "config_file": config_file.map(|p| rel(&root, &p)),
         "git": {
             "branch": git(base, &["rev-parse", "--abbrev-ref", "HEAD"]),
             "changed": git(base, &["status", "--porcelain"]).map(|s| s.lines().count()),
@@ -344,17 +480,7 @@ pub fn save_file(base: &Path, path: &str, content: &str) -> Result<Value, String
         return Err("file too large (limit 1 MB)".into());
     }
     let root = base.canonicalize().map_err(|e| e.to_string())?;
-    let target = root
-        .join(path)
-        .canonicalize()
-        .map_err(|_| "no such file".to_string())?;
-    let listed = yaml_files(base)
-        .into_iter()
-        .filter_map(|p| p.canonicalize().ok())
-        .any(|p| p == target && p.starts_with(&root));
-    if !listed {
-        return Err("only YAML files found in the project can be saved".into());
-    }
+    let target = listed_file(base, path)?;
     let kept = backup(&root, &target);
     std::fs::write(&target, content).map_err(|e| format!("could not write: {e}"))?;
     Ok(json!({ "saved": path, "backup": kept, "bytes": content.len() }))
@@ -490,17 +616,7 @@ pub fn save_label(feedback: &Path, base: &Path, body: &Value) -> Result<Value, S
     let occurrence = body.get("occurrence").and_then(Value::as_u64).unwrap_or(0) as usize;
     let length = body.get("length").and_then(Value::as_u64);
     let root = base.canonicalize().map_err(|e| e.to_string())?;
-    let target = root
-        .join(path)
-        .canonicalize()
-        .map_err(|_| "no such file".to_string())?;
-    let listed = yaml_files(base)
-        .into_iter()
-        .filter_map(|p| p.canonicalize().ok())
-        .any(|p| p == target && p.starts_with(&root));
-    if !listed {
-        return Err("only YAML files found in the project can be labelled".into());
-    }
+    let target = listed_file(base, path)?;
     let content = std::fs::read_to_string(&target).map_err(|e| e.to_string())?;
     if content.len() > 1024 * 1024 {
         return Err("file too large (limit 1 MB)".into());
@@ -597,7 +713,7 @@ pub fn read_labels(feedback: &Path) -> Value {
     })
 }
 
-/// Write `.pipecheckerrc.yml` from the dashboard's rule toggles and ignore list.
+/// Write the dashboard's rule toggles and ignore list to the settings file in force, or to a new `.pipecheckerrc.yml`.
 pub fn save_config(base: &Path, body: &Value) -> Result<Value, String> {
     let mut config: Config =
         serde_json::from_value(body.clone()).map_err(|e| format!("bad config: {e}"))?;
@@ -609,15 +725,23 @@ pub fn save_config(base: &Path, body: &Value) -> Result<Value, String> {
     {
         return Err("bad ignore list".into());
     }
-    let target = base.join(".pipecheckerrc.yml");
-    // The panel only shows the on/off switches, so keep the per-rule levels (PC011: info) written by hand.
-    if let Ok(old) = try_load_from(&target.to_string_lossy()) {
-        config.codes = old.codes;
-    }
-    let kept = target.exists().then(|| backup(base, &target)).flatten();
+    let root = base.canonicalize().map_err(|e| e.to_string())?;
+    let (file, settings) = folder_settings(base);
+    // a file with a mistake is left alone: what it was meant to say would be lost
+    let old = settings?;
+    // The panel only shows the on/off switches, so keep what is written by hand: the per-rule levels (PC011: info) and
+    // the team's own weights.
+    config.codes = old.codes;
+    config.ml_user_weights = config.ml_user_weights.or(old.ml_user_weights);
+    let target = file
+        .clone()
+        .unwrap_or_else(|| root.join(".pipecheckerrc.yml"));
+    // the copy goes beside the settings file, which may be above the chosen folder
+    let folder = target.parent().unwrap_or(&root);
+    let kept = file.and_then(|f| backup(folder, &f));
     let yaml = serde_yaml::to_string(&config).map_err(|e| e.to_string())?;
     std::fs::write(&target, yaml).map_err(|e| format!("could not write: {e}"))?;
-    Ok(json!({ "saved": ".pipecheckerrc.yml", "backup": kept }))
+    Ok(json!({ "saved": rel(&root, &target), "backup": kept }))
 }
 
 fn expand(p: &str) -> PathBuf {
@@ -696,8 +820,11 @@ pub fn browse(path: Option<&str>) -> Result<Value, String> {
             })
             .collect()
     };
-    let total = yaml_files(&dir);
-    let pipelines = total.iter().filter(|p| provider_of(p).is_some()).count();
+    let total = Search::run(&dir, PICKER_FILES).files;
+    let pipelines = total
+        .iter()
+        .filter(|p| matches!(provider_of(p), Ok(Some(_))))
+        .count();
     let quick: Vec<Value> = home
         .iter()
         .flat_map(|h| {
@@ -880,6 +1007,59 @@ mod tests {
         assert_eq!(gitlab["provider"], "GitLab CI");
     }
 
+    #[test]
+    fn a_search_that_stops_early_says_why() {
+        let dir = project_dir("limits");
+        for i in 0..3 {
+            fs::write(dir.join(format!("f{i}.yml")), "x: 1\n").unwrap();
+        }
+        // four files in all: exactly at the limit nothing was left out
+        assert_eq!(Search::run(&dir, 4).stopped, None);
+        let cut = Search::run(&dir, 3);
+        assert_eq!((cut.files.len(), cut.stopped), (3, Some(Limit::Files)));
+
+        let level8 = dir.join("1/2/3/4/5/6/7/8");
+        fs::create_dir_all(level8.join("9")).unwrap();
+        fs::write(level8.join("in.yml"), "x: 1\n").unwrap();
+        assert!(project(&dir)["truncated"].is_null(), "no YAML is left out");
+        fs::write(level8.join("9/out.yml"), "x: 1\n").unwrap();
+        let p = project(&dir);
+        assert_eq!(p["truncated"], "8 folder levels");
+        assert_eq!(p["total"], 5);
+        assert!(listed_file(&dir, "1/2/3/4/5/6/7/8/in.yml").is_ok());
+        assert!(listed_file(&dir, "1/2/3/4/5/6/7/8/9/out.yml").is_err());
+    }
+
+    #[test]
+    fn a_listed_file_is_one_the_search_finds() {
+        let dir = project_dir("listed");
+        for folder in ["node_modules/pkg", ".hidden", "deploy"] {
+            fs::create_dir_all(dir.join(folder)).unwrap();
+            fs::write(dir.join(folder).join("x.yml"), "x: 1\n").unwrap();
+        }
+        fs::write(dir.join("notes.txt"), "x").unwrap();
+        for good in [
+            ".github/workflows/ci.yml",
+            "deploy/x.yml",
+            "./deploy/../deploy/x.yml",
+        ] {
+            assert!(listed_file(&dir, good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            ".",
+            "deploy",
+            "notes.txt",
+            "missing.yml",
+            "node_modules/pkg/x.yml",
+            ".hidden/x.yml",
+            "../x.yml",
+            "/etc/hosts",
+        ] {
+            assert!(listed_file(&dir, bad).is_err(), "{bad}");
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn yaml_search_never_follows_symlinks() {
@@ -896,6 +1076,9 @@ mod tests {
                 .any(|f| f.contains("link") || f.contains("secret")),
             "{found:?}"
         );
+        for path in ["link/secret.yml", "file-link.yml"] {
+            assert!(listed_file(&dir, path).is_err(), "{path}");
+        }
     }
 
     #[test]
@@ -944,7 +1127,7 @@ mod tests {
         let dir = project_dir("cfg_levels");
         std::fs::write(
             dir.join(".pipecheckerrc.yml"),
-            "rules:\n  PC011: info\n  PC007: off\n",
+            "ml_user_weights: team.json\nrules:\n  PC011: info\n  PC007: off\n",
         )
         .unwrap();
         save_config(
@@ -956,6 +1139,7 @@ mod tests {
         assert_eq!(p["config"]["rules"]["timeout_validation"], false);
         assert_eq!(p["config"]["rules"]["PC011"], "info");
         assert_eq!(p["config"]["rules"]["PC007"], "off");
+        assert_eq!(p["config"]["ml_user_weights"], "team.json");
         assert!(p["config_error"].is_null());
     }
 

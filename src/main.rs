@@ -645,6 +645,9 @@ fn main() {
         return;
     }
     if let Some(Commands::Hack { file }) = &cli.command {
+        if let Err(e) = config::try_load() {
+            usage_error(e);
+        }
         if let Err(e) = pipechecker::hack::run(file.as_deref()) {
             eprintln!("hack mode error: {e}");
             process::exit(1);

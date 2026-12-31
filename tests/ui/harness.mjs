@@ -90,7 +90,10 @@ export async function startServer(files = WORKFLOWS) {
   const work = join(dir, 'work');
   mkdirSync(home);
   mkdirSync(work);
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(work, name), text);
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, name)), { recursive: true });
+    writeFileSync(join(work, name), text);
+  }
   const child = spawn(bin, ['gui', '--port', '0', '--no-open', '--dir', work], {
     env: { ...process.env, HOME: home, USERPROFILE: home },
   });

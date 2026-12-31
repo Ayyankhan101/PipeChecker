@@ -5,13 +5,14 @@
 //! and, for each group of checks, whether it actually ran, did not apply to this file, or is switched off. A check
 //! that did not run must never read as a check that passed, so the status is explicit.
 
+use std::path::Path;
 use std::time::Instant;
 
 use serde::Serialize;
 
 use crate::auditors::secrets::explain_value;
 use crate::models::{AuditOptions, Pipeline, Provider, Severity};
-use crate::{audit_content, parsers, Config, Result};
+use crate::{audit_content, audit_content_at, parsers, Config, Result};
 
 #[derive(Debug, Serialize)]
 pub struct JobInfo {
@@ -301,6 +302,27 @@ pub fn build_report(
     options: AuditOptions,
     config: &Config,
 ) -> Result<Report> {
+    report(content, file, None, options, config)
+}
+
+/// Like [`build_report`], for the text of the file at `source`: its local includes are looked up from there.
+pub(crate) fn build_report_at(
+    content: &str,
+    file: &str,
+    source: &Path,
+    options: AuditOptions,
+    config: &Config,
+) -> Result<Report> {
+    report(content, file, Some(source), options, config)
+}
+
+fn report(
+    content: &str,
+    file: &str,
+    source: Option<&Path>,
+    options: AuditOptions,
+    config: &Config,
+) -> Result<Report> {
     let provider = parsers::detect_provider(content)?;
     let pipeline = parsers::parse(content, provider)?;
     let use_ml = options
@@ -311,7 +333,10 @@ pub fn build_report(
     let docker_checks = options.check_docker_images;
 
     let started = Instant::now();
-    let mut result = audit_content(content, options)?;
+    let mut result = match source {
+        Some(source) => audit_content_at(content, source, options)?,
+        None => audit_content(content, options)?,
+    };
     config.apply_levels(&mut result.issues);
     result.refresh_summary();
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;

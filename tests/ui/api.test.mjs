@@ -1,8 +1,9 @@
 // HTTP-level tests of `pipechecker gui`: every endpoint the page uses, the error cases, and the security guards.
 // One real server on a throwaway HOME and five small workflows (see harness.mjs). No browser needed.
 import assert from 'node:assert/strict';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import http from 'node:http';
+import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { FLAGGED, WORKFLOWS, startServer } from './harness.mjs';
 
@@ -13,12 +14,12 @@ before(async () => {
 after(() => srv.stop());
 
 // node:http, not fetch: the tests need to send a foreign Host and Origin on purpose.
-function call(method, path, { body, raw, headers = {} } = {}) {
+function call(method, path, { body, raw, headers = {}, port = srv.port } = {}) {
   return new Promise((resolve, reject) => {
     const data = raw ?? (body === undefined ? undefined : JSON.stringify(body));
-    const h = { Host: `127.0.0.1:${srv.port}`, ...headers };
+    const h = { Host: `127.0.0.1:${port}`, ...headers };
     if (data !== undefined && !h['Content-Type']) h['Content-Type'] = 'application/json';
-    const req = http.request({ host: '127.0.0.1', port: srv.port, path, method, headers: h }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, path, method, headers: h }, (res) => {
       let text = '';
       res.on('data', (c) => (text += c));
       res.on('end', () => {
@@ -222,3 +223,135 @@ describe('opening a folder', () => {
     assert.equal(back.json.files.length, Object.keys(WORKFLOWS).length);
   });
 });
+
+// A group with its own folder: `files` is what is on disk before the server starts.
+function folder(name, files, fn) {
+  describe(name, () => {
+    const t = {};
+    before(async () => (t.srv = await startServer(files)));
+    after(() => t.srv.stop());
+    t.call = (method, path, options = {}) => call(method, path, { port: t.srv.port, ...options });
+    fn(t);
+  });
+}
+const SMALL = 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n';
+const numbered = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`ci/f${String(i).padStart(3, '0')}.yml`, SMALL]));
+
+folder('a folder with more files than one page', numbered(405), (t) => {
+  it('gives 400 files, then the other 5, with none missing and none twice', async () => {
+    const first = (await t.call('GET', '/api/project')).json;
+    assert.equal(first.files.length, 400);
+    assert.equal(first.total, 405);
+    assert.equal(first.truncated, null);
+    assert.equal(first.next, 'ci/f399.yml');
+    const second = (await t.call('GET', `/api/project?after=${encodeURIComponent(first.next)}`)).json;
+    assert.equal(second.files.length, 5);
+    assert.equal(second.total, 405);
+    assert.equal(second.next, null);
+    const paths = [...first.files, ...second.files].map((f) => f.path).sort();
+    assert.deepEqual(paths, Object.keys(numbered(405)));
+  });
+
+  it('opens and checks a file of the second page', async () => {
+    const r = await t.call('GET', '/api/file?path=ci/f404.yml');
+    assert.equal(r.status, 200);
+    assert.equal(r.json.content, SMALL);
+    const checked = await t.call('POST', '/api/audit', { body: { name: 'f404.yml', path: 'ci/f404.yml', content: SMALL } });
+    assert.equal(checked.status, 200);
+  });
+});
+
+folder(
+  'files that cannot be read',
+  {
+    'ci.yml': SMALL,
+    'broken.yml': 'on: push\njobs: ]\n',
+    'huge.yml': `# ${'x'.repeat(300 * 1024)}\n${SMALL}`,
+    'k8s.yml': 'kind: Service\n---\nkind: Deployment\n',
+    'settings.yml': 'just: a setting\n',
+    '.gitlab-ci.yml': 'spec:\n  inputs: {}\n---\nbuild:\n  script: make\n',
+  },
+  (t) => {
+    it('are named with the reason; other YAML is not', async () => {
+      const r = (await t.call('GET', '/api/project')).json;
+      const why = Object.fromEntries(r.unreadable.map((u) => [u.path, u.reason]));
+      assert.deepEqual(Object.keys(why).sort(), ['.gitlab-ci.yml', 'broken.yml', 'huge.yml']);
+      assert.match(why['broken.yml'], /not valid YAML: .*line 2/);
+      assert.match(why['huge.yml'], /256 KB/);
+      assert.match(why['.gitlab-ci.yml'], /more than one YAML document/);
+      assert.equal(r.files.length, 6, 'they stay in the list of files');
+    });
+  },
+);
+
+folder('settings with a mistake', { 'ci.yml': SMALL, '.pipecheckerrc.yml': 'rules:\n  PC999: error\n' }, (t) => {
+  it('are reported with the project and with every check', async () => {
+    assert.match((await t.call('GET', '/api/project')).json.config_error, /PC999/);
+    const r = await t.call('POST', '/api/audit', { body: { name: 'ci.yml', content: SMALL } });
+    assert.equal(r.status, 200);
+    assert.match(r.json.config_error, /PC999/);
+    assert.ok(r.json.issues.length > 0, 'the default settings are used');
+  });
+
+  it('are not written over', async () => {
+    const r = await t.call('POST', '/api/config', { body: { ignore: [], rules: {} } });
+    assert.equal(r.status, 422);
+    assert.match(r.json.error, /PC999/);
+    assert.equal(readFileSync(join(t.srv.work, '.pipecheckerrc.yml'), 'utf8'), 'rules:\n  PC999: error\n');
+  });
+});
+
+folder(
+  'settings at the root of the repository, opened from a folder inside it',
+  { '.git/HEAD': '', '.pipecheckerrc.yml': 'rules:\n  PC011: info\n', 'app/ci.yml': SMALL },
+  (t) => {
+    it('apply, and a save goes back to the same file', async () => {
+      const app = join(t.srv.work, 'app');
+      assert.equal((await t.call('POST', '/api/open', { body: { path: app } })).json.config.rules.PC011, 'info');
+      const checked = await t.call('POST', '/api/audit', { body: { name: 'ci.yml', content: SMALL } });
+      assert.equal(checked.json.config_error, null);
+      assert.equal(checked.json.issues.find((i) => i.code === 'PC011').severity, 'info');
+
+      const saved = await t.call('POST', '/api/config', { body: { ignore: ['old-*.yml'], rules: { timeout_validation: false } } });
+      assert.equal(saved.status, 200, saved.text);
+      const text = readFileSync(join(t.srv.work, '.pipecheckerrc.yml'), 'utf8');
+      assert.match(text, /old-\*\.yml/);
+      assert.match(text, /PC011: info/);
+      assert.ok(!existsSync(join(app, '.pipecheckerrc.yml')), 'no second settings file');
+    });
+  },
+);
+
+folder(
+  'includes',
+  {
+    'svc/.gitlab-ci.yml': 'include:\n  - local: ./shared.yml\nbuild:\n  script: make\n',
+    'svc/shared.yml': 'x: 1\n',
+    'root.yml': 'x: 1\n',
+    'node_modules/pkg/ci.yml': SMALL,
+  },
+  (t) => {
+    const missing = (r) => r.json.issues.filter((i) => i.code === 'PC028').map((i) => i.message);
+    const include = (path) => `include:\n  - local: ${path}\nbuild:\n  script: make\n`;
+    it('are looked up beside the file that was opened', async () => {
+      const r = await t.call('POST', '/api/audit', { body: { name: 'ci', path: 'svc/.gitlab-ci.yml', content: include('./shared.yml') } });
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(missing(r), []);
+    });
+
+    it('of pasted text are looked up in the chosen folder', async () => {
+      const found = await t.call('POST', '/api/audit', { body: { content: include('./root.yml') } });
+      assert.deepEqual(missing(found), []);
+      const not = await t.call('POST', '/api/audit', { body: { content: include('./shared.yml') } });
+      assert.equal(missing(not).length, 1);
+    });
+
+    it('need a file of the project: another path is refused', async () => {
+      for (const path of ['../x.yml', '/etc/hosts', 'svc', 'nope.yml', 'node_modules/pkg/ci.yml']) {
+        const r = await t.call('POST', '/api/audit', { body: { path, content: SMALL } });
+        assert.equal(r.status, 404, path);
+        assert.equal((await t.call('GET', `/api/file?path=${encodeURIComponent(path)}`)).status, 404, path);
+      }
+    });
+  },
+);

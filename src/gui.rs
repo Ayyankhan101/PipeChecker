@@ -8,14 +8,14 @@
 //! - request bodies are capped at 1 MB and every response closes the connection;
 //! - submitted YAML and values are never written to the terminal.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::gui_report::build_report;
-use crate::{load_from, AuditOptions, Config};
+use crate::gui_report::build_report_at;
+use crate::{AuditOptions, Config};
 
 const PAGE: &str = include_str!("gui/index.html");
 const SAMPLES: &str = include_str!("gui/samples.json");
@@ -197,24 +197,6 @@ fn same_origin_host(host: &str, port: u16) -> bool {
         || host.eq_ignore_ascii_case(&format!("localhost:{port}"))
 }
 
-fn workflow_files(base: &Path) -> Vec<PathBuf> {
-    crate::gui_ops::yaml_files(base)
-}
-
-/// Rule settings come from the chosen folder, not from where the command was started.
-fn folder_config(base: &Path) -> Config {
-    [
-        ".pipecheckerrc.yml",
-        ".pipecheckerrc.yaml",
-        ".pipechecker.yml",
-    ]
-    .iter()
-    .map(|name| base.join(name))
-    .find(|p| p.exists())
-    .map(|p| load_from(&p.to_string_lossy()))
-    .unwrap_or_default()
-}
-
 fn options(config: &Config, overrides: Option<&serde_json::Value>) -> AuditOptions {
     let flag = |k: &str| {
         overrides
@@ -321,7 +303,10 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 Err(_) => Response::error(404, "no such file"),
             }
         }
-        ("GET", "/api/project") => Response::json(200, &crate::gui_ops::project(base)),
+        ("GET", "/api/project") => {
+            let after = req.query.get("after").map(String::as_str);
+            Response::json(200, &crate::gui_ops::project_page(base, after))
+        }
         ("POST", "/api/open") => {
             let Some(path) = json_body(&req.body)
                 .and_then(|v| v.get("path").and_then(|p| p.as_str()).map(str::to_string))
@@ -494,11 +479,9 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
         }
         ("GET", "/api/files") => {
             let root = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
-            let files: Vec<_> = workflow_files(base)
-                .into_iter()
-                .filter_map(|p| p.canonicalize().ok())
-                .filter(|p| p.starts_with(&root))
-                .map(|p| crate::gui_ops::rel(&root, &p))
+            let files: Vec<_> = crate::gui_ops::yaml_files(base)
+                .iter()
+                .map(|p| crate::gui_ops::rel(base, p))
                 .collect();
             Response::json(
                 200,
@@ -509,27 +492,14 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
             let Some(rel) = req.query.get("path") else {
                 return Response::error(400, "missing path");
             };
-            let root = match base.canonicalize() {
-                Ok(r) => r,
-                Err(_) => return Response::error(404, "no such file"),
-            };
-            let allowed: HashSet<PathBuf> = workflow_files(base)
-                .into_iter()
-                .filter_map(|p| p.canonicalize().ok())
-                .filter(|p| p.starts_with(&root))
-                .collect();
-            let wanted = match root.join(rel).canonicalize() {
-                Ok(p) => p,
-                Err(_) => return Response::error(404, "no such file"),
-            };
-            if !allowed.contains(&wanted) {
-                return Response::error(404, "no such file");
-            }
-            match std::fs::read_to_string(&wanted) {
-                Ok(content) => {
+            let text = crate::gui_ops::listed_file(base, rel)
+                .ok()
+                .and_then(|p| std::fs::read_to_string(p).ok());
+            match text {
+                Some(content) => {
                     Response::json(200, &serde_json::json!({ "path": rel, "content": content }))
                 }
-                Err(_) => Response::error(404, "no such file"),
+                None => Response::error(404, "no such file"),
             }
         }
         ("POST", "/api/audit") => {
@@ -544,10 +514,26 @@ fn route(req: &Request, cfg: &Cfg, port: u16) -> Response {
                 .get("name")
                 .and_then(|n| n.as_str())
                 .unwrap_or("pasted.yml");
-            let config = folder_config(base);
-            match build_report(content, name, options(&config, v.get("options")), &config) {
+            // a file of the project finds its local includes from its own place, pasted text from the chosen folder
+            let source = match v.get("path").and_then(|p| p.as_str()) {
+                Some(path) => match crate::gui_ops::listed_file(base, path) {
+                    Ok(file) => file,
+                    Err(_) => return Response::error(404, "no such file"),
+                },
+                None => base.join("pasted.yml"),
+            };
+            // settings with a mistake: the check still runs, on the defaults, and the answer says so
+            let (config, config_error) = match crate::gui_ops::folder_settings(base).1 {
+                Ok(config) => (config, None),
+                Err(e) => (Config::default(), Some(e)),
+            };
+            let options = options(&config, v.get("options"));
+            match build_report_at(content, name, &source, options, &config) {
                 Ok(report) => match serde_json::to_value(&report) {
-                    Ok(value) => Response::json(200, &value),
+                    Ok(mut value) => {
+                        value["config_error"] = serde_json::json!(config_error);
+                        Response::json(200, &value)
+                    }
                     Err(e) => Response::error(500, &e.to_string()),
                 },
                 // a file PipeChecker cannot read is a normal outcome of pasting YAML, not a server fault
