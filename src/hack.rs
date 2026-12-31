@@ -723,6 +723,10 @@ fn layers(report: &Report) -> (Vec<usize>, Vec<bool>) {
         let mut stack = Vec::new();
         visit(i, report, &idx, &mut depth, &mut looped, &mut stack);
     }
+    // Two CircleCI workflows can run the same jobs in opposite orders, which looks like a loop here and is none.
+    if !report.issues.iter().any(|i| i.code == Some("PC005")) {
+        looped.fill(false);
+    }
     (depth.into_iter().map(|d| d.unwrap_or(0)).collect(), looped)
 }
 
@@ -1362,6 +1366,22 @@ mod tests {
             })
         });
         assert!(red_arrow, "no red loop edge");
+    }
+
+    #[test]
+    fn opposite_orders_in_two_circleci_workflows_are_not_drawn_as_a_loop() {
+        let looped = |workflows: &str| {
+            let yaml = format!(
+                "version: 2.1\njobs:\n  a:\n    steps: [checkout]\n  b:\n    steps: [checkout]\nworkflows:\n{workflows}"
+            );
+            let report = build_scan("config.yml", &yaml, false).report.unwrap();
+            assert_eq!(report.jobs.iter().map(|j| j.needs.len()).sum::<usize>(), 2);
+            layers(&report).1
+        };
+        let two = "  one:\n    jobs: [a, {b: {requires: [a]}}]\n  two:\n    jobs: [b, {a: {requires: [b]}}]\n";
+        assert_eq!(looped(two), [false, false]);
+        let one = "  one:\n    jobs: [{a: {requires: [b]}}, {b: {requires: [a]}}]\n";
+        assert_eq!(looped(one), [true, true]);
     }
 
     #[test]

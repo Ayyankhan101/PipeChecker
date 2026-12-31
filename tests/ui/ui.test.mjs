@@ -14,10 +14,10 @@ before(async () => {
 after(() => browser.close());
 
 // A group of tests on one server and one fresh page each. `errors` collects page errors and console errors.
-function group(name, fn, { scheme = 'light' } = {}) {
+function group(name, fn, { scheme = 'light', files } = {}) {
   describe(name, () => {
     const t = { srv: null, page: null, errors: [] };
-    before(async () => (t.srv = await startServer()));
+    before(async () => (t.srv = await startServer(files)));
     after(() => t.srv.stop());
     beforeEach(async () => {
       t.errors = [];
@@ -363,3 +363,39 @@ it('uses the five fixtures it expects', () => {
   assert.deepEqual(Object.keys(WORKFLOWS).sort(), ['circular.yml', 'clean.yml', 'missing.yml', 'secrets.yml', 'unsure.yml']);
   assert.ok(existsSync(new URL('../fixtures/github/circular.yml', import.meta.url)));
 });
+
+// ---- CircleCI ------------------------------------------------------------------------------------------------
+const circle = (workflows) => `version: 2.1
+jobs:
+  a:
+    docker: [{image: cimg/base:2026.01}]
+    steps: [checkout]
+  b:
+    docker: [{image: cimg/base:2026.01}]
+    steps: [checkout]
+workflows:
+${workflows}`;
+
+group(
+  'CircleCI workflows',
+  (t) => {
+    it('does not call opposite orders in two workflows a circular wait', async () => {
+      await pick(t.page, 'opposite.yml');
+      const f = await flow(t.page);
+      assert.equal(f.back, 0);
+      assert.ok(!f.phases.some((p) => /circular/i.test(p)), f.phases.join(' | '));
+      assert.equal(await t.page.$$eval('svg .edge', (e) => e.length), 3); // a to b, b to a, and the start
+    });
+
+    it('still draws a circular wait inside one workflow', async () => {
+      await pick(t.page, 'loop.yml');
+      assert.equal((await flow(t.page)).back, 1);
+    });
+  },
+  {
+    files: {
+      'opposite.yml': circle('  one:\n    jobs: [a, {b: {requires: [a]}}]\n  two:\n    jobs: [b, {a: {requires: [b]}}]\n'),
+      'loop.yml': circle('  one:\n    jobs: [{a: {requires: [b]}}, {b: {requires: [a]}}]\n'),
+    },
+  },
+);

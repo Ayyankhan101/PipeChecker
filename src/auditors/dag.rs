@@ -3,10 +3,12 @@
 //! This module analyzes job dependencies using a directed graph:
 //! - Builds a dependency graph from job `needs` relationships
 //! - Uses Tarjan's SCC algorithm to detect cycles
+//! - Gives every CircleCI workflow its own graph, because `requires` does not reach into another workflow
 //! - Reports missing dependencies (references to non-existent jobs)
 
 use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Severity};
+use crate::parsers::circleci;
 use petgraph::algo::tarjan_scc;
 use petgraph::graph::{DiGraph, NodeIndex};
 use std::collections::{HashMap, HashSet};
@@ -17,28 +19,50 @@ use std::collections::{HashMap, HashSet};
 /// - Circular dependencies between jobs
 /// - References to non-existent jobs in `needs` clauses
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
-    let jobs: Vec<(&str, &[String])> = pipeline
-        .jobs
-        .iter()
-        .map(|j| (j.id.as_str(), j.depends_on.as_slice()))
-        .collect();
-    let mut issues: Vec<Issue> = cycles(&jobs)
-        .into_iter()
-        .map(|path| {
-            let first_job = path[0];
-            let (line, col) = pipeline.find_job_line(first_job, "runs-on");
-            Issue::for_job_with_code(
-                Severity::Error,
-                &format!("Circular dependency detected: {}", path.join(" -> ")),
-                first_job,
-                line,
-                col,
-                Some("Remove one of the dependencies to break the cycle".to_string()),
-                rule_codes::CIRCULAR_DEPENDENCY,
-            )
-        })
-        .collect();
+    let issue = |path: &[&str], job: &str, place: &str| {
+        let (line, col) = pipeline.find_job_line(job, "runs-on");
+        Issue::for_job_with_code(
+            Severity::Error,
+            &format!("Circular dependency detected: {}", path.join(" -> ")),
+            job,
+            line,
+            col,
+            Some(format!(
+                "Remove one of the dependencies to break the cycle{place}"
+            )),
+            rule_codes::CIRCULAR_DEPENDENCY,
+        )
+    };
+    let mut issues = Vec::new();
+    let workflows = circleci::workflows(pipeline);
+    if workflows.is_empty() {
+        let jobs: Vec<(&str, &[String])> = pipeline
+            .jobs
+            .iter()
+            .map(|j| (j.id.as_str(), j.depends_on.as_slice()))
+            .collect();
+        issues.extend(cycles(&jobs).iter().map(|path| issue(path, path[0], "")));
+    }
+    for workflow in &workflows {
+        let steps: Vec<(&str, &[String])> = workflow
+            .invocations
+            .iter()
+            .map(|i| (i.name.as_str(), i.requires.as_slice()))
+            .collect();
+        for path in cycles(&steps) {
+            let job = workflow
+                .invocations
+                .iter()
+                .find(|i| i.name == path[0])
+                .and_then(|i| i.job.as_deref())
+                .unwrap_or(path[0]);
+            let place = format!(" in workflow '{}'", workflow.name);
+            issues.push(issue(&path, job, &place));
+        }
+    }
     issues.sort_by(|a, b| a.message.cmp(&b.message));
+    // Two CircleCI workflows can hold the same cycle; saying it once is enough.
+    issues.dedup_by(|a, b| a.message == b.message);
     Ok(issues)
 }
 

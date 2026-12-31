@@ -8,6 +8,7 @@
 
 use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Severity};
+use crate::parsers::circleci;
 use std::collections::HashSet;
 
 /// Audit a pipeline for syntax and structural issues
@@ -20,6 +21,7 @@ use std::collections::HashSet;
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
     let job_ids: HashSet<&str> = pipeline.jobs.iter().map(|j| j.id.as_str()).collect();
+    let workflows = circleci::workflows(pipeline);
 
     // Check for empty jobs
     if pipeline.jobs.is_empty() {
@@ -67,7 +69,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         }
 
         // Check for missing needs targets
-        for dep in &job.depends_on {
+        for dep in job.depends_on.iter().filter(|_| workflows.is_empty()) {
             if !job_ids.contains(dep.as_str()) {
                 let (line, col) = pipeline.find_job_line(&job.id, "needs");
                 issues.push(Issue::for_job_with_code(
@@ -85,6 +87,62 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
             }
         }
     }
+    issues.extend(missing_requires(pipeline, &workflows, &job_ids));
 
     Ok(issues)
+}
+
+/// The `requires` names of each CircleCI workflow that nothing in the same workflow has.
+fn missing_requires(
+    pipeline: &Pipeline,
+    workflows: &[circleci::Workflow],
+    job_ids: &HashSet<&str>,
+) -> Vec<Issue> {
+    let mut known = job_ids.clone();
+    known.extend(
+        workflows
+            .iter()
+            .flat_map(|w| w.invocations.iter().map(|i| i.name.as_str())),
+    );
+    let mut issues: Vec<Issue> = Vec::new();
+    let mut said = HashSet::new();
+    for workflow in workflows.iter().filter(|w| !w.open_ended) {
+        let here: HashSet<&str> = workflow
+            .invocations
+            .iter()
+            .map(|i| i.name.as_str())
+            .collect();
+        for step in &workflow.invocations {
+            let job = step.job.as_deref().unwrap_or(&step.name);
+            for need in step.requires.iter().filter(|n| !here.contains(n.as_str())) {
+                let place = &workflow.name;
+                let (message, advice) = if known.contains(need.as_str()) {
+                    (
+                        format!(
+                            "Job '{job}' requires '{need}', which is not in workflow '{place}'"
+                        ),
+                        format!("Add '{need}' to workflow '{place}' or remove it from `requires`"),
+                    )
+                } else {
+                    (
+                        format!("Job '{job}' depends on non-existent job '{need}'"),
+                        format!("Add a job with id '{need}' to workflow '{place}' or remove the dependency"),
+                    )
+                };
+                if said.insert(message.clone()) {
+                    let (line, col) = pipeline.find_job_line(job, "needs");
+                    issues.push(Issue::for_job_with_code(
+                        Severity::Error,
+                        &message,
+                        job,
+                        line,
+                        col,
+                        Some(advice),
+                        rule_codes::MISSING_DEPENDENCY,
+                    ));
+                }
+            }
+        }
+    }
+    issues
 }
