@@ -521,6 +521,8 @@ function list(){const l=$('#files');l.replaceChildren();
 $('#q').oninput=e=>{S.q=e.target.value;list()};
 $('#sortBtn').onclick=()=>{S.sort=S.sort==='worst'?'name':'worst';$('#sortBtn').textContent=S.sort==='worst'?'Worst first':'A to Z';list()};
 let raf=0;const refresh=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;strip();list();if(S.sel&&ok(S.sel)&&!S.shown)show()})};
+/* a draw rebuilds every row, so while files are checked it runs four times a second, not after each file */
+let late=0;const refreshSoon=()=>{if(!late)late=setTimeout(()=>{late=0;refresh()},250)};
 
 /* what the list cannot show by itself: settings with a mistake, files that are not listed, files that cannot be read */
 function note(){const n=$('#note'),P=[],num=x=>x.toLocaleString(),line=x=>{const p=h('p','',x);p.title=x;P.push(p);return p};
@@ -537,7 +539,7 @@ async function more(){const b=S.base,a=S.next;$('#moreBtn').disabled=true;
 /* scanning */
 async function check(p){if(S.res[p])return;try{const f=await api('/api/file?path='+encodeURIComponent(p));S.src[p]=f.content;const r=await api('/api/audit',{name:base(p),path:p,content:f.content});S.res[p]=r;if(r.config_error!==S.cfgErr){S.cfgErr=r.config_error;note()}}catch(e){S.res[p]={unreadable:true,error:e.message}}}
 async function scanAll(){const my=++S.gen,L=[...S.files];S.done=0;S.total=L.length;let i=0;const t0=performance.now();strip();
-  await Promise.all(Array.from({length:6},async()=>{while(i<L.length&&my===S.gen){const f=L[i++];await check(f.path);if(my!==S.gen)return;S.done++;refresh()}}));if(my===S.gen){refresh();strip();tl('dim',`# checked ${S.done} pipeline${S.done===1?'':'s'} in ${((performance.now()-t0)/1000).toFixed(1)} s with the same engine · old rule flags ${$('#sOld').textContent}, the brain flags ${$('#sBrain').textContent}`)}}
+  await Promise.all(Array.from({length:6},async()=>{while(i<L.length&&my===S.gen){const f=L[i++];await check(f.path);if(my!==S.gen)return;S.done++;refreshSoon()}}));if(my===S.gen){refresh();strip();tl('dim',`# checked ${S.done} pipeline${S.done===1?'':'s'} in ${((performance.now()-t0)/1000).toFixed(1)} s with the same engine · old rule flags ${$('#sOld').textContent}, the brain flags ${$('#sBrain').textContent}`)}}
 
 /* one file */
 async function pick(p){S.sel=p;S.shown=false;S.fi=-1;S.vi=-1;S.job=null;S.hl=null;list();if(!S.res[p]){$('#dName').textContent=nice(p);$('#code').replaceChildren(h('div','empty','Checking…'));await check(p)}if(S.sel===p){refresh();show();schedule(p)}}

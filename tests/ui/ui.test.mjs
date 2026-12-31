@@ -122,6 +122,23 @@ group('notices', (t) => {
     assert.equal(await t.page.locator('.frow').count(), 403);
     assert.equal(await t.page.locator('.frow', { hasText: 'checking' }).count(), 0, 'the added files are checked too');
   });
+
+  it('do not cost a redraw of the whole list for every checked file', async () => {
+    await t.page.addInitScript(() => {
+      window.draws = 0;
+      const draw = Element.prototype.replaceChildren;
+      Element.prototype.replaceChildren = function (...nodes) {
+        if (this.id === 'files') window.draws++;
+        return draw.apply(this, nodes);
+      };
+    });
+    const start = Date.now();
+    await t.page.reload();
+    await t.page.waitForFunction(() => document.querySelector('#prog').hidden && document.querySelector('#sF').textContent !== '0');
+    const most = 10 + (Date.now() - start) / 250;
+    const draws = await t.page.evaluate(() => window.draws);
+    assert.ok(draws > 0 && draws <= most, `the list was drawn ${draws} times, at most ${Math.floor(most)} expected`);
+  });
 }, {
   files: {
     '.pipecheckerrc.yml': 'rules:\n  PC999: error\n',

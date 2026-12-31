@@ -73,6 +73,8 @@ schema, and places where PipeChecker left something out without saying so. These
 - PC028 said that an existing `./file` or `/file` is missing. Local includes are now looked up from the root of the
   repository and from the folder of the CI file. `include:` with a single mapping is read too.
 - The dashboard went on with a save when the backup could not be made.
+- The dashboard drew the whole file list again after every checked file. With 400 files on a slow computer that took
+  most of the time (40 seconds in a test with a slowed processor, now about 2).
 - `--watch FILE` watches the folder of the file, so it goes on after an editor replaces the file.
 - The README said that the dashboard's Apply fix keeps a copy. The dashboard has no such button any more.
 
