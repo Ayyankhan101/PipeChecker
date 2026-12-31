@@ -35,6 +35,12 @@ fn usage_error(msg: impl std::fmt::Display) -> ! {
     process::exit(2)
 }
 
+/// Print the report. When that fails the run has no result, so it stops with exit code 2.
+fn emit(reports: &[FileReport], multi: bool, style: &Style, elapsed: Duration) {
+    report::emit(reports, multi, style, elapsed)
+        .unwrap_or_else(|e| usage_error(format!("cannot write the report: {e}")));
+}
+
 fn init_from_template(template: Option<String>, force: bool) {
     let tmpl = template.unwrap_or_else(|| {
         eprintln!("Please specify a template: --init --template <node|rust|docker|gitlab-node|python|go|java|circleci>");
@@ -784,7 +790,7 @@ fn main() {
         if style.format == Format::Text {
             println!("{}", plan.nothing_to_do);
         } else {
-            report::emit(&[], true, &style, Duration::ZERO);
+            emit(&[], true, &style, Duration::ZERO);
         }
         return;
     }
@@ -813,7 +819,7 @@ fn main() {
         process::exit(1);
     }
 
-    report::emit(&reports, plan.multi, &style, started.elapsed());
+    emit(&reports, plan.multi, &style, started.elapsed());
 
     if cli.verbose && !plan.multi {
         if let Some(r) = reports.first() {
@@ -907,7 +913,7 @@ fn watch_mode(cli: &Cli) {
         if reports.is_empty() && !plan.nothing_to_do.is_empty() {
             println!("{}", plan.nothing_to_do);
         } else {
-            report::emit(&reports, plan.multi, &style, started.elapsed());
+            emit(&reports, plan.multi, &style, started.elapsed());
         }
     };
 

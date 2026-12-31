@@ -1635,9 +1635,54 @@ fn json_and_sarif_never_mention_the_hidden_notes() {
     for format in ["json", "sarif"] {
         let o = p.run(&["--all", "--format", format]);
         // the whole of stdout is one document, and the notes are in it (JSON and SARIF always carry Info)
-        let _ = json(&o);
-        assert_eq!(out(&o).matches("PC011").count(), 3, "{format}");
+        let doc = json(&o);
+        let notes = if format == "json" {
+            out(&o).matches("PC011").count()
+        } else {
+            // the rule list names PC011 too, so count the results
+            let results = doc["runs"][0]["results"].as_array().unwrap();
+            results.iter().filter(|r| r["ruleId"] == "PC011").count()
+        };
+        assert_eq!(notes, 3, "{format}");
         assert!(!out(&o).contains("not shown"), "{format}");
         assert!(!err(&o).contains("not shown"), "{format}: {}", err(&o));
+    }
+}
+
+/// A report that could not be written is not a report, and must not look like a panic either.
+#[cfg(unix)]
+#[test]
+fn a_report_nobody_reads_is_an_error_and_not_a_panic() {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+    let p = folder_with_notes();
+    let nothing = Proj::new();
+    nothing.repo("master");
+    for (project, args) in [
+        (&p, vec!["--all", "--format", "sarif"]),
+        (&p, vec!["--all", "--format", "json"]),
+        (&p, vec!["--all", "--format", "github", "--verbose"]),
+        (&p, vec!["--all"]),
+        (&p, vec![".github/workflows/one.yml"]),
+        (&nothing, vec!["--diff", "--format", "sarif"]),
+    ] {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        drop(ours);
+        let o = Command::new(BIN)
+            .args(&args)
+            .current_dir(&project.dir)
+            .stdout(OwnedFd::from(theirs))
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+            .wait_with_output()
+            .unwrap();
+        let stderr = err(&o);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {stderr}");
+        assert!(
+            stderr.contains("pipechecker: cannot write the report: "),
+            "{args:?}: {stderr}"
+        );
+        assert!(!stderr.contains("panicked"), "{args:?}: {stderr}");
     }
 }
