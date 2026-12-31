@@ -56,9 +56,10 @@ svg.ic{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;str
 .sh{padding:12px 14px;display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line)}
 .sh input{flex:1;min-width:0;background:var(--code);border:1px solid var(--line);border-radius:calc(var(--r) - 4px);padding:.35em .6em}
 .chipbtn{background:none;border:1px solid var(--line);border-radius:999px;padding:.2em .7em;cursor:pointer;white-space:nowrap;color:var(--muted)}
-.note{max-height:9.5em;overflow:auto;padding:8px 14px;border-bottom:1px solid var(--line);color:var(--muted);font-size:.85em;overflow-wrap:anywhere}
+.note{max-height:12em;overflow:auto;padding:8px 14px;border-bottom:1px solid var(--line);color:var(--muted);font-size:.85em;overflow-wrap:anywhere}
 .note[hidden]{display:none}
-.note p{margin:.15em 0}
+.note p{margin:.25em 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.note .chipbtn{padding:0 .6em}
 .flist{flex:1;overflow:auto}
 .frow{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;padding:11px 14px;cursor:pointer}
 .frow:hover,.frow[aria-current=true]{background:var(--code)}
@@ -522,9 +523,9 @@ $('#sortBtn').onclick=()=>{S.sort=S.sort==='worst'?'name':'worst';$('#sortBtn').
 let raf=0;const refresh=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;strip();list();if(S.sel&&ok(S.sel)&&!S.shown)show()})};
 
 /* what the list cannot show by itself: settings with a mistake, files that are not listed, files that cannot be read */
-function note(){const n=$('#note'),P=[],num=x=>x.toLocaleString(),line=x=>{const p=h('p','',x);P.push(p);return p};
-  if(S.cfgErr)line('The settings file has a mistake, so these results use the default settings: '+S.cfgErr);
+function note(){const n=$('#note'),P=[],num=x=>x.toLocaleString(),line=x=>{const p=h('p','',x);p.title=x;P.push(p);return p};
   if(S.next){const b=h('button','chipbtn','Load more');b.id='moreBtn';b.onclick=more;line(`Showing ${num(S.seen)} of ${num(S.yaml)} YAML files. `).append(b)}
+  if(S.cfgErr)line('The settings file has a mistake, so these results use the default settings: '+S.cfgErr.replace(S.base+'/',''));
   if(S.cut)line(`The search stopped at ${S.cut}, so files may be missing here.`);
   if(S.bad.length){const k=S.bad.length,first=S.bad.slice(0,3).map(u=>`${u.path} (${u.reason})`).join('; ');
     line(`${num(k)} file${k===1?'':'s'} could not be read: ${first}${k>3?`; and ${num(k-3)} more`:''}`).title=S.bad.slice(0,50).map(u=>u.path).join('\n')}
