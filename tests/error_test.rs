@@ -65,3 +65,11 @@ fn test_result_type_alias() {
 
     assert!(produces_error().is_err());
 }
+
+#[test]
+fn text_that_is_not_yaml_says_where_it_breaks() {
+    let result = audit_content("on: push\njobs: ]", AuditOptions::default());
+    let error = result.unwrap_err();
+    assert!(matches!(error, PipecheckError::YamlError(_)), "{error:?}");
+    assert!(error.to_string().contains("line 2"), "{error}");
+}

@@ -45,9 +45,11 @@ pipechecker --explain PC006      # what a rule means and how to fix it
 pipechecker --ci                 # strict, quiet, JSON: for pipelines
 ```
 
-Output formats (`--format`): `text`, `json`, `sarif`, and `github` (annotations on the pull request). A machine format puts one document on stdout, so you can pipe it. A finding the learned detector decided carries its score: `ml_score` (0 to 1) in JSON, `rank` (0 to 100) and `properties.mlScore` in SARIF. Rule-based findings have none, because they are exact.
+Output formats (`--format`): `text`, `json`, `json-v2`, `sarif`, and `github` (annotations on the pull request). A machine format puts one document on stdout, so you can pipe it. A finding the learned detector decided carries its score: `ml_score` (0 to 1) in JSON, `rank` (0 to 100) and `properties.mlScore` in SARIF. Rule-based findings have none, because they are exact.
 
-Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; info never fails a run), `2` the tool could not do what you asked (broken config, no base branch for `--diff`, unreadable baseline).
+For a program, use `json-v2`: one object, for one file or many. `status` is `complete`, `partial` (some files could not be checked) or `failed` (none could), `errors` lists those files with the reason, and `policyResult` is `pass`, `fail` or `unknown`. Plain `json` leaves a file that could not be checked out of its list and says so only on stderr. Whatever the format, read the exit code too, and in `json-v2` read `status`: a report with no findings is not a clean result when files are missing from it.
+
+Exit code: `0` clean, `1` an error was found (or a warning, with `--strict`; info never fails a run) or a file could not be checked, `2` the tool could not do what you asked (broken config, no base branch for `--diff`, unreadable baseline).
 
 Use `pipechecker artifact-trace WORKFLOW.yml` to investigate where a GitHub Actions workflow declares the upload for a named artifact. [Artifact tracing guide](docs/ARTIFACT_TRACE.md)
 

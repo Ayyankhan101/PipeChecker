@@ -71,7 +71,9 @@ describe('SARIF matches the official schema', () => {
 
   it('for an unreadable file among good ones', () => {
     const files = { '.github/workflows/a.yml': FOUND, '.github/workflows/broken.yml': 'jobs: [' };
-    assert.deepEqual(uris(sarif(files, '--all')), ['.github/workflows/a.yml']);
+    const run = sarif(files, '--all');
+    assert.deepEqual(uris(run), ['.github/workflows/a.yml']);
+    assert.equal(run.invocations[0].toolExecutionNotifications.length, 1);
   });
 
   it('for a name with a space and an accent', () => {

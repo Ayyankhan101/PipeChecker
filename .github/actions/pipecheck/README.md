@@ -29,7 +29,7 @@ If you already use `@main`: PipeChecker 0.7.6 finds that line as PC031, an Info 
 | `path` | `.github/workflows` | File or folder to check |
 | `strict` | `false` | Fail on warnings too |
 | `fail-on-warning` | `false` | Same as `strict` |
-| `format` | `github` | How the findings are shown: `github` (errors and warnings as annotations on the pull request; Info notes only with `--verbose` in `args`), `text`, `json` or `sarif`. A `--format` (or `-f`) in `args` wins |
+| `format` | `github` | How the findings are shown: `github` (errors and warnings as annotations on the pull request; Info notes only with `--verbose` in `args`), `text`, `json`, `json-v2` or `sarif`. A `--format` (or `-f`) in `args` wins |
 | `baseline` | `''` | A baseline file made with `--write-baseline`: fail only on findings that are not in it |
 | `diff` | `false` | Check only files changed in this pull request (check out with `fetch-depth: 0`) |
 | `diff-branch` | `''` | Base branch for `diff`. Empty: the target of the pull request; on a push there is no pull request, so the remote's default branch is used |

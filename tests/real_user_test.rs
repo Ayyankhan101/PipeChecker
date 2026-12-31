@@ -1686,3 +1686,209 @@ fn a_report_nobody_reads_is_an_error_and_not_a_panic() {
         assert!(!stderr.contains("panicked"), "{args:?}: {stderr}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// A scan that could not check every file
+// ---------------------------------------------------------------------------
+
+const BROKEN: &str = "jobs: [";
+
+/// One clean file and one that is not YAML.
+fn half_broken() -> Proj {
+    let p = Proj::new();
+    p.wf("broken.yml", BROKEN);
+    p.wf("clean.yml", CLEAN);
+    p
+}
+
+/// The part of a `json-v2` document that says what was checked.
+fn counts(doc: &serde_json::Value) -> serde_json::Value {
+    let mut counts = doc.clone();
+    let map = counts.as_object_mut().unwrap();
+    for key in ["schema", "tool", "errors", "files"] {
+        map.remove(key).expect(key);
+    }
+    counts
+}
+
+#[test]
+fn a_broken_file_makes_json_v2_partial() {
+    let p = half_broken();
+    let o = p.run(&["--all", "--format", "json-v2"]);
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    let doc = json(&o);
+    assert_eq!(doc["schema"], 2);
+    assert_eq!(doc["tool"], env!("CARGO_PKG_VERSION"));
+    let expected = serde_json::json!({
+        "status": "partial", "policyResult": "unknown",
+        "discovered": 2, "ignored": 0, "selected": 2, "audited": 1, "failed": 1,
+        "findings": 0, "reason": null,
+    });
+    assert_eq!(counts(&doc), expected);
+    assert_eq!(doc["errors"][0]["path"], ".github/workflows/broken.yml");
+    assert_eq!(doc["errors"][0]["kind"], "invalid_yaml");
+    let message = doc["errors"][0]["message"].as_str().unwrap();
+    assert!(message.contains("YAML parsing error"), "{message}");
+    assert_eq!(doc["errors"].as_array().unwrap().len(), 1);
+    // the files are the objects of `--format json`
+    assert_eq!(doc["files"], json(&p.run(&["--all", "--format", "json"])));
+}
+
+#[test]
+fn json_v2_says_how_the_check_ended() {
+    let p = Proj::new();
+    p.wf("a.yml", WARN_ONLY);
+    let result = |args: &[&str]| {
+        let o = p.run(args);
+        let doc = json(&o);
+        assert_eq!(doc["status"], "complete");
+        (
+            o.status.code(),
+            doc["policyResult"].as_str().unwrap().to_string(),
+        )
+    };
+    let args = ["--all", "--format", "json-v2"];
+    assert_eq!(result(&args), (Some(0), "pass".into()));
+    let strict = ["--all", "--format", "json-v2", "--strict"];
+    assert_eq!(result(&strict), (Some(1), "fail".into()));
+    p.wf("bad.yml", BAD);
+    assert_eq!(result(&args), (Some(1), "fail".into()));
+    // a finding that fails the run is known even when another file could not be read
+    p.wf("broken.yml", BROKEN);
+    let doc = json(&p.run(&args));
+    assert_eq!(doc["status"], "partial");
+    assert_eq!(doc["policyResult"], "fail");
+    // one file gives the same kind of document
+    let one = json(&p.run(&[".github/workflows/bad.yml", "--format", "json-v2"]));
+    assert_eq!(one["files"].as_array().unwrap().len(), 1);
+    assert_eq!(one["findings"], 1);
+}
+
+#[test]
+fn json_v1_is_unchanged_by_a_broken_file() {
+    let p = half_broken();
+    let o = p.run(&["--all", "--format", "json"]);
+    assert_eq!(o.status.code(), Some(1));
+    let doc = json(&o);
+    assert_eq!(doc.as_array().unwrap().len(), 1);
+    assert_eq!(doc[0]["file"], ".github/workflows/clean.yml");
+    assert!(err(&o).contains("Error auditing .github/workflows/broken.yml: "));
+}
+
+#[test]
+fn an_empty_diff_gives_a_reason() {
+    let p = Proj::new();
+    p.repo("master");
+    let o = p.run(&["--diff", "--format", "json-v2"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let expected = serde_json::json!({
+        "status": "complete", "policyResult": "pass",
+        "discovered": 0, "ignored": 0, "selected": 0, "audited": 0, "failed": 0,
+        "findings": 0, "reason": "No workflow files changed since master",
+    });
+    assert_eq!(counts(&json(&o)), expected);
+}
+
+#[test]
+fn selected_equals_audited_plus_failed() {
+    let p = half_broken();
+    p.wf("old.yml", BAD);
+    p.write(".pipecheckerrc.yml", "ignore:\n  - old.yml\n");
+    let doc = json(&p.run(&["--all", "--format", "json-v2"]));
+    assert_eq!(doc["discovered"], 3);
+    assert_eq!(doc["ignored"], 1);
+    assert_eq!(doc["selected"], 2);
+    assert_eq!(doc["audited"], 1);
+    assert_eq!(doc["failed"], 1);
+    p.write(".pipecheckerrc.yml", "ignore:\n  - \"*.yml\"\n");
+    let o = p.run(&["--all", "--format", "json-v2"]);
+    assert_eq!(o.status.code(), Some(0));
+    let doc = json(&o);
+    assert_eq!(doc["ignored"], 3);
+    assert_eq!(doc["selected"], 0);
+    assert_eq!(doc["status"], "complete");
+    assert_eq!(
+        doc["reason"],
+        "Every workflow file is ignored by the settings"
+    );
+}
+
+#[test]
+fn a_single_broken_file_gives_a_json_v2_document() {
+    let p = half_broken();
+    let file = ".github/workflows/broken.yml";
+    let o = p.run(&[file, "--format", "json-v2"]);
+    assert_eq!(o.status.code(), Some(1));
+    let doc = json(&o);
+    assert_eq!(doc["status"], "failed");
+    assert_eq!(doc["policyResult"], "unknown");
+    assert_eq!(doc["files"], serde_json::json!([]));
+    let missing = json(&p.run(&["nope.yml", "--format", "json-v2"]));
+    assert_eq!(missing["errors"][0]["kind"], "unreadable");
+    p.write("notes.yml", "title: hello\n");
+    let other = json(&p.run(&["notes.yml", "--format", "json-v2"]));
+    assert_eq!(other["errors"][0]["kind"], "unknown_provider");
+    // version 1 has no way to say it, and still prints nothing
+    let o = p.run(&[file, "--format", "json"]);
+    assert_eq!((o.status.code(), out(&o)), (Some(1), String::new()));
+}
+
+/// An empty but valid SARIF file, uploaded, closes every code-scanning alert the repository has.
+#[test]
+fn sarif_prints_nothing_when_no_file_could_be_checked() {
+    let p = Proj::new();
+    p.wf("a.yml", BROKEN);
+    p.wf("b.yml", BROKEN);
+    for target in ["--all", ".github/workflows/a.yml"] {
+        let o = p.run(&[target, "--format", "sarif"]);
+        assert_eq!((o.status.code(), out(&o)), (Some(1), String::new()));
+        assert!(err(&o).contains("Error auditing"), "{}", err(&o));
+    }
+}
+
+#[test]
+fn sarif_says_which_file_could_not_be_checked() {
+    let p = half_broken();
+    let doc = json(&p.run(&["--all", "--format", "sarif"]));
+    let run = &doc["runs"][0]["invocations"][0];
+    assert_eq!(run["executionSuccessful"], false);
+    let notes = run["toolExecutionNotifications"].as_array().unwrap();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0]["level"], "error");
+    let text = notes[0]["message"]["text"].as_str().unwrap();
+    assert!(text.contains("YAML parsing error"), "{text}");
+    assert_eq!(
+        notes[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        ".github/workflows/broken.yml"
+    );
+    let clean = json(&p.run(&[".github/workflows/clean.yml", "--format", "sarif"]));
+    assert_eq!(
+        clean["runs"][0]["invocations"],
+        serde_json::json!([{ "executionSuccessful": true, "toolExecutionNotifications": [] }])
+    );
+}
+
+#[test]
+fn the_text_report_says_partial() {
+    let p = half_broken();
+    let line = "⚠️  1 of 2 files could not be checked. This result is partial.";
+    let text = out(&p.run(&["--all"]));
+    let (_, after) = text.split_once("Total: ").expect("a total");
+    assert!(after.contains(line), "{text}");
+    assert!(out(&p.run(&["--all", "--quiet"])).contains(line));
+    p.wf("broken.yml", CLEAN);
+    assert!(!out(&p.run(&["--all"])).contains("could not be checked"));
+}
+
+#[test]
+fn github_format_annotates_the_broken_file() {
+    let p = half_broken();
+    let file = ".github/workflows/broken.yml";
+    let start = format!("::error file={file},title=Not checked::YAML parsing error");
+    for target in ["--all", file] {
+        let o = p.run(&[target, "--format", "github"]);
+        assert_eq!(o.status.code(), Some(1));
+        assert!(out(&o).starts_with(&start), "{}", out(&o));
+        assert!(err(&o).contains("could not be checked"), "{}", err(&o));
+    }
+}

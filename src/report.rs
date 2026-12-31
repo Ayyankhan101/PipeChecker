@@ -14,6 +14,7 @@ use std::time::Duration;
 pub enum Format {
     Text,
     Json,
+    JsonV2,
     Sarif,
     Github,
 }
@@ -23,10 +24,11 @@ impl Format {
         match s.to_ascii_lowercase().as_str() {
             "text" => Ok(Format::Text),
             "json" => Ok(Format::Json),
+            "json-v2" => Ok(Format::JsonV2),
             "sarif" => Ok(Format::Sarif),
             "github" => Ok(Format::Github),
             other => Err(format!(
-                "unknown output format `{other}` (use text, json, sarif or github)"
+                "unknown output format `{other}` (use text, json, json-v2, sarif or github)"
             )),
         }
     }
@@ -51,8 +53,48 @@ impl FileReport {
     }
 }
 
+/// A file that could not be checked.
+pub struct FailedFile {
+    pub file: String,
+    /// One word for programs, such as `invalid_yaml`.
+    pub kind: &'static str,
+    pub message: String,
+}
+
+/// What a run looked at and what came out of it.
+#[derive(Default)]
+pub struct Scan {
+    pub reports: Vec<FileReport>,
+    pub failed: Vec<FailedFile>,
+    /// Files found or named, the ignored ones included.
+    pub discovered: usize,
+    /// Files that `ignore:` in the settings leaves out.
+    pub ignored: usize,
+    /// Why there was nothing to check, when there was nothing.
+    pub reason: Option<String>,
+}
+
+impl Scan {
+    fn selected(&self) -> usize {
+        self.discovered - self.ignored
+    }
+
+    /// The sentence that says the result does not cover every file, or `None` when it does.
+    fn partial_note(&self) -> Option<String> {
+        (!self.failed.is_empty()).then(|| {
+            format!(
+                "{} of {} files could not be checked. This result is partial.",
+                self.failed.len(),
+                self.selected()
+            )
+        })
+    }
+}
+
 pub struct Style {
     pub format: Format,
+    /// Whether a warning fails the run.
+    pub strict: bool,
     pub quiet: bool,
     pub verbose: bool,
 }
@@ -81,21 +123,18 @@ fn hidden_info_note(reports: &[FileReport], style: &Style) -> Option<String> {
     (hidden > 0).then(|| format!("{hidden} info {notes} not shown. Add --verbose to see them."))
 }
 
-/// Print the reports. `multi` is true for a folder, `--all` or `--diff`, where the answer is a list of files.
+/// Print the result. `multi` is true for a folder, `--all` or `--diff`, where the answer is a list of files.
 ///
 /// An error means that the report is incomplete, for example because the program reading it has stopped.
-pub fn emit(
-    reports: &[FileReport],
-    multi: bool,
-    style: &Style,
-    elapsed: Duration,
-) -> io::Result<()> {
+pub fn emit(scan: &Scan, multi: bool, style: &Style, elapsed: Duration) -> io::Result<()> {
+    let reports = &scan.reports;
     let mut out = BufWriter::new(io::stdout().lock());
     match style.format {
         Format::Json => write_json(&mut out, reports, multi)?,
-        Format::Sarif => write_sarif(&mut out, reports)?,
-        Format::Github => github(&mut out, reports, style)?,
-        Format::Text if multi => text_many(&mut out, reports, style, elapsed)?,
+        Format::JsonV2 => write_json_v2(&mut out, scan, style.strict)?,
+        Format::Sarif => write_sarif(&mut out, scan)?,
+        Format::Github => github(&mut out, scan, style)?,
+        Format::Text if multi => text_many(&mut out, scan, style, elapsed)?,
         Format::Text => {
             if let Some(r) = reports.first() {
                 text_one(&mut out, r, style)?
@@ -131,10 +170,11 @@ fn text_one(out: &mut impl Write, r: &FileReport, style: &Style) -> io::Result<(
 
 fn text_many(
     out: &mut impl Write,
-    reports: &[FileReport],
+    scan: &Scan,
     style: &Style,
     elapsed: Duration,
 ) -> io::Result<()> {
+    let reports = &scan.reports;
     let (mut errors, mut warnings, mut hidden) = (0, 0, 0);
     for r in reports {
         let (e, w) = (r.count(Severity::Error), r.count(Severity::Warning));
@@ -179,6 +219,9 @@ fn text_many(
         warnings,
         reports.len()
     )?;
+    if let Some(note) = scan.partial_note() {
+        writeln!(out, "\u{26a0}\u{fe0f}  {note}")?;
+    }
     if let Some(note) = hidden_info_note(reports, style) {
         writeln!(out, "\u{2139}\u{fe0f}  {note}")?;
     }
@@ -254,6 +297,71 @@ pub fn write_json(out: &mut impl Write, reports: &[FileReport], multi: bool) -> 
     } else {
         serde_json::to_writer_pretty(&mut *out, &file_json(&reports[0]))?;
     }
+    writeln!(out)
+}
+
+/// One object for one file or many, which also says what was checked. `--format json` cannot say it: a file that could
+/// not be read is simply missing there.
+fn write_json_v2(out: &mut impl Write, scan: &Scan, strict: bool) -> io::Result<()> {
+    #[derive(Serialize)]
+    struct FailedJson<'a> {
+        path: &'a str,
+        kind: &'a str,
+        message: &'a str,
+    }
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct ScanJson<'a, E, F> {
+        schema: u8,
+        tool: &'a str,
+        status: &'a str,
+        policy_result: &'a str,
+        discovered: usize,
+        ignored: usize,
+        selected: usize,
+        audited: usize,
+        failed: usize,
+        findings: usize,
+        reason: Option<&'a str>,
+        errors: E,
+        files: F,
+    }
+    let status = if scan.failed.is_empty() {
+        "complete"
+    } else if scan.reports.is_empty() {
+        "failed"
+    } else {
+        "partial"
+    };
+    let policy_result = if failed(&scan.reports, strict) {
+        "fail"
+    } else if status == "complete" {
+        "pass"
+    } else {
+        "unknown"
+    };
+    let document = ScanJson {
+        schema: 2,
+        tool: env!("CARGO_PKG_VERSION"),
+        status,
+        policy_result,
+        discovered: scan.discovered,
+        ignored: scan.ignored,
+        selected: scan.selected(),
+        audited: scan.reports.len(),
+        failed: scan.failed.len(),
+        findings: scan.reports.iter().map(|r| r.result.issues.len()).sum(),
+        reason: scan.reason.as_deref(),
+        errors: Each(|| {
+            scan.failed.iter().map(|f| FailedJson {
+                path: &f.file,
+                kind: f.kind,
+                message: &f.message,
+            })
+        }),
+        files: Each(|| scan.reports.iter().map(file_json)),
+    };
+    serde_json::to_writer_pretty(&mut *out, &document)?;
     writeln!(out)
 }
 
@@ -382,10 +490,24 @@ fn sarif_file(file: &str) -> SarifFile {
     }
 }
 
+fn sarif_location(file: &str, region: Option<SarifRegion>) -> SarifLocation {
+    SarifLocation {
+        physical_location: SarifPlace {
+            artifact_location: sarif_file(file),
+            region,
+        },
+    }
+}
+
 fn sarif_result<'a>(file: &str, issue: &'a Issue) -> SarifResult<'a> {
     let score = issue
         .ml_score
         .map(|score| (f64::from(score) * 10_000.0).round() / 10_000.0);
+    let place = issue.location.as_ref().filter(|loc| loc.line > 0);
+    let region = place.map(|loc| SarifRegion {
+        start_line: loc.line,
+        start_column: loc.column,
+    });
     SarifResult {
         rule_id: issue.rule_code.unwrap_or("PC000"),
         level: match issue.severity {
@@ -394,19 +516,7 @@ fn sarif_result<'a>(file: &str, issue: &'a Issue) -> SarifResult<'a> {
             Severity::Info => "note",
         },
         message: text(message_with_fix(issue)),
-        locations: [SarifLocation {
-            physical_location: SarifPlace {
-                artifact_location: sarif_file(file),
-                region: issue
-                    .location
-                    .as_ref()
-                    .filter(|loc| loc.line > 0)
-                    .map(|loc| SarifRegion {
-                        start_line: loc.line,
-                        start_column: loc.column,
-                    }),
-            },
-        }],
+        locations: [sarif_location(file, region)],
         rank: score.map(|score| score * 100.0),
         properties: score.map(|ml_score| SarifProperties { ml_score }),
     }
@@ -415,7 +525,7 @@ fn sarif_result<'a>(file: &str, issue: &'a Issue) -> SarifResult<'a> {
 /// All files in one SARIF run.
 ///
 /// A suggestion is part of the message: SARIF's own `fixes` must hold the changed text, which a finding does not have.
-pub fn write_sarif(out: &mut impl Write, reports: &[FileReport]) -> io::Result<()> {
+pub fn write_sarif(out: &mut impl Write, scan: &Scan) -> io::Result<()> {
     #[derive(Serialize)]
     struct Log<R> {
         #[serde(rename = "$schema")]
@@ -424,13 +534,26 @@ pub fn write_sarif(out: &mut impl Write, reports: &[FileReport]) -> io::Result<(
         runs: [R; 1],
     }
     #[derive(Serialize)]
-    struct Run<D, R> {
+    struct Run<D, N, R> {
         tool: Tool<D>,
+        invocations: [Invocation<N>; 1],
         results: R,
     }
     #[derive(Serialize)]
     struct Tool<D> {
         driver: D,
+    }
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Invocation<N> {
+        execution_successful: bool,
+        tool_execution_notifications: N,
+    }
+    #[derive(Serialize)]
+    struct Notification<'a> {
+        level: &'static str,
+        message: Text<'a>,
+        locations: [SarifLocation; 1],
     }
     #[derive(Serialize)]
     struct Driver<R> {
@@ -449,9 +572,16 @@ pub fn write_sarif(out: &mut impl Write, reports: &[FileReport]) -> io::Result<(
         })
     });
     let results = Each(|| {
-        reports.iter().flat_map(|r| {
+        scan.reports.iter().flat_map(|r| {
             let issues = r.result.issues.iter();
             issues.map(|issue| sarif_result(&r.file, issue))
+        })
+    });
+    let notifications = Each(|| {
+        scan.failed.iter().map(|f| Notification {
+            level: "error",
+            message: text(f.message.as_str()),
+            locations: [sarif_location(&f.file, None)],
         })
     });
     let log = Log {
@@ -465,6 +595,10 @@ pub fn write_sarif(out: &mut impl Write, reports: &[FileReport]) -> io::Result<(
                     rules,
                 },
             },
+            invocations: [Invocation {
+                execution_successful: scan.failed.is_empty(),
+                tool_execution_notifications: notifications,
+            }],
             results,
         }],
     };
@@ -496,9 +630,16 @@ fn escape_property(s: &str) -> String {
 
 /// `::error file=…,line=…,col=…,title=PC011::message` lines, errors first so that GitHub's cap on
 /// annotations per step never hides an error behind warnings. Info is only annotated with `--verbose`.
-pub fn github_annotations(reports: &[FileReport], verbose: bool, quiet: bool) -> Vec<String> {
+pub fn github_annotations(scan: &Scan, verbose: bool, quiet: bool) -> Vec<String> {
     let mut lines: Vec<(u8, String)> = Vec::new();
-    for r in reports {
+    for f in &scan.failed {
+        let (file, message) = (escape_property(&f.file), escape_message(&f.message));
+        lines.push((
+            0,
+            format!("::error file={file},title=Not checked::{message}"),
+        ));
+    }
+    for r in &scan.reports {
         for issue in &r.result.issues {
             let (rank, level) = match issue.severity {
                 Severity::Error => (0, "error"),
@@ -526,8 +667,9 @@ pub fn github_annotations(reports: &[FileReport], verbose: bool, quiet: bool) ->
     lines.into_iter().map(|(_, l)| l).collect()
 }
 
-fn github(out: &mut impl Write, reports: &[FileReport], style: &Style) -> io::Result<()> {
-    for line in github_annotations(reports, style.verbose, style.quiet) {
+fn github(out: &mut impl Write, scan: &Scan, style: &Style) -> io::Result<()> {
+    let reports = &scan.reports;
+    for line in github_annotations(scan, style.verbose, style.quiet) {
         writeln!(out, "{line}")?;
     }
     // the summary on stderr comes after them
@@ -538,6 +680,9 @@ fn github(out: &mut impl Write, reports: &[FileReport], style: &Style) -> io::Re
         "pipechecker: {errors} errors, {warnings} warnings across {} files",
         reports.len()
     );
+    if let Some(note) = scan.partial_note() {
+        eprintln!("pipechecker: {note}");
+    }
     if let Some(note) = hidden_info_note(reports, style) {
         eprintln!("pipechecker: {note}");
     }
@@ -564,9 +709,17 @@ mod tests {
         }
     }
 
-    fn sarif(reports: &[FileReport]) -> serde_json::Value {
+    fn scan(reports: Vec<FileReport>) -> Scan {
+        Scan {
+            discovered: reports.len(),
+            reports,
+            ..Scan::default()
+        }
+    }
+
+    fn sarif(reports: Vec<FileReport>) -> serde_json::Value {
         let mut out = Vec::new();
-        write_sarif(&mut out, reports).unwrap();
+        write_sarif(&mut out, &scan(reports)).unwrap();
         serde_json::from_slice(&out).unwrap()
     }
 
@@ -578,7 +731,7 @@ mod tests {
 
     #[test]
     fn sarif_empty() {
-        let v = sarif(&[report("ci.yml", vec![])]);
+        let v = sarif(vec![report("ci.yml", vec![])]);
         assert_eq!(v["version"], "2.1.0");
         assert_eq!(v["runs"][0]["results"], serde_json::json!([]));
     }
@@ -594,7 +747,7 @@ mod tests {
             Some("fix it".to_string()),
             "PC001",
         );
-        let v = sarif(&[report("ci.yml", vec![issue])]);
+        let v = sarif(vec![report("ci.yml", vec![issue])]);
         let r = &v["runs"][0]["results"][0];
         assert_eq!(r["ruleId"], "PC001");
         assert_eq!(r["level"], "error");
@@ -613,7 +766,7 @@ mod tests {
 
     #[test]
     fn sarif_lists_every_rule() {
-        let v = sarif(&[]);
+        let v = sarif(vec![]);
         let rules = v["runs"][0]["tool"]["driver"]["rules"].as_array().unwrap();
         assert_eq!(rules.len(), pipechecker::rules::RULES.len());
         for (listed, rule) in rules.iter().zip(pipechecker::rules::RULES) {
@@ -636,7 +789,7 @@ mod tests {
     fn sarif_file_names_are_valid_uris() {
         let place = |file: &str| {
             let issue = Issue::with_code(Severity::Error, "x", None, "PC001");
-            let v = sarif(&[report(file, vec![issue])]);
+            let v = sarif(vec![report(file, vec![issue])]);
             v["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]
                 .clone()
         };
@@ -659,7 +812,7 @@ mod tests {
     #[test]
     fn sarif_leaves_out_a_column_it_does_not_know() {
         let issue = Issue::for_job_with_code(Severity::Error, "x", "j", 4, 0, None, "PC001");
-        let v = sarif(&[report("a.yml", vec![issue])]);
+        let v = sarif(vec![report("a.yml", vec![issue])]);
         assert_eq!(
             v["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"],
             serde_json::json!({ "startLine": 4 })
@@ -690,7 +843,7 @@ mod tests {
         );
         assert!(json["issues"][1].get("ml_score").is_none(), "{json}");
 
-        let v = sarif(&reports);
+        let v = sarif(reports.into());
         let results = &v["runs"][0]["results"];
         let rank = results[0]["rank"].as_f64().unwrap();
         assert!(
@@ -703,7 +856,7 @@ mod tests {
 
     #[test]
     fn sarif_levels_and_missing_pieces() {
-        let v = sarif(&[report(
+        let v = sarif(vec![report(
             "a.yml",
             vec![
                 Issue::for_job_with_code(Severity::Warning, "w", "j", 5, 1, None, "PC009"),
@@ -733,7 +886,7 @@ mod tests {
             "b.yml",
             vec![Issue::with_code(Severity::Error, "y", None, "PC001")],
         );
-        let v = sarif(&[a, b]);
+        let v = sarif(vec![a, b]);
         assert_eq!(v["runs"].as_array().unwrap().len(), 1);
         assert_eq!(v["runs"][0]["results"].as_array().unwrap().len(), 2);
     }
@@ -784,7 +937,7 @@ mod tests {
         );
         let issue_e = Issue::for_job_with_code(Severity::Error, "boom", "b", 9, 1, None, "PC004");
         let lines = github_annotations(
-            &[report("dir,x/a:b.yml", vec![issue_w, issue_e])],
+            &scan(vec![report("dir,x/a:b.yml", vec![issue_w, issue_e])]),
             false,
             false,
         );
@@ -800,30 +953,22 @@ mod tests {
 
     #[test]
     fn annotations_skip_info_unless_verbose_and_warnings_when_quiet() {
-        let r = report(
+        let one = scan(vec![report(
             "a.yml",
             vec![
                 Issue::with_code(Severity::Info, "i", None, "PC007"),
                 Issue::with_code(Severity::Warning, "w", None, "PC011"),
             ],
-        );
-        assert_eq!(
-            github_annotations(std::slice::from_ref(&r), false, false).len(),
-            1
-        );
-        assert_eq!(
-            github_annotations(std::slice::from_ref(&r), true, false).len(),
-            2
-        );
-        assert_eq!(
-            github_annotations(std::slice::from_ref(&r), true, true).len(),
-            0
-        );
+        )]);
+        assert_eq!(github_annotations(&one, false, false).len(), 1);
+        assert_eq!(github_annotations(&one, true, false).len(), 2);
+        assert_eq!(github_annotations(&one, true, true).len(), 0);
     }
 
     fn style(verbose: bool, quiet: bool) -> Style {
         Style {
             format: Format::Text,
+            strict: false,
             quiet,
             verbose,
         }

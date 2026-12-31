@@ -11,7 +11,7 @@ inputs:
     required: false
     default: '.github/workflows'
   format:
-    description: 'Output: github (annotations on the pull request), text, json or sarif'
+    description: 'Output: github (annotations on the pull request), text, json, json-v2 or sarif'
     required: false
     default: 'github'
   baseline:
