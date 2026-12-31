@@ -55,6 +55,12 @@ proptest = "1.4"
 # Measured on 0.7.5 (macOS, arm64): without strip 12,359,744 bytes, with strip 11,081,920 (-10.3%),
 # with strip, thin LTO and one codegen unit 9,224,064 (-16.8% more). A run over 80 sample workflow files took
 # about 167 ms in all three, and the slowest reading with thin LTO was 4.1% above the build without strip or LTO.
+# Full debug data in some 50 test programs, and the incremental cache, grew target/ to over 25 GB. This keeps the file and
+# line in a backtrace. For a debugger session: CARGO_PROFILE_DEV_DEBUG=full cargo build
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
 [profile.release]
 strip = true
 lto = "thin"
