@@ -65,7 +65,7 @@ fn the_code_lists_are_built_from_the_table() {
 
 #[test]
 fn the_known_codes_text_is_built_from_the_table() {
-    assert_eq!(known_codes_text(), "PC001 to PC032, without PC024");
+    assert_eq!(known_codes_text(), "PC001 to PC034, without PC024");
 }
 
 #[test]
@@ -140,6 +140,7 @@ fn the_checks_are_listed_in_order() {
             "concurrency",
             "artifacts",
             "injection",
+            "expressions",
             "credentials",
             "matrix",
             "pinning",
@@ -150,7 +151,7 @@ fn the_checks_are_listed_in_order() {
 }
 
 #[test]
-fn only_four_checks_are_tied_to_a_provider() {
+fn only_five_checks_are_tied_to_a_provider() {
     let tied: Vec<(&str, &[Provider])> = CHECKS
         .iter()
         .filter(|c| !c.providers.is_empty())
@@ -161,6 +162,7 @@ fn only_four_checks_are_tied_to_a_provider() {
         [
             ("include", &[Provider::GitLabCI][..]),
             ("injection", &[Provider::GitHubActions][..]),
+            ("expressions", &[Provider::GitHubActions][..]),
             ("credentials", &[Provider::GitHubActions][..]),
             ("matrix", &[Provider::GitHubActions][..]),
         ]
@@ -307,7 +309,7 @@ fn retired_codes() -> Vec<String> {
 #[test]
 fn the_short_range_text_is_pinned_and_follows_the_table() {
     // the exact text `--explain` has always printed for a code that does not exist
-    assert_eq!(known_codes_short(), "PC001-PC032 (PC024 is retired)");
+    assert_eq!(known_codes_short(), "PC001-PC034 (PC024 is retired)");
 
     // and it is built from the table: every code the table skips is named, no other code is
     let retired = retired_codes();

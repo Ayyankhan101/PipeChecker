@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.9] - 2027-01-01
+
+Two new checks for GitHub Actions, for mistakes that GitHub does not report, and one piece of wrong advice removed. On
+3,412 public GitHub workflows, the files with at least one warning or error go from 1,110 (33%) to 1,091 (32%).
+
+**Louder.** These are new warnings. No baseline has them yet, so they can fail a check with `--strict`. The pre-commit
+hook runs with `--strict` on all workflows, so one finding in any of them stops the commit.
+
+- PC033: an expression reads `steps.x`, `needs.x` or `inputs.x`, and there is no such step, needed job or input. GitHub
+  puts an empty value there and says nothing. Found in 10 of the 3,412 workflows, and in 9 of 1,416 others that were not
+  used to design it; every finding was read by hand. Names chosen while the workflow runs (`steps[matrix.id]`) and
+  `matrix.x` are not checked.
+- PC034: an `if:` with text outside its `${{ }}`, such as `if: ${{ a }} || ${{ b }}`, is always true. Found in 1 and 2
+  files of the same two sets.
+- PC026 also reports a job or step key that is one letter away from a real one, such as `timeout-minute:`. GitHub does
+  not run such a file. No key in the 4,828 workflows sets it off.
+
+To turn a rule off, set `PC033: off` or `PC034: off` under `rules:` in `.pipecheckerrc.yml`. 0.4.10 to 0.7.8 refuse a
+config file that names these two codes (exit code 2, unknown rule code). If an older copy reads the same file (an Action
+on an older tag, a cargo or npm copy, the git hook), update that copy first, or silence the one finding with
+`# pipechecker: ignore PC033`, which older versions accept.
+
+**Quieter**
+
+- PC010 no longer says that an image has no tag when its name ends in an expression, such as `${{ matrix.image }}`: the
+  value can hold the tag. That was 52 of its 128 findings.
+
+GitHub's documentation says that a job can read only the jobs in its own `needs:`. Real runs show that an `if:` can also
+read the jobs that those jobs need. PC033 accepts both, in every expression. So if GitHub does give an empty value for
+such a job in a `run:` or `env:`, PC033 does not report it.
+
+Nothing changes for GitLab CI and CircleCI files. The Rust library gains the two rule codes and the module
+`auditors::expressions`; no function in it changes its signature. The title of PC026 is now "Unknown key".
+
+### Changed
+- This repository's own `retry.yml` no longer restarts a run that a newer run replaced. The two runs cancelled each
+  other.
+
 ## [0.7.8] - 2027-01-01
 
 PipeChecker 0.7.7 gave wrong advice on new GitHub Actions syntax, and one rule ignored a choice the author had made. On

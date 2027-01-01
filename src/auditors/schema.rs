@@ -8,7 +8,9 @@
 //! - Known keyword validation
 //! - Type checking for common fields
 
+use super::expressions::steps_of;
 use crate::error::Result;
+use crate::lines;
 use crate::models::{rule_codes, Issue, Pipeline, Severity};
 use serde_yaml::Value;
 use std::collections::HashSet;
@@ -60,10 +62,80 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     Ok(issues)
 }
 
+/// The keys GitHub's workflow syntax page lists for a job.
+const JOB_KEYS: &[&str] = &[
+    "name",
+    "permissions",
+    "needs",
+    "if",
+    "runs-on",
+    "snapshot",
+    "environment",
+    "concurrency",
+    "cache-mode",
+    "outputs",
+    "env",
+    "defaults",
+    "steps",
+    "timeout-minutes",
+    "strategy",
+    "continue-on-error",
+    "container",
+    "services",
+    "uses",
+    "with",
+    "secrets",
+];
+
+/// The keys GitHub's workflow syntax page lists for a step.
+const STEP_KEYS: &[&str] = &[
+    "id",
+    "if",
+    "name",
+    "uses",
+    "run",
+    "working-directory",
+    "shell",
+    "with",
+    "env",
+    "continue-on-error",
+    "timeout-minutes",
+    "background",
+    "wait",
+    "wait-all",
+    "cancel",
+    "parallel",
+];
+
+/// Whether one letter added, removed or changed turns `a` into `b`.
+fn one_letter_away(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let same = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[same..], &b[same..]);
+    match (a.len(), b.len()) {
+        (x, y) if x == y => x > 0 && a[1..] == b[1..],
+        (x, y) if x == y + 1 => a[1..] == *b,
+        (x, y) if x + 1 == y => *a == b[1..],
+        _ => false,
+    }
+}
+
+/// Every key of `map` that is not in `known` but one letter away from a key that is, with that key. Any other unknown
+/// key is left alone: GitHub adds keys, and a new one is not a mistake.
+fn misspelled<'a>(
+    map: &'a serde_yaml::Mapping,
+    known: &'static [&'static str],
+) -> impl Iterator<Item = (&'a str, &'static str)> {
+    map.keys()
+        .filter_map(|key| key.as_str())
+        .filter(|key| !known.iter().any(|k| k.eq_ignore_ascii_case(key)))
+        .filter_map(|key| Some((key, *known.iter().find(|k| one_letter_away(key, k))?)))
+}
+
 /// Validate GitHub Actions structure
 fn validate_github_actions(
     mapping: &serde_yaml::Mapping,
-    _pipeline: &Pipeline,
+    pipeline: &Pipeline,
 ) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
 
@@ -137,6 +209,34 @@ fn validate_github_actions(
                                 Some("Use 'job-name' or ['job1', 'job2']".to_string()),
                                 rule_codes::INVALID_YAML,
                             ));
+                        }
+                    }
+
+                    let mut report = |what: &str, key: &str, meant: &str, at: (usize, usize)| {
+                        issues.push(Issue::for_job_with_code(
+                            Severity::Warning,
+                            &format!(
+                                "Job '{job_name}' has {what} '{key}': did you mean '{meant}'?"
+                            ),
+                            job_name,
+                            at.0,
+                            at.1,
+                            Some(
+                                "GitHub does not run a workflow that has a key it does not know."
+                                    .to_string(),
+                            ),
+                            rule_codes::UNKNOWN_KEY,
+                        ));
+                    };
+                    for (key, meant) in misspelled(job_map, JOB_KEYS) {
+                        let at = lines::job_key(&pipeline.source, job_name, key)
+                            .unwrap_or_else(|| pipeline.find_job_line(job_name, key));
+                        report("an unknown key", key, meant, at);
+                    }
+                    for step in steps_of(job_val) {
+                        for (key, meant) in misspelled(step.keys, STEP_KEYS) {
+                            let at = step.line(pipeline, job_name, key);
+                            report("a step with an unknown key", key, meant, at);
                         }
                     }
                 } else {

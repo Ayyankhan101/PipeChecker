@@ -2,6 +2,9 @@ name: Retry runner-queue cancellations
 
 # GitHub sometimes cancels a job that waited too long for a (macOS) runner. When that is the ONLY problem in a run
 # (some jobs succeeded, none failed, at least one was cancelled), re-run just the cancelled jobs, at most twice.
+# A run that a newer run replaced is left alone: it was cancelled on purpose (`cancel-in-progress`), and re-running it
+# would cancel the newer one. CI and macOS group their runs by `github.ref`: the runs of a pull request are one group,
+# and all other runs of a branch are another.
 # This workflow never checks out or runs code from the run it looks at.
 on:
   workflow_run:
@@ -23,8 +26,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
         run: |
           set -euo pipefail
+          newer=$(gh run list --workflow "$WORKFLOW_ID" --branch "$BRANCH" --limit 50 --json number,event \
+            -q "[.[] | select(.number > $RUN_NUMBER and (.event == \"pull_request\") == (env.EVENT == \"pull_request\"))] | length")
+          if [ "$newer" -gt 0 ]; then
+            echo "a newer run replaced this one, leaving it alone"
+            exit 0
+          fi
           count() { gh run view "$RUN_ID" --json jobs -q "[.jobs[] | select(.conclusion == \"$1\")] | length"; }
           ok=$(count success); failed=$(count failure); cancelled=$(count cancelled)
           echo "succeeded=$ok failed=$failed cancelled=$cancelled"

@@ -91,6 +91,8 @@ pub mod rule_codes {
     pub const CHECKOUT_CREDENTIALS: &str = "PC030";
     pub const MOVING_ACTION_REF: &str = "PC031";
     pub const ACTION_NOT_SHA: &str = "PC032";
+    pub const UNKNOWN_NAME: &str = "PC033";
+    pub const ALWAYS_TRUE_CONDITION: &str = "PC034";
 
     /// Every code a finding can carry (PC024 was retired and is not reused). Config checks against this.
     /// Built from [`crate::rules::RULES`], the one list of rules.

@@ -221,11 +221,13 @@ const TABLE: &[(&str, &str, &str)] = &[
         ),
         (
             rule_codes::UNKNOWN_KEY,
-            "Unknown top-level key",
+            "Unknown key",
             "The file has a top-level key this CI system does not define. It is usually a typo \
              (for example 'job:' instead of 'jobs:') or a setting that was moved. Check the \
              spelling against the provider's documentation. Keys that start with '.' are treated as \
-             hidden templates and are not reported.",
+             hidden templates and are not reported. In GitHub Actions the keys of jobs and steps are \
+             checked too, but only a key that is one letter away from a real one is reported, such as \
+             'timeout-minute:'. That is a warning, because GitHub refuses to run such a file.",
         ),
         (
             rule_codes::MISSING_KEY,
@@ -292,6 +294,26 @@ const TABLE: &[(&str, &str, &str)] = &[
              somewhere, so the rule is off by default; turn it on with 'PC032: info' under 'rules:' in \
              .pipecheckerrc.yml. An action on a branch that PC031 names, such as '@main', is reported as \
              PC031 instead, never as both.",
+        ),
+        (
+            rule_codes::UNKNOWN_NAME,
+            "Expression reads a name that does not exist",
+            "An expression reads 'steps.<id>', 'needs.<job>' or 'inputs.<name>', and there is no such \
+             name: no step in the job has that id, this job does not need that job (directly, or through a \
+             job it needs), or no trigger declares that input. GitHub does not report it. It puts an \
+             empty value there, so the step runs with a missing tag, path or flag, or a condition \
+             gives the wrong answer. Correct the spelling, add the 'id:', add the job to 'needs:', or declare the \
+             input. Upper and lower case do not matter. Names chosen while the workflow runs \
+             ('steps[matrix.id]') and 'matrix.<name>' are not checked. Turn the rule off with 'PC033: off' under 'rules:' in .pipecheckerrc.yml.",
+        ),
+        (
+            rule_codes::ALWAYS_TRUE_CONDITION,
+            "Condition is always true",
+            "An 'if:' has text outside its '${{ }}', such as 'if: ${{ a }} || ${{ b }}'. GitHub fills \
+             in each '${{ }}' and gets a text, here 'false || false'. A text that is not empty counts \
+             as true, so the condition stops nothing. Put the whole condition inside one pair of \
+             braces ('if: ${{ a || b }}') or leave the braces out ('if: a || b'). Turn the rule off \
+             with 'PC034: off' under 'rules:' in .pipecheckerrc.yml.",
         ),
 ];
 

@@ -148,7 +148,7 @@ pub const RULES: &[RuleInfo] = &[
     },
     RuleInfo {
         code: rule_codes::UNKNOWN_KEY,
-        title: "Unknown top-level key",
+        title: "Unknown key",
         off_by_default: false,
     },
     RuleInfo {
@@ -180,6 +180,16 @@ pub const RULES: &[RuleInfo] = &[
         code: rule_codes::ACTION_NOT_SHA,
         title: "Action not pinned to a full commit",
         off_by_default: true,
+    },
+    RuleInfo {
+        code: rule_codes::UNKNOWN_NAME,
+        title: "Expression reads a name that does not exist",
+        off_by_default: false,
+    },
+    RuleInfo {
+        code: rule_codes::ALWAYS_TRUE_CONDITION,
+        title: "Condition is always true",
+        off_by_default: false,
     },
 ];
 
@@ -230,7 +240,7 @@ pub fn rule(code: &str) -> Option<&'static RuleInfo> {
     RULES.iter().find(|r| r.code == code)
 }
 
-/// The range of codes, for error messages: `PC001 to PC032, without PC024`. Built from [`RULES`], so it
+/// The range of codes, for error messages: `PC001 to PC034, without PC024`. Built from [`RULES`], so it
 /// follows when a rule is added.
 pub fn known_codes_text() -> String {
     let (first, last, missing) = code_range(&CODES);
@@ -242,8 +252,8 @@ pub fn known_codes_text() -> String {
 }
 
 /// The same range in the short form that `--explain` prints for a code that does not exist:
-/// `PC001-PC032 (PC024 is retired)`. Built from [`RULES`], so a newly retired code shows up in it. With more than
-/// one gap it reads `PC024 and PC030 are retired`; with none, just `PC001-PC032`.
+/// `PC001-PC034 (PC024 is retired)`. Built from [`RULES`], so a newly retired code shows up in it. With more than
+/// one gap it reads `PC024 and PC030 are retired`; with none, just `PC001-PC034`.
 pub fn known_codes_short() -> String {
     short_range(&CODES)
 }
