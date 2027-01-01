@@ -115,8 +115,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                 }
 
                 // Check for missing version in action references
-                // Local actions (`./path`) live in the repository and cannot carry a version.
-                let is_local = uses.starts_with("./") || uses.contains("${{");
+                let is_local = in_same_repository(uses) || uses.contains("${{");
                 if !uses.contains('@') && !uses.contains(':') && !is_local {
                     let (line, col) = at();
                     issues.push(Issue::for_job_with_code(
@@ -156,10 +155,15 @@ const MOVING_REFS: &[&str] = &[
     "canary", "next", "edge",
 ];
 
+/// An action or reusable workflow of the same repository, written `./path` or `$/path`. It cannot carry a version.
+pub(crate) fn in_same_repository(uses: &str) -> bool {
+    uses.starts_with("./") || uses.starts_with("$/")
+}
+
 /// Split a `uses:` value at its last `@` into the action's name and its ref. `None` for a value that has no ref to
 /// judge: a local action, a Docker image, an expression, no `@` (PC009 covers that) or an empty ref.
 fn split_ref(uses: &str) -> Option<(&str, &str)> {
-    if uses.starts_with("./") || uses.starts_with("docker://") || uses.contains("${{") {
+    if in_same_repository(uses) || uses.starts_with("docker://") || uses.contains("${{") {
         return None;
     }
     let (name, git_ref) = uses.rsplit_once('@')?;

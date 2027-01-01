@@ -5,6 +5,7 @@
 //! - `save-state` command in run blocks (deprecated, should use $GITHUB_STATE)
 //! - `node:12` to `node:20` container images (end of life)
 //! - Very old action versions (`@v1`, `@v2`) for common actions
+//! - Action versions that GitHub shut down, so a run that uses them fails
 //!
 //! All findings use rule code PC019 with Warning severity.
 
@@ -35,6 +36,19 @@ const COMMON_ACTIONS: &[&str] = &[
     "actions/download-artifact",
     "actions/setup-dotnet",
 ];
+
+/// Actions whose version 3 GitHub shut down for github.com: "attempting to use a version of the actions
+/// after the deprecation date will result in a workflow failure" (30 January 2025). Enterprise Server is not affected.
+/// <https://blog.github.com/changelog/2024-04-16-deprecation-notice-v3-of-the-artifact-actions/>
+const SHUT_DOWN: &[&str] = &["actions/upload-artifact", "actions/download-artifact"];
+
+/// The action's name when `uses` asks for version 3 of a [`SHUT_DOWN`] action, as `@v3` or `@v3.1.3`. The `-node20`
+/// tags are GitHub's builds for Enterprise Server.
+fn shut_down(uses: &str) -> Option<&'static str> {
+    let (name, version) = uses.split_once('@')?;
+    let is_v3 = version == "v3" || (version.starts_with("v3.") && !version.ends_with("-node20"));
+    SHUT_DOWN.iter().copied().find(|a| is_v3 && *a == name)
+}
 
 /// Audit a pipeline for deprecated feature usage
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
@@ -111,6 +125,24 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
 
             // Check for old action versions on common actions
             if let Some(uses) = &step.uses {
+                if let Some(action) = shut_down(uses) {
+                    let (line, col) = pipeline.step_line(&job.id, index, "uses");
+                    issues.push(Issue::for_job_with_code(
+                        Severity::Warning,
+                        &format!(
+                            "Job '{}' uses {}, which GitHub shut down: on github.com a run that uses it fails",
+                            job.id, uses
+                        ),
+                        &job.id,
+                        line,
+                        col,
+                        Some(format!(
+                            "Upgrade to the latest version (e.g. {}). Enterprise Server still runs version 3.",
+                            crate::fix::known_pin(action).unwrap_or(action)
+                        )),
+                        rule_codes::DEPRECATED_ACTION,
+                    ));
+                }
                 for common in COMMON_ACTIONS {
                     if uses.starts_with(common) {
                         for old_ver in OLD_VERSIONS {
@@ -252,6 +284,49 @@ mod tests {
         assert!(issues
             .iter()
             .any(|i| i.message.contains("actions/checkout@v1")));
+    }
+
+    /// The PC019 messages for a job with one step that uses `action`.
+    fn messages_for(action: &str) -> Vec<String> {
+        let source =
+            format!("jobs:\n  build:\n    runs-on: ubuntu\n    steps:\n      - uses: {action}\n");
+        let job = make_job("build", None, Some(action.into()), None);
+        audit(&make_pipeline(&source, vec![job]))
+            .unwrap()
+            .into_iter()
+            .map(|i| i.message)
+            .collect()
+    }
+
+    #[test]
+    fn version_3_of_the_artifact_actions_is_reported_once_as_shut_down() {
+        for action in [
+            "actions/upload-artifact@v3",
+            "actions/download-artifact@v3",
+            "actions/upload-artifact@v3.1.3",
+        ] {
+            let found = messages_for(action);
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(found[0].contains(action), "{found:?}");
+            assert!(found[0].contains("shut down"), "{found:?}");
+        }
+    }
+
+    #[test]
+    fn versions_that_are_not_shut_down_are_not_reported() {
+        for action in [
+            "actions/upload-artifact@v4",
+            "actions/download-artifact@v4",
+            // GitHub's builds of version 3 for Enterprise Server, which the shutdown leaves alone
+            "actions/upload-artifact@v3-node20",
+            "actions/upload-artifact@v3.2.1-node20",
+            "actions/upload-artifact@v30",
+            "actions/cache@v3",
+            "actions/checkout@v3",
+        ] {
+            let found = messages_for(action);
+            assert!(found.is_empty(), "{action}: {found:?}");
+        }
     }
 
     #[test]

@@ -34,8 +34,7 @@ permissions:
   id-token: write
 
 # A deployment that is already running should finish, as GitHub's Pages guidance says, so newer runs queue instead
-# of cancelling it. That is the one case where PC016 (cancel-in-progress) does not apply.
-# pipechecker: ignore-file PC016
+# of cancelling it.
 concurrency:
   group: pages
   cancel-in-progress: false

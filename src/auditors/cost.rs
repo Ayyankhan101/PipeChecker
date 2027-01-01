@@ -54,7 +54,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
             Severity::Info,
             "Workflow is missing a 'concurrency' group — multiple runs may execute simultaneously",
             Some(
-                "Add a concurrency group to cancel outdated runs and save CI minutes:\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true"
+                "Add a concurrency group to cancel outdated runs and save CI minutes:\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\nUse 'false' if a run must finish, such as a deploy."
                     .to_string(),
             ),
             rule_codes::MISSING_CONCURRENCY,

@@ -103,7 +103,7 @@ pub const RULES: &[RuleInfo] = &[
     },
     RuleInfo {
         code: rule_codes::CONCURRENCY_CANCEL_MISSING,
-        title: "Concurrency group missing 'cancel-in-progress'",
+        title: "Concurrency group does not set 'cancel-in-progress'",
         off_by_default: false,
     },
     RuleInfo {
