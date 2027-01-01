@@ -47,7 +47,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                     Some("Pin to a specific image tag for reproducible builds".to_string()),
                     rule_codes::DOCKER_LATEST_TAG,
                 ));
-            } else if !image.contains(':') {
+            } else if has_no_tag(image) {
                 issues.push(Issue::for_job_with_code(
                     Severity::Warning,
                     &format!(
@@ -79,7 +79,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                     Some("Pin to a specific image tag for reproducible builds".to_string()),
                     rule_codes::DOCKER_LATEST_TAG,
                 ));
-            } else if !image.contains(':') {
+            } else if has_no_tag(image) {
                 issues.push(Issue::for_job_with_code(
                     Severity::Warning,
                     &format!(
@@ -147,6 +147,15 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     }
 
     Ok(issues)
+}
+
+/// Whether the file itself shows that an image has no tag. When the last part of its name holds a `${{ }}`, the value
+/// can bring the tag with it, and only GitHub knows that value.
+fn has_no_tag(image: &str) -> bool {
+    let unknown = image
+        .rsplit_once("}}")
+        .is_some_and(|(_, after)| !after.contains('/'));
+    !image.contains(':') && !unknown
 }
 
 /// Refs that name a branch which moves. The ref is compared in lower case.

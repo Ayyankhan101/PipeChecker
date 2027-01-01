@@ -69,6 +69,45 @@ jobs:
     }
 }
 
+/// PC010 findings of a job with this container image and this service image.
+fn image_findings(container: &str, service: &str) -> Vec<String> {
+    let yaml = format!("on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    container: {container}\n    services:\n      db:\n        image: {service}\n    steps:\n      - run: echo hi\n");
+    audit_content(&yaml, AuditOptions::default())
+        .unwrap()
+        .issues
+        .into_iter()
+        .filter(|i| i.rule_code == Some("PC010"))
+        .map(|i| i.message)
+        .collect()
+}
+
+/// The tag can be part of the value, which only GitHub knows.
+#[test]
+fn an_image_whose_name_ends_in_an_expression_is_not_reported_as_untagged() {
+    for image in [
+        "${{ matrix.image }}",
+        "${{ fromJSON(inputs.container) }}",
+        "ghcr.io/owner/${{ matrix.image }}",
+        "node${{ matrix.suffix }}",
+    ] {
+        assert_eq!(
+            image_findings(image, image),
+            Vec::<String>::new(),
+            "{image}"
+        );
+    }
+}
+
+#[test]
+fn an_image_whose_tag_can_be_read_next_to_an_expression_is_still_reported() {
+    for image in [
+        "ghcr.io/x-${{ matrix.v }}:latest",
+        "${{ env.REGISTRY }}/node",
+    ] {
+        assert_eq!(image_findings(image, image).len(), 2, "{image}");
+    }
+}
+
 #[test]
 fn remote_action_without_version_is_still_reported() {
     let yaml = r#"
