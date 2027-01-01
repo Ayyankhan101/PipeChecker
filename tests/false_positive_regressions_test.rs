@@ -211,3 +211,35 @@ fn numeric_and_boolean_env_values_are_plain_text() {
     assert_eq!(get("NODE_VERSION"), "20");
     assert_eq!(get("ENABLED"), "true");
 }
+
+/// The line and the message of every finding of this rule.
+fn findings(yaml: &str, code: &str) -> Vec<(usize, String)> {
+    audit_content(yaml, AuditOptions::default())
+        .unwrap()
+        .issues
+        .into_iter()
+        .filter(|i| i.rule_code == Some(code))
+        .map(|i| (i.location.map_or(0, |l| l.line), i.message))
+        .collect()
+}
+
+#[test]
+fn an_undeclared_variable_is_reported_once_per_step() {
+    let yaml = r#"
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ env.TAG }} ${{ env.SUM }} ${{ env.TAG }}
+      - uses: owner/action@v1
+        with:
+          key: ${{ env.TAG }}
+          path: ${{ env.TAG }}
+"#;
+    let reads = |name: &str| format!("Job 'build' references undeclared env var: {name}");
+    assert_eq!(
+        findings(yaml, "PC008"),
+        [(7, reads("TAG")), (7, reads("SUM")), (9, reads("TAG"))]
+    );
+}
