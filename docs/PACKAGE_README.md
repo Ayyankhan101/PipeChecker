@@ -18,7 +18,7 @@ Prebuilt binaries for Linux, macOS and Windows, each on x64 and ARM64, are on th
 The checks are also a Rust crate. The command-line program, the dashboard, the animated terminal screen and the file watcher sit behind the `app` feature, which is on by default. A project that only wants the checks turns it off and builds just serde, serde_yaml_ng, serde_json, petgraph, thiserror and regex:
 
 ```toml
-pipechecker = { version = "0.7.8", default-features = false }
+pipechecker = { version = "0.7.9", default-features = false }
 ```
 
 ## Use it
@@ -49,7 +49,7 @@ when unsure, original line numbers, and a suggested next step. The bundled class
 
 ## What it checks
 
-31 rules, PC001 to PC032 (PC024 is retired; PC007, PC030 and PC032 are off until you turn them on): pipeline structure, the `needs:` job graph (missing and circular dependencies), hardcoded secrets (PC006, learned), unpinned actions and images, time limits, permissions, caches, artifacts and cost. GitHub Actions has the full set; GitLab CI gets the structure, graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
+33 rules, PC001 to PC034 (PC024 is retired; PC007, PC030 and PC032 are off until you turn them on): pipeline structure, the `needs:` job graph (missing and circular dependencies), names in `${{ }}` that do not exist, hardcoded secrets (PC006, learned), unpinned actions and images, time limits, permissions, caches, artifacts and cost. GitHub Actions has the full set; GitLab CI gets the structure checks (without PC033 and PC034) and the graph, secret and timeout checks, and CircleCI the same without the timeout one. Run `pipechecker --explain PCxxx` for any rule.
 
 ## The learned secret detector
 
