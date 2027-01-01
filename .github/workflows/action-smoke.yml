@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: pc
-        uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.7
+        uses: Ayyankhan101/PipeChecker/.github/actions/pipecheck@v0.7.8
         with:
           path: tests/fixtures/github/valid.yml
       - shell: bash
@@ -32,6 +32,6 @@ jobs:
           VERIFIED: ${{ steps.pc.outputs.verified }}
         run: |
           set -euo pipefail
-          test "$GOT" = "v0.7.7"
+          test "$GOT" = "v0.7.8"
           test "$VERIFIED" = "true"
-          test "$(pipechecker --version)" = "pipechecker 0.7.7"
+          test "$(pipechecker --version)" = "pipechecker 0.7.8"
