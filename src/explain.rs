@@ -151,7 +151,10 @@ const TABLE: &[(&str, &str, &str)] = &[
             "Cache action uses static key without 'hashFiles'",
             "Using actions/cache with a static string key means the cache is never \
              automatically invalidated when your dependencies change. Include \
-             '${{ hashFiles(...) }}' in the key to ensure fresh caches.",
+             '${{ hashFiles(...) }}' in the key to ensure fresh caches. A key is not \
+             reported either when an expression in it reads the output of a step or a job, or a \
+             name whose last part, after a dot, '_' or '-', is a word for a hash (github.sha, \
+             env.TOOL_SHA256).",
         ),
         (
             rule_codes::ARTIFACT_NO_RETENTION,
@@ -185,7 +188,8 @@ const TABLE: &[(&str, &str, &str)] = &[
              multiple runs of the same workflow can execute simultaneously, wasting CI \
              minutes. Add a concurrency group with 'cancel-in-progress: true' to \
              automatically cancel outdated runs, or with 'false' if a run must finish, such as a \
-             deploy.",
+             deploy. A workflow that others only call (workflow_call is its one trigger) is not \
+             reported: the group belongs in the workflow that calls it.",
         ),
         (
             rule_codes::LARGE_MATRIX_NO_FAILFAST,

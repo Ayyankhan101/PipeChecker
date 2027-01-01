@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Four rules reported things that were right, and a file that starts with a byte order mark could not be read. On 3,413
+public GitHub workflows, the findings go from 12,025 to 11,390, and the files with at least one warning or error from
+1,091 (32%) to 1,041 (31%).
+
+**Quieter**
+
+- PC017 accepts a cache key with an expression that reads the output of a step or a job, or a name whose last part, after
+  a dot, `_` or `-`, is a word for a hash, such as `github.sha` or `env.TOOL_SHA256`. It also accepts `hashfiles` in
+  lower case, as GitHub does. That was 311 of its 587 findings. A key with only a version or the name of the runner is
+  still reported.
+- PC011 accepts a `timeout-minutes` that is an expression, a fraction or a number in quotes, such as
+  `${{ matrix.timeout }}`, `7.5` or `'30'`. It said that such a job had no timeout: 71 findings.
+- PC021 leaves out a workflow whose one trigger is `workflow_call`: 243 findings. `github.workflow` is the name of the
+  calling workflow there, so the group that PC021 suggests would be the caller's own.
+- PC008 reports an undeclared variable once per step, not once for every place in the step that reads it.
+
+**Louder.** A file that starts with a byte order mark, which some Windows editors write, was refused as invalid YAML
+("more than one document"). It is now checked, so it can have findings. The same goes for `.pipecheckerrc.yml`. When
+PipeChecker writes the file (`--fix`, or a comment that silences a finding), the mark stays in front.
+
+### Fixed
+- PC033 was slow on a workflow with many jobs that need each other: a chain of 1,000 jobs took 10 seconds and now takes
+  0.3.
+
+No message changes, so a baseline stays valid. In the Rust library no function changes its signature; the `source` of a
+pipeline from `parsers::parse` no longer holds the mark.
+
 ## [0.7.9] - 2027-01-01
 
 Two new checks for GitHub Actions, for mistakes that GitHub does not report, and one piece of wrong advice removed. On
