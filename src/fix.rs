@@ -359,11 +359,14 @@ pub fn fix_content(content: &str) -> FixResult {
     // Build a lookup map for known Docker images
     let docker_map: HashMap<&str, &str> = KNOWN_DOCKER_IMAGES.iter().cloned().collect();
 
-    for line in content.lines() {
+    for written in content.lines() {
+        // a byte order mark in front of the first line stays where it is
+        let line = crate::lines::without_mark(written);
+        let mark = &written[..written.len() - line.len()];
         if let Some(column) = block_column {
             if line.trim().is_empty() || leading_spaces(line) > column {
-                changes.push(line.to_string());
-                lines.push(line.to_string());
+                changes.push(written.to_string());
+                lines.push(written.to_string());
                 continue;
             }
         }
@@ -389,7 +392,7 @@ pub fn fix_content(content: &str) -> FixResult {
                 if let Some(pinned) = action_map.get(uses_value) {
                     // keep the list dash of `- uses:`, or the file stops being valid YAML
                     let dash = if trimmed.starts_with("- ") { "- " } else { "" };
-                    let new_line = format!("{}{}uses: {}", " ".repeat(indent), dash, pinned);
+                    let new_line = format!("{mark}{}{}uses: {}", " ".repeat(indent), dash, pinned);
                     changes.push(new_line.clone());
                     lines.push(new_line);
                     fixed += 1;
@@ -399,8 +402,8 @@ pub fn fix_content(content: &str) -> FixResult {
                     changes.push(format!("  ⚠️  {}", warning));
                     warnings.push(warning);
                     // The line itself stays; `changes` also lists it, after the warning.
-                    changes.push(line.to_string());
-                    lines.push(line.to_string());
+                    changes.push(written.to_string());
+                    lines.push(written.to_string());
                     continue;
                 }
             }
@@ -416,7 +419,7 @@ pub fn fix_content(content: &str) -> FixResult {
                 .trim_matches('"')
                 .trim_matches('\'');
             if let Some(pinned) = docker_map.get(image_val) {
-                let new_line = format!("{}{} {}", " ".repeat(indent), key, pinned);
+                let new_line = format!("{mark}{}{} {}", " ".repeat(indent), key, pinned);
                 changes.push(new_line.clone());
                 lines.push(new_line);
                 fixed += 1;
@@ -424,8 +427,8 @@ pub fn fix_content(content: &str) -> FixResult {
             }
         }
 
-        changes.push(line.to_string());
-        lines.push(line.to_string());
+        changes.push(written.to_string());
+        lines.push(written.to_string());
     }
 
     FixResult {

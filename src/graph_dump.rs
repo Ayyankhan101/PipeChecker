@@ -182,7 +182,7 @@ pub fn dump_graph(content: &str, options: AuditOptions) -> Result<GraphDump> {
         ));
     }
     let result = audit_content(content, options)?;
-    let doc: Value = serde_yaml::from_str(content)?;
+    let doc: Value = serde_yaml::from_str(&pipeline.source)?;
 
     let mut ids: Vec<&str> = pipeline.jobs.iter().map(|j| j.id.as_str()).collect();
     ids.sort_unstable();

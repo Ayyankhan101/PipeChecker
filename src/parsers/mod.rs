@@ -10,6 +10,7 @@ pub mod github;
 pub mod gitlab;
 
 use crate::error::{PipecheckError, Result};
+use crate::lines::without_mark;
 use crate::models::{Pipeline, Provider};
 use serde_yaml::Value;
 
@@ -26,7 +27,7 @@ pub(crate) fn scalar_text(v: &Value) -> String {
 
 /// Detect CI/CD provider from YAML content
 pub fn detect_provider(content: &str) -> Result<Provider> {
-    let yaml: Value = serde_yaml::from_str(content)?;
+    let yaml: Value = serde_yaml::from_str(without_mark(content))?;
 
     if let Some(map) = yaml.as_mapping() {
         // GitHub Actions: 'on' and ('jobs' or 'runs-on')
@@ -80,8 +81,9 @@ pub fn detect_provider(content: &str) -> Result<Provider> {
     }
 }
 
-/// Parse pipeline configuration based on provider
+/// Parse pipeline configuration based on provider. The pipeline's `source` has no byte order mark.
 pub fn parse(content: &str, provider: Provider) -> Result<Pipeline> {
+    let content = without_mark(content);
     match provider {
         Provider::GitHubActions => github::parse(content),
         Provider::GitLabCI => gitlab::parse(content),
