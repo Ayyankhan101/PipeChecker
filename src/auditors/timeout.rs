@@ -14,6 +14,16 @@ use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
 use serde_yaml::Value;
 
+/// Whether a `timeout-minutes` is a number, in quotes or not, or an expression.
+fn is_a_time(value: &Value) -> bool {
+    let number = match value {
+        Value::String(text) if text.contains("${{") => return true,
+        Value::String(text) => text.trim().parse().ok(),
+        other => other.as_f64(),
+    };
+    number.is_some_and(|minutes: f64| minutes.is_finite() && minutes >= 0.0)
+}
+
 /// Audit a pipeline for missing job timeouts
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
@@ -26,7 +36,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let has_a_timeout = |job_id: &str| {
         doc.get("jobs")
             .and_then(|jobs| jobs.get(job_id)?.get("timeout-minutes"))
-            .is_some_and(|timeout| !timeout.is_null())
+            .is_some_and(is_a_time)
     };
 
     for job in &pipeline.jobs {

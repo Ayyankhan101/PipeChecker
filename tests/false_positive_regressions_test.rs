@@ -263,11 +263,17 @@ fn a_timeout_that_is_not_a_whole_number_is_still_a_timeout() {
 }
 
 #[test]
-fn a_job_with_no_timeout_or_an_empty_one_is_reported() {
+fn a_job_with_no_timeout_or_one_that_is_not_a_time_is_reported() {
     for key in [
         "name: no timeout-minutes here",
         "timeout-minutes:",
         "timeout-minutes: null",
+        "timeout-minutes: ''",
+        "timeout-minutes: abc",
+        "timeout-minutes: nan",
+        "timeout-minutes: true",
+        "timeout-minutes: []",
+        "timeout-minutes: -5",
     ] {
         assert_eq!(findings(&job_with(key), "PC011").len(), 1, "{key}");
     }
@@ -346,6 +352,9 @@ fn a_cache_key_that_stays_the_same_when_the_content_changes_is_still_reported() 
         "tests-${{ inputs.shared }}",
         "build-${{ env.BUILD_OUTPUTS }}",
         "build-${{ inputs.outputs-dir }}",
+        "build-${{ vars.CACHE_HASH_SALT }}",
+        "build-${{ env.HASH_SEED }}",
+        "build-${{ inputs.hash-files }}",
         "tests-${{ format('sha-{0}', runner.os) }}",
         "42",
     ] {
