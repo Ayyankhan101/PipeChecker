@@ -558,14 +558,14 @@ mod tests {
     }
 
     #[test]
-    fn pc032_is_a_known_code_and_the_message_names_the_last_one() {
+    fn pc032_is_a_known_code_and_the_message_names_the_last_code() {
         let c: Config = serde_yaml::from_str("rules:\n  PC032: info\n").unwrap();
         assert_eq!(c.codes.get("PC032"), Some(&Level::Info));
-        let e = serde_yaml::from_str::<Config>("rules:\n  PC033: off\n")
+        let e = serde_yaml::from_str::<Config>("rules:\n  PC035: off\n")
             .unwrap_err()
             .to_string();
-        assert!(e.contains("PC033"), "{e}");
-        assert!(e.contains("PC032"), "{e}");
+        assert!(e.contains("PC035"), "{e}");
+        assert!(e.contains("PC034"), "{e}");
     }
 
     #[test]

@@ -129,7 +129,7 @@ const GROUPS: &[Group] = &[
         "structure",
         "Structure and syntax",
         &[
-            "PC001", "PC002", "PC003", "PC004", "PC012", "PC013", "PC015",
+            "PC001", "PC002", "PC003", "PC004", "PC012", "PC013", "PC015", "PC033", "PC034",
         ],
         false,
         None,
@@ -480,6 +480,14 @@ mod tests {
             check_docker_images: true,
             ..AuditOptions::default()
         }
+    }
+
+    #[test]
+    fn a_name_that_does_not_exist_and_a_condition_always_true_count_under_structure() {
+        let yml = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    if: ${{ github.ref }} == 'a'\n    steps:\n      - run: echo ${{ steps.gone.outcome }}\n";
+        let r = build_report(yml, "ci.yml", options(), &Config::default()).unwrap();
+        let structure = r.checks.iter().find(|c| c.id == "structure").unwrap();
+        assert_eq!(structure.found, 2, "{:?}", r.issues);
     }
 
     #[test]

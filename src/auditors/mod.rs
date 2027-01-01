@@ -2,6 +2,7 @@
 //!
 //! # Auditors
 //! - `dag`: Dependency graph analysis (cycles, missing deps)
+//! - `expressions`: Names in `${{ }}` that do not exist, and conditions that are always true
 //! - `permissions`: GitHub Actions permissions declarations
 //! - `pinning`: Action/Docker image pinning validation (requires `network` feature)
 //! - `secrets`: Secret and environment variable auditing
@@ -24,6 +25,7 @@ pub mod credentials;
 pub mod dag;
 pub mod deprecated;
 pub mod docker;
+pub mod expressions;
 pub mod include;
 pub mod injection;
 pub mod matrix;
@@ -123,6 +125,13 @@ pub const CHECKS: &[Check] = &[
         providers: &[Provider::GitHubActions],
         enabled: always,
         run: |pipeline, _| injection::audit(pipeline),
+    },
+    // Names that do not exist (PC033) and conditions that are always true (PC034)
+    Check {
+        name: "expressions",
+        providers: &[Provider::GitHubActions],
+        enabled: always,
+        run: |pipeline, _| expressions::audit(pipeline),
     },
     // Checkout credentials (PC030): off unless `PC030: info` is set
     Check {
