@@ -327,7 +327,8 @@ pub fn try_load() -> Result<Config, String> {
 pub fn try_load_from(path: &str) -> Result<Config, String> {
     let content =
         fs::read_to_string(path).map_err(|e| format!("{path}: cannot read config: {e}"))?;
-    let config: Config = serde_yaml::from_str(&content).map_err(|e| format!("{path}: {e}"))?;
+    let config: Config = serde_yaml::from_str(crate::lines::without_mark(&content))
+        .map_err(|e| format!("{path}: {e}"))?;
     config.activate_user_head(Path::new(path));
     Ok(config)
 }

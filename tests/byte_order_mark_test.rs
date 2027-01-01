@@ -81,7 +81,24 @@ fn a_fix_on_the_first_line_keeps_the_mark() {
         fix::fixed_text(&text, &result),
         text.replace("node:latest", "node:24-alpine")
     );
+    assert_eq!(
+        fix::changed_lines(&text, &result),
+        [(1, "image: node:24-alpine".to_string())]
+    );
     let only_a_mark = MARK.to_string();
     let nothing = fix::fix_content(&only_a_mark);
     assert_eq!(fix::fixed_text(&only_a_mark, &nothing), only_a_mark);
+}
+
+#[test]
+fn a_config_file_with_a_mark_is_read() {
+    let path = std::env::temp_dir().join(format!("pipechecker-mark-{}.yml", std::process::id()));
+    std::fs::write(
+        &path,
+        marked("ignore: [vendor.yml]\nrules:\n  PC011: off\n"),
+    )
+    .unwrap();
+    let config = pipechecker::try_load_from(path.to_str().unwrap());
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(config.unwrap().ignore, ["vendor.yml"]);
 }

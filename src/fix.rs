@@ -279,7 +279,8 @@ pub fn changed_lines(content: &str, result: &FixResult) -> Vec<(usize, String)> 
         .enumerate()
         .filter_map(|(i, (old, new))| {
             let new = strip(new);
-            (strip(old) != new).then(|| (i + 1, new.trim_start().to_string()))
+            let shown = crate::lines::without_mark(&new).trim_start();
+            (strip(old) != new).then(|| (i + 1, shown.to_string()))
         })
         .collect()
 }
