@@ -308,3 +308,47 @@ fn a_workflow_with_another_trigger_still_needs_a_concurrency_group() {
         assert_eq!(findings(&triggered_by(on), "PC021").len(), 1, "{on}");
     }
 }
+
+/// A workflow that caches a folder under this key.
+fn cached_under(key: &str) -> String {
+    format!("on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/cache@v5\n        with:\n          path: out\n          key: {key}\n")
+}
+
+#[test]
+fn a_cache_key_that_holds_a_hash_or_a_computed_value_is_not_static() {
+    for key in [
+        "deps-${{ hashFiles('Cargo.lock') }}",
+        "deps-${{ hashfiles('Cargo.lock') }}",
+        "${{ steps.key.outputs.key }}",
+        "${{ steps['key'].outputs['key'] }}",
+        "${{ steps[matrix.key_step].outputs.key }}",
+        "build-${{ needs.plan.outputs.key }}",
+        "build-${{ github.sha }}",
+        "build-${{ github.event.pull_request.head.sha || github.ref }}",
+        "llvm-${{ env.LLVM_VERSION }}-${{ env.LLVM_WIN64_SHA256 }}",
+        "tool-${{ env.TOOL_SHA }}",
+        "tool-${{ matrix.tool.digest }}",
+        "tool-${{ inputs.source-hash }}",
+    ] {
+        assert_eq!(findings(&cached_under(key), "PC017"), [], "{key}");
+    }
+}
+
+#[test]
+fn a_cache_key_that_stays_the_same_when_the_content_changes_is_still_reported() {
+    for key in [
+        "apt-packages-v2",
+        "${{ runner.os }}-build",
+        "build-${{ github.ref }}",
+        "node-sha256-${{ runner.os }}",
+        "steps.key.outputs.key",
+        "tests-${{ matrix.shard }}",
+        "tests-${{ inputs.shared }}",
+        "build-${{ env.BUILD_OUTPUTS }}",
+        "build-${{ inputs.outputs-dir }}",
+        "tests-${{ format('sha-{0}', runner.os) }}",
+        "42",
+    ] {
+        assert_eq!(findings(&cached_under(key), "PC017").len(), 1, "{key}");
+    }
+}

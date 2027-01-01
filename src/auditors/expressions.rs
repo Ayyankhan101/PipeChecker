@@ -18,12 +18,12 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 /// One `${{ }}`; group 1 is the text inside. A `}}` inside a quoted string does not end it.
-fn expression() -> &'static Regex {
+pub(super) fn expression() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"\$\{\{((?:'[^']*'|[^'])*?)\}\}").unwrap())
 }
 
-fn quoted() -> &'static Regex {
+pub(super) fn quoted() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"'[^']*'").unwrap())
 }
