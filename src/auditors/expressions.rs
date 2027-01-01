@@ -14,6 +14,7 @@ use crate::lines;
 use crate::models::{rule_codes, Issue, Location, Pipeline, Severity};
 use regex::Regex;
 use serde_yaml::{Mapping, Value};
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 /// One `${{ }}`; group 1 is the text inside. A `}}` inside a quoted string does not end it.
@@ -216,23 +217,32 @@ fn direct_needs(job: &Value) -> Vec<String> {
     }
 }
 
+/// Every job id in lower case, with what the jobs of that name need directly: two ids can differ only in letter case.
+type NeedsByJob = HashMap<String, Vec<String>>;
+
+fn needs_by_job(jobs: &Mapping) -> NeedsByJob {
+    let mut by_job = NeedsByJob::new();
+    for (id, job) in jobs {
+        if let Some(id) = id.as_str() {
+            by_job
+                .entry(id.to_lowercase())
+                .or_default()
+                .extend(direct_needs(job));
+        }
+    }
+    by_job
+}
+
 /// The jobs this one needs, and the jobs those need. GitHub's documentation says that only the direct ones can be read,
 /// but its runs show that a job's `if:` reads the others too (`a_job_that_is_needed_by_a_needed_job_can_be_read`).
-fn needed_jobs(jobs: &Mapping, job: &Value) -> Vec<String> {
+fn needed_jobs(by_job: &NeedsByJob, job: &Value) -> Vec<String> {
     let mut needed = direct_needs(job);
+    let mut seen: HashSet<String> = needed.iter().cloned().collect();
     let mut next = 0;
     while next < needed.len() {
-        let of_this: Vec<String> = jobs
-            .iter()
-            .filter(|(id, _)| {
-                id.as_str()
-                    .is_some_and(|id| id.to_lowercase() == needed[next])
-            })
-            .flat_map(|(_, job)| direct_needs(job))
-            .collect();
-        for name in of_this {
-            if !needed.contains(&name) {
-                needed.push(name);
+        for name in by_job.get(&needed[next]).into_iter().flatten() {
+            if seen.insert(name.clone()) {
+                needed.push(name.clone());
             }
         }
         next += 1;
@@ -283,12 +293,13 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let Some(jobs) = top.get("jobs").and_then(Value::as_mapping) else {
         return Ok(issues);
     };
+    let by_job = needs_by_job(jobs);
     for (job_id, job) in jobs {
         let Some(job_id) = job_id.as_str() else {
             continue;
         };
         let steps = steps_of(job);
-        audit_names(pipeline, job_id, job, &steps, &inputs, jobs, &mut issues);
+        audit_names(pipeline, job_id, job, &steps, &inputs, &by_job, &mut issues);
         audit_conditions(pipeline, job_id, job, &steps, &mut issues);
     }
     Ok(issues)
@@ -331,7 +342,7 @@ fn audit_names(
     job: &Value,
     steps: &[RawStep],
     inputs: &[String],
-    jobs: &Mapping,
+    by_job: &NeedsByJob,
     issues: &mut Vec<Issue>,
 ) {
     let mut found = Vec::new();
@@ -349,11 +360,7 @@ fn audit_names(
         .iter()
         .filter_map(|step| step.keys.get("id")?.as_str().map(str::to_lowercase))
         .collect();
-    let needs = needed_jobs(jobs, job);
-    let is_a_job = |name: &str| {
-        jobs.keys()
-            .any(|id| id.as_str().is_some_and(|id| id.to_lowercase() == name))
-    };
+    let needs = needed_jobs(by_job, job);
     for wanted in unique_references(&found) {
         let (context, name) = &wanted;
         let reads = format!("Job '{job_id}' reads '{context}.{name}', but");
@@ -365,7 +372,7 @@ fn audit_names(
                     listed("Step ids in this job", &ids)
                 ),
             ),
-            "needs" if !needs.contains(name) && is_a_job(name) => unknown_name(
+            "needs" if !needs.contains(name) && by_job.contains_key(name) => unknown_name(
                 &format!("{reads} '{name}' is not in its 'needs:'"),
                 &format!("Add '{name}' to the 'needs:' of this job."),
             ),

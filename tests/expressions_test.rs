@@ -1,7 +1,8 @@
 //! PC033 (an expression reads a name that does not exist), PC034 (an `if:` that is always true) and the misspelled job
 //! and step keys of PC026.
 
-use pipechecker::{audit_content, AuditOptions, Issue, Severity};
+use pipechecker::models::Provider;
+use pipechecker::{audit_content, auditors, parsers, AuditOptions, Issue, Severity};
 
 fn issues(yaml: &str, code: &str) -> Vec<Issue> {
     audit_content(yaml, AuditOptions::default())
@@ -87,6 +88,56 @@ fn a_job_can_read_only_the_jobs_it_needs() {
 fn a_job_that_is_needed_by_a_needed_job_can_be_read() {
     let yaml = "on: push\njobs:\n  setup:\n    runs-on: x\n    steps:\n      - run: echo\n  checkout:\n    needs: Setup\n    runs-on: x\n    steps:\n      - run: echo\n  siso:\n    needs: [checkout]\n    runs-on: x\n    steps:\n      - run: echo\n  check:\n    needs: siso\n    runs-on: x\n    if: ${{ needs.setup.outputs.src == 'true' }}\n    steps:\n      - run: echo\n";
     assert_eq!(found(yaml, "PC033"), []);
+}
+
+/// The advice lists the jobs in the order they are found: the job's own `needs:` first, then the needs of those, and
+/// each once, also in a diamond, in a cycle, and when two ids differ only in letter case.
+#[test]
+fn the_jobs_a_job_can_read_are_listed_from_near_to_far() {
+    let jobs = |needs: &[(&str, &str)]| {
+        let mut yaml = "on: push\njobs:\n".to_string();
+        for (id, needs) in needs {
+            yaml += &format!(
+                "  {id}:\n    needs: [{needs}]\n    runs-on: x\n    steps:\n      - run: echo\n"
+            );
+        }
+        yaml + "      - run: echo ${{ needs.gone.result }}\n"
+    };
+    let listed = |yaml: &str| issues(yaml, "PC033")[0].suggestion.clone().unwrap();
+
+    let diamond = jobs(&[("a", ""), ("c", "a"), ("b", "a"), ("d", "b, c")]);
+    let cycle = jobs(&[("a", "c"), ("b", "a"), ("c", "b")]);
+    let two_cases = jobs(&[
+        ("x", ""),
+        ("y", ""),
+        ("Mid", "x"),
+        ("mid", "y"),
+        ("z", "MID"),
+    ]);
+    assert!(listed(&diamond).ends_with("Jobs it can read: b, c, a."));
+    assert!(listed(&cycle).ends_with("Jobs it can read: b, a, c."));
+    assert!(listed(&two_cases).ends_with("Jobs it can read: mid, x, y."));
+}
+
+/// Looking through all the jobs for every pair of jobs took half a minute here. The limit is far above what is needed
+/// now, and only this check is timed.
+#[test]
+fn a_long_chain_of_needs_is_read_quickly() {
+    let mut yaml = "on: push\njobs:\n".to_string();
+    for n in 0..1000 {
+        let needs = if n == 0 {
+            String::new()
+        } else {
+            format!("    needs: job-{}\n", n - 1)
+        };
+        yaml += &format!("  job-{n}:\n{needs}    runs-on: x\n    steps:\n      - run: echo\n");
+    }
+    yaml += "      - run: echo ${{ needs.job-0.result }} ${{ needs.gone.result }}\n";
+    let pipeline = parsers::parse(&yaml, Provider::GitHubActions).unwrap();
+    let start = std::time::Instant::now();
+    assert_eq!(auditors::expressions::audit(&pipeline).unwrap().len(), 1);
+    let took = start.elapsed();
+    assert!(took.as_secs() < 10, "took {took:?}");
 }
 
 #[test]
