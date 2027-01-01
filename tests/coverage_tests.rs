@@ -217,6 +217,55 @@ jobs:
     assert!(issues.is_empty());
 }
 
+/// The severity of every finding the concurrency check gives for a workflow with this `concurrency:` block.
+fn concurrency_findings(block: &str) -> Vec<pipechecker::Severity> {
+    let pipeline = Pipeline {
+        provider: Provider::GitHubActions,
+        source: format!("name: CI\non: push\n{block}jobs:\n  build:\n    runs-on: ubuntu\n"),
+        ..Default::default()
+    };
+    pipechecker::auditors::concurrency::audit(&pipeline)
+        .unwrap()
+        .into_iter()
+        .map(|i| i.severity)
+        .collect()
+}
+
+#[test]
+fn a_written_cancel_in_progress_false_is_a_choice_and_not_reported() {
+    let found =
+        concurrency_findings("concurrency:\n  group: deploy\n  cancel-in-progress: false\n");
+    assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
+fn queue_max_is_not_reported_because_github_rejects_it_together_with_cancel_in_progress() {
+    for queue in ["max", "${{ inputs.all && 'max' || 'single' }}"] {
+        let found = concurrency_findings(&format!(
+            "concurrency:\n  group: deploy\n  queue: {queue}\n"
+        ));
+        assert!(found.is_empty(), "{queue}: {found:?}");
+    }
+}
+
+#[test]
+fn a_group_that_leaves_the_choice_open_gets_a_note_not_a_warning() {
+    for block in [
+        "concurrency:\n  group: deploy\n",
+        "concurrency: deploy\n",
+        // `single` is the default, so it says nothing about the run in progress
+        "concurrency:\n  group: deploy\n  queue: single\n",
+        // a key without a value is not a choice
+        "concurrency:\n  group: deploy\n  cancel-in-progress:\n",
+    ] {
+        assert_eq!(
+            concurrency_findings(block),
+            [pipechecker::Severity::Info],
+            "{block}"
+        );
+    }
+}
+
 // =============================================================================
 // A3: Include auditor tests
 // =============================================================================

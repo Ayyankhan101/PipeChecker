@@ -384,7 +384,7 @@ pub fn fix_content(content: &str) -> FixResult {
 
             if !uses_value.contains('@')
                 && !uses_value.contains(':')
-                && !uses_value.starts_with("./")
+                && !crate::auditors::pinning::in_same_repository(uses_value)
             {
                 if let Some(pinned) = action_map.get(uses_value) {
                     // keep the list dash of `- uses:`, or the file stops being valid YAML
@@ -516,6 +516,19 @@ jobs:
 "#;
         let result = fix_content(input);
         assert_eq!(result.fixed, 0);
+    }
+
+    #[test]
+    fn a_same_repository_reference_is_not_reported_as_an_unknown_action() {
+        // GitHub's `$/path` form, like `./path`, names an action in the same repository and takes no version
+        for input in [
+            "      - uses: $/.github/actions/setup\n",
+            "      - uses: ./.github/actions/setup\n",
+        ] {
+            let result = fix_content(input);
+            assert_eq!(result.fixed, 0, "{input}");
+            assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+        }
     }
 
     #[test]

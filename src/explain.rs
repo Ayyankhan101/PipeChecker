@@ -138,10 +138,13 @@ const TABLE: &[(&str, &str, &str)] = &[
         ),
         (
             rule_codes::CONCURRENCY_CANCEL_MISSING,
-            "Concurrency group missing 'cancel-in-progress'",
-            "When using 'concurrency:' to limit concurrent workflow runs, it is highly \
-             recommended to set 'cancel-in-progress: true'. Without it, new runs will \
-             queue up rather than cancelling outdated runs, wasting CI minutes.",
+            "Concurrency group does not set 'cancel-in-progress'",
+            "Without 'cancel-in-progress', a new run in the group waits until the run in \
+             progress ends. Say which one you want: 'true' stops the outdated run, which saves \
+             CI minutes for tests and checks; 'false' lets it finish, which is right for a \
+             deploy or a release. A written 'true', 'false' or expression is not reported, and \
+             neither is 'queue: max', which GitHub does not accept together with 'true'. \
+             Reported as Info.",
         ),
         (
             rule_codes::CACHE_STATIC_KEY,
@@ -164,7 +167,9 @@ const TABLE: &[(&str, &str, &str)] = &[
              'save-state' commands are deprecated — use '$GITHUB_OUTPUT' and \
              '$GITHUB_STATE' environment files instead. Node.js 20 and older are \
              end-of-life — upgrade to node:22 or later. Old action versions (@v1, @v2) \
-             may have security vulnerabilities.",
+             may have security vulnerabilities. Version 3 of actions/upload-artifact and \
+             actions/download-artifact is shut down on github.com: a run that uses it fails. \
+             Enterprise Server is not affected.",
         ),
         (
             rule_codes::EXCESSIVE_TIMEOUT,
@@ -179,7 +184,8 @@ const TABLE: &[(&str, &str, &str)] = &[
             "This workflow has no 'concurrency:' group. Without concurrency control, \
              multiple runs of the same workflow can execute simultaneously, wasting CI \
              minutes. Add a concurrency group with 'cancel-in-progress: true' to \
-             automatically cancel outdated runs.",
+             automatically cancel outdated runs, or with 'false' if a run must finish, such as a \
+             deploy.",
         ),
         (
             rule_codes::LARGE_MATRIX_NO_FAILFAST,
@@ -269,7 +275,7 @@ const TABLE: &[(&str, &str, &str)] = &[
              '@develop', '@latest' or '@stable'. A branch moves: whoever can push to it changes the code \
              your job runs, and that code runs with the job's token and secrets. Pin it to a release \
              tag, or better to a full 40-character commit SHA with the tag in a comment \
-             ('uses: owner/tool@<commit> # v1.2.3'). Local actions ('./path'), 'docker://' images and \
+             ('uses: owner/tool@<commit> # v1.2.3'). Local actions ('./path' or '$/path'), 'docker://' images and \
              refs written as expressions are not checked. It is an Info finding, so a strict run does \
              not fail on it; raise it with 'PC031: warning' under 'rules:' in .pipecheckerrc.yml, or \
              turn it off with 'PC031: off'.",

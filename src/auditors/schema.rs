@@ -165,6 +165,7 @@ fn validate_github_actions(
         "run-name",
         "concurrency",
         "permissions",
+        "cache-mode",
     ]
     .iter()
     .copied()

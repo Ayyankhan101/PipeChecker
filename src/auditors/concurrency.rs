@@ -3,7 +3,8 @@ use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
 use serde_yaml::Value;
 
 /// Audit a pipeline for concurrency group configurations.
-/// Checks that `cancel-in-progress: true` is present when `concurrency` is used.
+/// Notes a group that does not say what happens to the run in progress: neither `cancel-in-progress` nor `queue: max`.
+/// A written `false` is a choice, often a deliberate one (a deploy must finish), so it is left alone.
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
 
@@ -44,24 +45,16 @@ fn check_concurrency_block(
     issues: &mut Vec<Issue>,
 ) {
     // concurrency can be a string (just the group name) or an object
-    let has_cancel_in_progress = match concurrency {
-        Value::Mapping(map) => {
-            if let Some(cancel_val) = map.get("cancel-in-progress") {
-                // Check if it's true, or a dynamic expression like ${{ ... }}
-                match cancel_val {
-                    Value::Bool(b) => *b,
-                    Value::String(_) => true, // Assuming expression evaluates to boolean
-                    _ => false,
-                }
-            } else {
-                false
-            }
-        }
-        Value::String(_) => false,
-        _ => false,
-    };
+    let says_what_happens = concurrency.as_mapping().is_some_and(|map| {
+        // GitHub rejects `queue: max` together with `cancel-in-progress: true`, and an expression can give `max`
+        map.get("cancel-in-progress").is_some_and(|v| !v.is_null())
+            || map
+                .get("queue")
+                .and_then(Value::as_str)
+                .is_some_and(|q| q != "single")
+    });
 
-    if !has_cancel_in_progress {
+    if !says_what_happens {
         let (line, col) = if level == "workflow" {
             pipeline.find_line("concurrency:")
         } else {
@@ -69,21 +62,24 @@ fn check_concurrency_block(
         };
 
         let msg = if level == "workflow" {
-            "Workflow-level concurrency group is missing 'cancel-in-progress: true'".to_string()
+            "Workflow-level concurrency group does not set 'cancel-in-progress'".to_string()
         } else {
             format!(
-                "Job '{}' concurrency group is missing 'cancel-in-progress: true'",
+                "Job '{}' concurrency group does not set 'cancel-in-progress'",
                 job_id
             )
         };
 
         issues.push(Issue::for_job_with_code(
-            Severity::Warning,
+            Severity::Info,
             &msg,
             if level == "job" { job_id } else { "" },
             line,
             col,
-            Some("Add 'cancel-in-progress: true' to cancel outdated queued runs and save CI minutes.".to_string()),
+            Some(
+                "A new run waits for the one in progress. Set 'cancel-in-progress: true' to stop an outdated run, or 'false' if it must finish, such as a deploy."
+                    .to_string(),
+            ),
             rule_codes::CONCURRENCY_CANCEL_MISSING,
         ));
     }

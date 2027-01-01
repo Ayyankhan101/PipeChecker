@@ -32,6 +32,43 @@ jobs:
     assert!(!codes(yaml, "build").contains(&"PC009"));
 }
 
+/// `$/path` names an action or a reusable workflow in the same repository. GitHub does not allow a version on it.
+#[test]
+fn a_same_repository_reference_with_a_dollar_sign_is_not_reported_as_unversioned() {
+    let yaml = r#"
+on: push
+permissions: read-all
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: $/.github/actions/setup
+"#;
+    assert!(!codes(yaml, "build").contains(&"PC009"));
+}
+
+/// A version there is a mistake, but not one that a release tag or a commit would fix, so no pinning advice.
+#[test]
+fn a_same_repository_reference_gets_no_advice_to_pin_it() {
+    let yaml = r#"
+on: push
+permissions: read-all
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: $/.github/actions/setup@main
+  call:
+    uses: $/.github/workflows/release.yml@v1
+"#;
+    for (job, code) in [("build", "PC031"), ("call", "PC032")] {
+        let found = codes(yaml, job);
+        assert!(!found.contains(&code), "{job}: {found:?}");
+    }
+}
+
 #[test]
 fn remote_action_without_version_is_still_reported() {
     let yaml = r#"
@@ -85,6 +122,16 @@ fn github_permissions_is_a_known_top_level_key() {
         !infos(yaml)
             .iter()
             .any(|m| m.contains("Unknown top-level key")),
+        "{:?}",
+        infos(yaml)
+    );
+}
+
+#[test]
+fn github_cache_mode_is_a_known_top_level_key() {
+    let yaml = "on: push\ncache-mode: none\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n";
+    assert!(
+        !infos(yaml).iter().any(|m| m.contains("Unknown top-level")),
         "{:?}",
         infos(yaml)
     );

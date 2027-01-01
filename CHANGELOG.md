@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.8] - 2027-01-01
+
+PipeChecker 0.7.7 gave wrong advice on new GitHub Actions syntax, and one rule ignored a choice the author had made. On
+3,412 public GitHub workflows, the files with at least one warning or error go from 1,543 (45%) to 1,110 (33%).
+
+**Quieter**
+
+- PC016 no longer reports a concurrency group that says `cancel-in-progress: false`: that is a choice, and the right
+  one for a deploy. It no longer reports `queue: max` either, because GitHub rejects it together with
+  `cancel-in-progress: true`. That was the advice in 502 of the 572 files it flagged.
+- PC016 on a group that says nothing about it is now an Info note instead of a warning. It no longer fails a run with
+  `--strict`, and a folder run and the GitHub annotations show it only with `--verbose`. `PC016: warning` under `rules:`
+  in `.pipecheckerrc.yml` makes it a warning again. Its message has changed, so a baseline does not know it: write the
+  baseline again if you raise it to a warning.
+- PC009 no longer reports `uses: $/path`, GitHub's way to name an action in the same repository, which cannot have a
+  version. `--fix` no longer lists it as an unknown action.
+- PC026 knows the top-level key `cache-mode`.
+- The advice of PC021 (no concurrency group) now says to use `false` if a run must finish, such as a deploy.
+
+**Louder**
+
+- PC019 also reports version 3 of `actions/upload-artifact` and `actions/download-artifact`, except the `-node20` builds
+  for Enterprise Server. GitHub
+  [shut them down](https://blog.github.com/changelog/2024-04-16-deprecation-notice-v3-of-the-artifact-actions/) on 30
+  January 2025, so a run that uses them on github.com fails. The new warning is in no baseline yet, so it fails a check
+  with `--strict`. On Enterprise Server they still work: `PC019: info` makes the rule a note, and a
+  `# pipechecker: ignore PC019` comment silences one place.
+
+Nothing changes for GitLab CI and CircleCI files, and the Rust library API is the same.
+
+### Added
+- `ml/rule_census.py` counts what each rule reports on a folder of real workflows and compares it with the last version.
+  It is now a step before every release.
+
 ## [0.7.7] - 2026-12-31
 
 An outside engineering review of 0.7.6 found wrong results for CircleCI and GitLab, SARIF that does not follow its
