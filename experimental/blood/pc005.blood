@@ -1,0 +1,251 @@
+/// PipeChecker's PC005 (circular `needs` in a GitHub Actions workflow), written in Blood as an experiment.
+/// The rules come from `src/auditors/dag.rs` and `src/parsers/github.rs`.
+namespace pc005
+
+/// A job: its id and the ids it waits for.
+pub struct Job {
+    pub id: str
+    pub needs: Vec<str>
+}
+
+/// The text cannot be read as a GitHub Actions workflow.
+pub struct NotAWorkflow { pub why: str }
+
+/// Whether `digits`, in base `1 << bits`, is a number of at most `limit` bits.
+priv fn fits(digits: str, bits: u64, limit: u64) -> bool {
+    let used: u64 = 0
+    for i in 0..digits.len() {
+        let c = digits.byte(i)
+        let digit: u64 = match c {
+            x if x >= '0' && x <= '9' => (c - '0').to_u64()
+            x if x >= 'a' && x <= 'f' => (c - 'a').to_u64() + 10
+            x if x >= 'A' && x <= 'F' => (c - 'A').to_u64() + 10
+            _ => return false
+        }
+        if digit >> bits > 0 { return false }
+        if used > 0 {
+            used += bits
+        } else {
+            while digit >> used > 0 { used += 1 }
+        }
+    }
+    !digits.is_empty() && used <= limit
+}
+
+/// Whether the unquoted scalar `s` is text, and not null, a boolean or a number, to serde_yaml_ng, the library
+/// PipeChecker reads YAML with. That is not the YAML core schema: `010` and `1e400` are text, `0b101` is a number.
+priv fn is_text(s: str) -> bool {
+    match s {
+        "" | "~" | "null" | "Null" | "NULL" => return false
+        "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => return false
+        ".nan" | ".NaN" | ".NAN" => return false
+        _ => {}
+    }
+    let negative = s.starts_with("-")
+    let rest = if negative || s.starts_with("+") { s[1..s.len()].clone() } else { s.clone() }
+    if rest == ".inf" || rest == ".Inf" || rest == ".INF" { return false }
+    let bits: u64 = match rest {
+        r if r.starts_with("0x") => 4
+        r if r.starts_with("0o") => 3
+        r if r.starts_with("0b") => 1
+        _ => 0
+    }
+    if bits > 0 { return !fits(rest[2..rest.len()], bits, if negative { 127 } else { 128 }) }
+    let digits: u64 = 0
+    while digits < rest.len() && rest.byte(digits) >= '0' && rest.byte(digits) <= '9' { digits += 1 }
+    if digits == 0 && !rest.starts_with(".") { return true }
+    if digits > 1 && digits == rest.len() && rest.starts_with("0") { return true }
+    let value = std.num.parse_f64(rest) catch { std.Malformed { .. } => return true }
+    // Too large for an f64: infinity minus infinity is not zero.
+    value - value != 0.0
+}
+
+/// Whether the node has a local tag, such as `!x`. serde_yaml_ng keeps those and ignores a full one it does not know.
+priv fn has_local_tag(doc: yaml.Doc, node: yaml.NodeId) -> bool {
+    if doc.tag(node) is .Some(tag) { tag.starts_with(b"!") } else { false }
+}
+
+/// The text of a scalar, or none when YAML gives it another type.
+priv fn text_of(doc: yaml.Doc, node: yaml.NodeId) -> Option<str> {
+    let .Some(text) = doc.as_str(node) else { return .None }
+    let is_str = if doc.tag(node) is .Some(tag) && !has_local_tag(doc, node) {
+        tag != b"tag:yaml.org,2002:bool" && tag != b"tag:yaml.org,2002:int"
+            && tag != b"tag:yaml.org,2002:float" && tag != b"tag:yaml.org,2002:null"
+    } else {
+        !(doc.scalar_style(node) is .Plain) || is_text(text)
+    }
+    if is_str { .Some(text) } else { .None }
+}
+
+/// What a job waits for. Anything but a name or a list of names counts as nothing. So does a value with a local tag,
+/// although an item of a list may have one: that is how PipeChecker reads them.
+priv fn needs_of(doc: yaml.Doc, job: yaml.NodeId) -> Vec<str> {
+    let needs: Vec<str> = []
+    let .Some(body) = doc.resolve(job) else { return needs }
+    if !(doc.kind(body) is .Map) { return needs }
+    let .Some(value) = doc.get(body, "needs") else { return needs }
+    let .Some(list) = doc.resolve(value) else { return needs }
+    if has_local_tag(doc, list) { return needs }
+    if doc.kind(list) is .Scalar {
+        if text_of(doc, list) is .Some(name) { needs.push(name) }
+    }
+    if doc.kind(list) is .Seq {
+        let at = doc.first_child(list)
+        while at is .Some(item) {
+            if doc.resolve(item) is .Some(node) {
+                if text_of(doc, node) is .Some(name) { needs.push(name) }
+            }
+            at = doc.next_child(list, item)
+        }
+    }
+    needs
+}
+
+/// Whether every key of the mapping `map` is a scalar.
+priv fn has_text_keys(doc: yaml.Doc, map: yaml.NodeId) -> bool {
+    let at = doc.first_child(map)
+    while at is .Some(key) {
+        if !(doc.kind(doc.resolve(key) ?? key) is .Scalar) { return false }
+        let .Some(value) = doc.next_child(map, key) else { break }
+        at = doc.next_child(map, value)
+    }
+    true
+}
+
+/// The jobs of a workflow, in the order of the file.
+pub fn read_jobs(text: str) -> Vec<Job> fails { NotAWorkflow } {
+    let options = yaml.Options { allow_duplicate_keys: false, validate_aliases: true }
+    let doc = yaml.Doc.parse(std.bytes.of_str(text), options) catch {
+        yaml.Error { line, col, msg, .. } => fail NotAWorkflow { why: "line $line, column $col: $msg" }
+    }
+    let .Some(root) = doc.root_id() else { fail NotAWorkflow { why: "the file is empty" } }
+    if !(doc.kind(root) is .Map) { fail NotAWorkflow { why: "the file is not a mapping" } }
+    if !has_text_keys(doc, root) { fail NotAWorkflow { why: "a key is not text" } }
+    if doc.get(root, "on") is .None { fail NotAWorkflow { why: "missing field `on`" } }
+
+    if doc.get(root, "name") is .Some(value) {
+        let node = doc.resolve(value) ?? value
+        if !(doc.kind(node) is .Scalar) { fail NotAWorkflow { why: "`name` is not text" } }
+    }
+    if doc.get(root, "env") is .Some(value) {
+        let node = doc.resolve(value) ?? value
+        let empty = doc.kind(node) is .Scalar && doc.scalar_style(node) is .Plain && doc.is_null(node)
+        if !(doc.kind(node) is .Map) && !empty { fail NotAWorkflow { why: "`env` is not a mapping" } }
+        if !empty && !has_text_keys(doc, node) { fail NotAWorkflow { why: "a key of `env` is not text" } }
+    }
+
+    let .Some(value) = doc.get(root, "jobs") else { fail NotAWorkflow { why: "missing field `jobs`" } }
+    let section = doc.resolve(value) ?? value
+    let jobs: Vec<Job> = []
+    if doc.kind(section) is .Scalar && doc.scalar_style(section) is .Plain && (doc.as_str(section) ?? "~") == "" {
+        return jobs
+    }
+    if !(doc.kind(section) is .Map) { fail NotAWorkflow { why: "`jobs` is not a mapping" } }
+
+    let place: Map<str, u64> = Map.new()
+    let at = doc.first_child(section)
+    while at is .Some(key) {
+        let .Some(job) = doc.next_child(section, key) else { break }
+        let .Some(id) = doc.as_str(doc.resolve(key) ?? key) else { fail NotAWorkflow { why: "a job id is not text" } }
+        let needs = needs_of(doc, job)
+        // `1` and `'1'` are different keys but the same id: the last one counts.
+        if place.lookup(id) is .Some(i) {
+            jobs[i].needs = needs
+        } else {
+            place.insert(id.clone(), jobs.len())
+            jobs.push(Job { id, needs })
+        }
+        at = doc.next_child(section, job)
+    }
+    jobs
+}
+
+/// The needs of `node` inside its group, largest first, so that `pop` gives the smallest.
+priv fn needs_within(
+    g: graph.DiGraph<str, ()>,
+    node: graph.NodeId,
+    group: Set<u64>,
+) -> Vec<graph.NodeId> fails { graph.Error } {
+    let needs = [n for n in g.neighbors(node)? if group.contains(n.index())]
+    needs.sort_by { a, b => b.index().cmp(a.index()) }
+    needs
+}
+
+/// The way from the smallest name in `group` back to itself: a depth-first search that tries the smallest need first
+/// and never leaves the group. Nodes are added in the order of their names, so the smaller index is the smaller name.
+priv fn cycle_path(g: graph.DiGraph<str, ()>, group: [graph.NodeId]) -> Vec<graph.NodeId> fails { graph.Error } {
+    let members: Set<u64> = Set.new()
+    let start = group[0]
+    for node in group {
+        members.insert(node.index())
+        if node.index() < start.index() { start = node }
+    }
+    let visited: Set<u64> = Set.new()
+    visited.insert(start.index())
+    let path: Vec<graph.NodeId> = [start]
+    let left: Vec<Vec<graph.NodeId>> = [needs_within(g, start, members)?]
+    while !left.is_empty() {
+        let last = left.len() - 1
+        if (try left[last].pop()).ok() is .Some(next) {
+            if next.index() == start.index() { break }
+            // A job stays visited after its dead end is left.
+            if visited.insert(next.index()) {
+                path.push(next)
+                left.push(needs_within(g, next, members)?)
+            }
+        } else {
+            path.truncate(last)
+            left.truncate(last)
+        }
+    }
+    path.push(start)
+    path
+}
+
+/// One PC005 message for every group of jobs that wait for each other, sorted. A need that names no job is skipped.
+pub fn cycle_messages(jobs: Vec<Job>) -> Vec<str> fails { graph.Error } {
+    let ids = [job.id.clone() for job in jobs]
+    ids.sort()
+    let g: graph.DiGraph<str, ()> = graph.DiGraph.new()
+    let nodes: Map<str, graph.NodeId> = Map.new()
+    for id in ids { nodes.insert(id.clone(), g.add_node(id.clone())?) }
+    for job in jobs {
+        let .Some(from) = nodes.lookup(job.id) else { continue }
+        for need in job.needs {
+            if nodes.lookup(need) is .Some(to) { g.add_edge(from, to, ())? }
+        }
+    }
+
+    let messages: Vec<str> = []
+    let groups = g.tarjan_scc()
+    for i in 0..groups.len() {
+        let group = groups.component(i)
+        if group.len() == 1 && !g.contains_edge(group[0], group[0]) { continue }
+        let names = [ids[node.index()].clone() for node in cycle_path(g, group)?]
+        messages.push("Circular dependency detected: ${std.text.join(names, " -> ")}")
+    }
+    messages.sort()
+    messages
+}
+
+/// Checks the one file named in `args`. Returns the exit code: 0 clean, 1 a cycle, 2 the file cannot be checked.
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    if args.len() != 1 {
+        std.sys.Stdio.eprintln("usage: pc005 WORKFLOW.yml")
+        return 2
+    }
+    try {
+        let messages = cycle_messages(read_jobs(std.sys.Fs.read_text(args[0])?)?)?
+        for message in messages { std.sys.Stdio.write_out("$message\n")? }
+        if messages.is_empty() { 0 } else { 1 }
+    } catch {
+        NotAWorkflow { why } => { std.sys.Stdio.eprintln("${args[0]}: $why"); 2 }
+        std.Malformed { at } => { std.sys.Stdio.eprintln("${args[0]}: not UTF-8 at byte $at"); 2 }
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("${args[0]}: cannot be read"); 2 }
+        _ => { std.sys.Stdio.eprintln("${args[0]}: too many jobs"); 2 }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    run(std.os.args())
+}
