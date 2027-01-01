@@ -48,7 +48,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     }
 
     // Check for missing concurrency group at workflow level
-    if doc.get("concurrency").is_none() {
+    if doc.get("concurrency").is_none() && !runs_only_when_called(&doc) {
         let (line, col) = pipeline.find_line("on:");
         issues.push(Issue::with_code(
             Severity::Info,
@@ -64,6 +64,20 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     }
 
     Ok(issues)
+}
+
+/// Whether `workflow_call` is the only trigger. The group belongs in the calling workflow then: `github.workflow` is the
+/// caller's name here, so the group that PC021 suggests would be the caller's own.
+fn runs_only_when_called(doc: &Value) -> bool {
+    const CALL: &str = "workflow_call";
+    match doc.get("on") {
+        Some(Value::String(trigger)) => trigger == CALL,
+        Some(Value::Sequence(triggers)) => {
+            !triggers.is_empty() && triggers.iter().all(|t| t.as_str() == Some(CALL))
+        }
+        Some(Value::Mapping(triggers)) => triggers.len() == 1 && triggers.contains_key(CALL),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

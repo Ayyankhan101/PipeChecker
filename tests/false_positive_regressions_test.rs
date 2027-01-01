@@ -243,3 +243,68 @@ jobs:
         [(7, reads("TAG")), (7, reads("SUM")), (9, reads("TAG"))]
     );
 }
+
+/// A workflow with one job `build`, whose line 5 is `key`.
+fn job_with(key: &str) -> String {
+    format!("on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    {key}\n    steps:\n      - run: make\n")
+}
+
+#[test]
+fn a_timeout_that_is_not_a_whole_number_is_still_a_timeout() {
+    for key in [
+        "timeout-minutes: ${{ matrix.timeout || 30 }}",
+        "timeout-minutes: ${{ fromJSON(needs.plan.outputs.minutes) }}",
+        "timeout-minutes: 7.5",
+        "timeout-minutes: '30'",
+        "\"timeout-minutes\": ${{ inputs.minutes }}",
+    ] {
+        assert_eq!(findings(&job_with(key), "PC011"), [], "{key}");
+    }
+}
+
+#[test]
+fn a_job_with_no_timeout_or_an_empty_one_is_reported() {
+    for key in [
+        "name: no timeout-minutes here",
+        "timeout-minutes:",
+        "timeout-minutes: null",
+    ] {
+        assert_eq!(findings(&job_with(key), "PC011").len(), 1, "{key}");
+    }
+    let step_only =
+        job_with("name: x").replace("run: make", "run: make\n        timeout-minutes: 5");
+    assert_eq!(findings(&step_only, "PC011").len(), 1);
+}
+
+/// A workflow with these triggers and no `concurrency:`.
+fn triggered_by(on: &str) -> String {
+    format!(
+        "on: {on}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make\n"
+    )
+}
+
+/// The group belongs in the workflow that calls this one: `github.workflow` is the name of the caller here, so the
+/// group that PC021 suggests would be the caller's own.
+#[test]
+fn a_workflow_that_others_only_call_needs_no_concurrency_group() {
+    for on in [
+        "workflow_call",
+        "[workflow_call]",
+        "\n  workflow_call:",
+        "\n  workflow_call:\n    inputs:\n      a:\n        type: string",
+    ] {
+        assert_eq!(findings(&triggered_by(on), "PC021"), [], "{on}");
+    }
+}
+
+#[test]
+fn a_workflow_with_another_trigger_still_needs_a_concurrency_group() {
+    for on in [
+        "push",
+        "[workflow_call, push]",
+        "\n  workflow_call:\n  workflow_dispatch:",
+        "[]",
+    ] {
+        assert_eq!(findings(&triggered_by(on), "PC021").len(), 1, "{on}");
+    }
+}
