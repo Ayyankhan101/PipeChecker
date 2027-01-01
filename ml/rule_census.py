@@ -32,7 +32,10 @@ def run(binary, folder):
     )
     if not done.stdout.strip():
         raise SystemExit(f"{binary} printed no report (exit {done.returncode}): {done.stderr[-500:]}")
-    return json.loads(done.stdout)
+    report = json.loads(done.stdout)
+    if not report["audited"]:
+        raise SystemExit(f"no workflow could be read in {folder}: collect some with ml/scrape.py")
+    return report
 
 
 def census(report):
