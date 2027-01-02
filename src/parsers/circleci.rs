@@ -85,6 +85,8 @@ pub(crate) struct Invocation {
     pub job: Option<String>,
     /// The job it should run when nothing defines that: it is not under `jobs:`, and not an approval or an orb job.
     pub undefined: Option<String>,
+    /// Whether an orb brings the job: `orb/job`.
+    pub from_orb: bool,
     pub requires: Vec<String>,
 }
 
@@ -159,11 +161,13 @@ fn workflows_in(config: &Mapping) -> Vec<Workflow> {
                     || requires.iter().any(|r| r.contains("<<"));
                 let approval = setting("type").and_then(Value::as_str) == Some("approval");
                 let defined = defines("jobs", key);
-                let undefined = lists_all_jobs && !defined && !approval && !key.contains('/');
+                let from_orb = !defined && !approval && key.contains('/');
+                let undefined = lists_all_jobs && !defined && !approval && !from_orb;
                 invocations.push(Invocation {
                     name: name.to_string(),
                     job: (!approval && defined).then(|| key.to_string()),
                     undefined: undefined.then(|| key.to_string()),
+                    from_orb,
                     requires,
                 });
             }
@@ -252,7 +256,7 @@ fn parse_job(
     if let Some(executor_val) = map.get("executor") {
         if let Value::Mapping(m) = executor_val {
             if let Some(Value::String(s)) = m.get(Value::String("name".to_string())) {
-                container_image = Some(s.clone());
+                container_image = Some(format!("executor:{}", s));
             }
         } else if let Value::String(s) = executor_val {
             // Named executor reference - check top-level executors

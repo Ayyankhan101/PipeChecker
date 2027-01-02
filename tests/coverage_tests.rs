@@ -1324,7 +1324,10 @@ jobs:
 "#;
     let pipeline = pipechecker::parsers::circleci::parse(source).unwrap();
     let build_job = pipeline.jobs.iter().find(|j| j.id == "build").unwrap();
-    assert_eq!(build_job.container_image, Some("my-exec".to_string()));
+    assert_eq!(
+        build_job.container_image,
+        Some("executor:my-exec".to_string())
+    );
 }
 
 #[test]

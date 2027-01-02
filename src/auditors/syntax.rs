@@ -10,6 +10,7 @@ use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
 use crate::parsers::circleci;
 use crate::parsers::gitlab::has_include;
+use std::cell::LazyCell;
 use std::collections::{HashMap, HashSet};
 
 /// Audit a pipeline for syntax and structural issues
@@ -23,11 +24,16 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
     let job_ids: HashSet<&str> = pipeline.jobs.iter().map(|j| j.id.as_str()).collect();
     let workflows = circleci::workflows(pipeline);
-    // read only when a need is missing
-    let mut included = None;
+    // An included GitLab file can hold jobs, and the rest of a job. Read only when something is missing here.
+    let includes =
+        LazyCell::new(|| pipeline.provider == Provider::GitLabCI && has_include(&pipeline.source));
+    let runs_an_orb_job = || {
+        let mut invocations = workflows.iter().flat_map(|w| &w.invocations);
+        invocations.any(|i| i.from_orb)
+    };
 
     // Check for empty jobs
-    if pipeline.jobs.is_empty() {
+    if pipeline.jobs.is_empty() && !*includes && !runs_an_orb_job() {
         let (line, col) = pipeline.find_line("jobs:");
         issues.push(Issue::for_job_with_code(
             Severity::Error,
@@ -60,8 +66,13 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         // Jobs that call a reusable workflow have no steps by design.
         if job.steps.is_empty() && job.reusable_workflow.is_none() {
             let (line, col) = pipeline.find_job_line(&job.id, "runs-on");
+            let severity = if *includes {
+                Severity::Info
+            } else {
+                Severity::Warning
+            };
             issues.push(Issue::for_job_with_code(
-                Severity::Warning,
+                severity,
                 &format!("Job '{}' has no steps", job.id),
                 &job.id,
                 line,
@@ -75,10 +86,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
         for dep in job.depends_on.iter().filter(|_| workflows.is_empty()) {
             if !job_ids.contains(dep.as_str()) {
                 let (line, col) = pipeline.find_job_line(&job.id, "needs");
-                let included = *included.get_or_insert_with(|| {
-                    pipeline.provider == Provider::GitLabCI && has_include(&pipeline.source)
-                });
-                if included {
+                if *includes {
                     issues.push(Issue::for_job_with_code(
                         Severity::Info,
                         &format!(
