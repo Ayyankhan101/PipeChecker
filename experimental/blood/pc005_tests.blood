@@ -1,0 +1,214 @@
+namespace pc005
+
+/// The messages for `text`, joined with `|`.
+priv fn found(text: str) -> str fails { NotAWorkflow, graph.Error } {
+    std.text.join(cycle_messages(read_jobs(text)?)?, "|")
+}
+
+/// The messages for a workflow whose jobs section is `jobs`.
+priv fn found_in(jobs: str) -> str fails { NotAWorkflow, graph.Error } {
+    found("on: push\njobs:\n$jobs")?
+}
+
+priv fn refused(text: str) -> bool {
+    let _ = read_jobs(text) catch { NotAWorkflow { .. } => return true }
+    false
+}
+
+/// Every order of `items`.
+priv fn orders(items: Vec<str>) -> Vec<Vec<str>> {
+    if items.len() < 2 { return [items.clone()] }
+    let all: Vec<Vec<str>> = []
+    for i in 0..items.len() {
+        let rest: Vec<str> = []
+        for j in 0..items.len() {
+            if j != i { rest.push(items[j].clone()) }
+        }
+        for tail in orders(rest) {
+            let order: Vec<str> = [items[i].clone()]
+            for item in tail { order.push(item.clone()) }
+            all.push(move order)
+        }
+    }
+    all
+}
+
+/// The needs of a job whose list holds the one item written as `item`, joined with `|`.
+priv fn read_as(item: str) -> str fails { NotAWorkflow } {
+    let jobs = read_jobs("on: push\njobs:\n  a:\n    needs:\n      - $item\n")?
+    std.text.join(jobs[0].needs, "|")
+}
+
+// The cases in the tests of src/auditors/dag.rs.
+
+test "a need that names no job is skipped" {
+    assert found_in("  build:\n    needs: nonexistent\n")? == ""
+}
+
+test "two jobs that need each other" {
+    assert found_in("  a:\n    needs: b\n  b:\n    needs: a\n")? == "Circular dependency detected: a -> b -> a"
+}
+
+test "three jobs give one message in every order" {
+    let jobs: Vec<str> = [
+        "  job-a:\n    needs: job-b\n",
+        "  job-b:\n    needs: job-c\n",
+        "  job-c:\n    needs: job-a\n",
+    ]
+    let all = orders(jobs)
+    assert all.len() == 6
+    for order in all {
+        assert found_in(std.text.join(order, ""))? == "Circular dependency detected: job-a -> job-b -> job-c -> job-a"
+    }
+}
+
+// The cases in tests/dag_extended.rs.
+
+test "two cycles in one group give one path in every order" {
+    let jobs: Vec<str> = [
+        "  a:\n    needs: [b]\n",
+        "  b:\n    needs: [c]\n",
+        "  c:\n    needs: [b, d]\n",
+        "  d:\n    needs: [a]\n",
+    ]
+    let all = orders(jobs)
+    assert all.len() == 24
+    for order in all {
+        assert found_in(std.text.join(order, ""))? == "Circular dependency detected: a -> b -> c -> d -> a"
+    }
+}
+
+test "a dead end is left out of the path" {
+    let jobs = "  a:\n    needs: [b]\n  b:\n    needs: [c, d]\n  c:\n    needs: [b]\n  d:\n    needs: [a]\n"
+    assert found_in(jobs)? == "Circular dependency detected: a -> b -> d -> a"
+}
+
+test "a job that needs itself wins over the longer way round" {
+    assert found_in("  a:\n    needs: [a, b]\n  b:\n    needs: [a]\n")? == "Circular dependency detected: a -> a"
+}
+
+test "a cycle of 3000 jobs" {
+    let jobs = std.bytes.Bytes.new()
+    let path = std.bytes.Bytes.new()
+    jobs.push_str("on: push\njobs:\n")
+    path.push_str("Circular dependency detected: ")
+    for i in 0..3000 {
+        let need = (i + 1) % 3000
+        jobs.push_str("  j${10000 + i}:\n    needs: j${10000 + need}\n")
+        path.push_str("j${10000 + i} -> ")
+    }
+    path.push_str("j10000")
+    assert found(jobs.to_str()?)? == path.to_str()?
+}
+
+// The rest of the rules.
+
+test "no needs and a plain chain are clean" {
+    assert found_in("  a:\n    runs-on: x\n")? == ""
+    assert found_in("  a:\n    needs: b\n  b:\n    needs: [c]\n  c: {}\n")? == ""
+}
+
+test "separate cycles are sorted by message" {
+    let jobs = "  z:\n    needs: y\n  y:\n    needs: z\n  m:\n    needs: m\n  b:\n    needs: a\n  a:\n    needs: [b, z]\n"
+    assert found_in(jobs)? == "Circular dependency detected: a -> b -> a|Circular dependency detected: m -> m|Circular dependency detected: y -> z -> y"
+}
+
+test "a missing need and a repeated need beside a cycle" {
+    assert found_in("  a:\n    needs: [gone, b, b]\n  b:\n    needs: [a, a, gone]\n")? == "Circular dependency detected: a -> b -> a"
+}
+
+test "names are compared byte by byte" {
+    let jobs = "  job-10:\n    needs: job-2\n  job-2:\n    needs: Job\n  Job:\n    needs: _x\n  _x:\n    needs: job-10\n"
+    assert found_in(jobs)? == "Circular dependency detected: Job -> _x -> job-10 -> job-2 -> Job"
+    assert found_in("  😀:\n    needs: \"\\uFFFD\"\n  \"\\uFFFD\":\n    needs: 😀\n")? == "Circular dependency detected: \u{FFFD} -> 😀 -> \u{FFFD}"
+}
+
+test "needs as a string, a list, quoted text, a block scalar and an alias" {
+    let want = "Circular dependency detected: a -> b -> a"
+    assert found_in("  a:\n    needs: 'b'\n  b:\n    needs: \"a\"\n")? == want
+    assert found_in("  a:\n    needs:\n      - b\n  b:\n    needs: [\n      a\n      ]\n")? == want
+    assert found_in("  a:\n    needs: |-\n      b\n  b:\n    needs: a\n")? == want
+    assert found_in("  a:\n    needs: &n [b, a]\n  b:\n    needs: *n\n")? == "Circular dependency detected: a -> a"
+    assert found_in("  a: &job\n    needs: [b]\n  b: *job\n")? == "Circular dependency detected: b -> b"
+}
+
+test "a need that YAML reads as a number, a boolean or null is not a name" {
+    let dropped: Vec<str> = [
+        "1", "-1", "+7", "0", "-0", "1.5", ".5", "1.", "1e5", "0x1F", "+0x1F", "-0x1F", "0o7", "0b101", "-0b1",
+        "true", "False", "NULL", "~", "", "'x': 1", "[x]", "!!int 1", "!x 1", ".inf", "-.INF", ".nan",
+        "0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", "340282366920938463463374607431768211456",
+    ]
+    for need in dropped { assert read_as(need)? == "" }
+    let kept: Vec<str> = [
+        "00", "010", "-010", "+07", "1e400", "1_000", "yes", "on", "No", "nULL", "0x", "0xG", "0b2",
+        "0o8", "inf", "nan", "+.nan", "1e", "v1.2.3", "+-1", "0x1FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+    ]
+    for need in kept { assert read_as(need)? == need }
+    assert read_as("'1'")? == "1"
+    assert read_as("\"true\"")? == "true"
+    assert read_as("!!str 1")? == "1"
+    assert read_as("!!binary YQ==")? == "YQ=="
+    assert read_as("!<tag:example.com,2000:x> 1")? == "1"
+}
+
+test "a local tag hides the whole value but not an item" {
+    assert found_in("  a:\n    needs: !x a\n")? == ""
+    assert found_in("  a:\n    needs: !x [a]\n")? == ""
+    assert found_in("  a:\n    needs: [!x a]\n")? == "Circular dependency detected: a -> a"
+    assert found_in("  a:\n    needs: !<tag:example.com,2000:x> [a]\n")? == "Circular dependency detected: a -> a"
+}
+
+test "a job id is the text of its key, whatever its type" {
+    assert found_in("  1:\n    needs: '1'\n")? == "Circular dependency detected: 1 -> 1"
+    assert found_in("  true:\n    needs: ['true']\n")? == "Circular dependency detected: true -> true"
+}
+
+test "the last of two keys with one text wins" {
+    assert found_in("  1:\n    needs: '1'\n  '1':\n    needs: []\n")? == ""
+}
+
+test "a file that is not a workflow is refused" {
+    let bad: Vec<str> = [
+        "", "# only a comment\n", "just text\n", "- on\n- jobs\n",
+        "jobs: {a: {}}\n", "on: push\n",
+        "on: push\njobs: ~\n", "on: push\njobs: [a]\n", "on: push\njobs: a\n", "on: push\njobs: ''\n",
+        "on: push\njobs:\n  ? [a]\n  : {}\n",
+        "on: push\njobs: {a: {}}\njobs: {b: {}}\n",
+        "on: push\njobs:\n  a: {}\n  a: {}\n",
+        "on: push\njobs:\n  a:\n    needs: b\n    needs: c\n",
+        "on: push\njobs: {a: {}}\n---\non: push\n",
+        "on: push\njobs:\n  a:\n    needs: *gone\n",
+        "on: push\njobs: {a: {}\n",
+        "name: [x]\non: push\njobs: {a: {}}\n", "name: {x: 1}\non: push\njobs: {a: {}}\n",
+        "? [x]\n: 1\non: push\njobs: {a: {}}\n", "env: {[x]: 1}\non: push\njobs: {a: {}}\n",
+        "env: [x]\non: push\njobs: {a: {}}\n", "env: text\non: push\njobs: {a: {}}\n",
+    ]
+    for text in bad { assert refused(text) }
+}
+
+test "an empty jobs section and odd but valid headers are clean" {
+    let fine: Vec<str> = [
+        "on: push\njobs:\n", "on: push\njobs: {}\n", "on: ~\njobs: {a: {}}\n", "on:\njobs: {a: }\n",
+        "name: 5\non: push\njobs: {a: text}\n", "name:\nenv:\non: push\njobs: {a: [1]}\n", "env: {A: 1}\non: push\njobs: {a: {}}\n",
+    ]
+    for text in fine { assert found(text)? == "" }
+}
+
+test "exit codes and output" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("clean.yml", "on: push\njobs: {a: {}}\n")?
+        std.sys.write_text("cycle.yml", "on: push\njobs: {a: {needs: a}}\n")?
+        std.sys.write_text("bad.yml", "on: [\n")?
+        std.sys.Fs.write("bytes.yml", b"on: push\njobs: {a: {name: \xff}}\n")?
+        assert run(["clean.yml"]) == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert run(["cycle.yml"]) == 1
+        assert std.sys.Stdio.Capture.stdout_text()? == "Circular dependency detected: a -> a\n"
+        assert run(["bad.yml"]) == 2
+        assert run(["bytes.yml"]) == 2
+        assert run(["missing.yml"]) == 2
+        assert run([]) == 2
+        assert run(["clean.yml", "cycle.yml"]) == 2
+        assert std.sys.Stdio.Capture.stdout_text()? == "Circular dependency detected: a -> a\n"
+    }
+}

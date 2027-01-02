@@ -211,3 +211,158 @@ fn numeric_and_boolean_env_values_are_plain_text() {
     assert_eq!(get("NODE_VERSION"), "20");
     assert_eq!(get("ENABLED"), "true");
 }
+
+/// The line and the message of every finding of this rule.
+fn findings(yaml: &str, code: &str) -> Vec<(usize, String)> {
+    audit_content(yaml, AuditOptions::default())
+        .unwrap()
+        .issues
+        .into_iter()
+        .filter(|i| i.rule_code == Some(code))
+        .map(|i| (i.location.map_or(0, |l| l.line), i.message))
+        .collect()
+}
+
+#[test]
+fn an_undeclared_variable_is_reported_once_per_step() {
+    let yaml = r#"
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ env.TAG }} ${{ env.SUM }} ${{ env.TAG }}
+      - uses: owner/action@v1
+        with:
+          key: ${{ env.TAG }}
+          path: ${{ env.TAG }}
+"#;
+    let reads = |name: &str| format!("Job 'build' references undeclared env var: {name}");
+    assert_eq!(
+        findings(yaml, "PC008"),
+        [(7, reads("TAG")), (7, reads("SUM")), (9, reads("TAG"))]
+    );
+}
+
+/// A workflow with one job `build`, whose line 5 is `key`.
+fn job_with(key: &str) -> String {
+    format!("on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    {key}\n    steps:\n      - run: make\n")
+}
+
+#[test]
+fn a_timeout_that_is_not_a_whole_number_is_still_a_timeout() {
+    for key in [
+        "timeout-minutes: ${{ matrix.timeout || 30 }}",
+        "timeout-minutes: ${{ fromJSON(needs.plan.outputs.minutes) }}",
+        "timeout-minutes: 7.5",
+        "timeout-minutes: '30'",
+        "\"timeout-minutes\": ${{ inputs.minutes }}",
+    ] {
+        assert_eq!(findings(&job_with(key), "PC011"), [], "{key}");
+    }
+}
+
+#[test]
+fn a_job_with_no_timeout_or_one_that_is_not_a_time_is_reported() {
+    for key in [
+        "name: no timeout-minutes here",
+        "timeout-minutes:",
+        "timeout-minutes: null",
+        "timeout-minutes: ''",
+        "timeout-minutes: abc",
+        "timeout-minutes: nan",
+        "timeout-minutes: true",
+        "timeout-minutes: []",
+        "timeout-minutes: -5",
+    ] {
+        assert_eq!(findings(&job_with(key), "PC011").len(), 1, "{key}");
+    }
+    let step_only =
+        job_with("name: x").replace("run: make", "run: make\n        timeout-minutes: 5");
+    assert_eq!(findings(&step_only, "PC011").len(), 1);
+}
+
+/// A workflow with these triggers and no `concurrency:`.
+fn triggered_by(on: &str) -> String {
+    format!(
+        "on: {on}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make\n"
+    )
+}
+
+/// The group belongs in the workflow that calls this one: `github.workflow` is the name of the caller here, so the
+/// group that PC021 suggests would be the caller's own.
+#[test]
+fn a_workflow_that_others_only_call_needs_no_concurrency_group() {
+    for on in [
+        "workflow_call",
+        "[workflow_call]",
+        "\n  workflow_call:",
+        "\n  workflow_call:\n    inputs:\n      a:\n        type: string",
+    ] {
+        assert_eq!(findings(&triggered_by(on), "PC021"), [], "{on}");
+    }
+}
+
+#[test]
+fn a_workflow_with_another_trigger_still_needs_a_concurrency_group() {
+    for on in [
+        "push",
+        "[workflow_call, push]",
+        "\n  workflow_call:\n  workflow_dispatch:",
+        "[]",
+    ] {
+        assert_eq!(findings(&triggered_by(on), "PC021").len(), 1, "{on}");
+    }
+}
+
+/// A workflow that caches a folder under this key.
+fn cached_under(key: &str) -> String {
+    format!("on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/cache@v5\n        with:\n          path: out\n          key: {key}\n")
+}
+
+#[test]
+fn a_cache_key_that_holds_a_hash_or_a_computed_value_is_not_static() {
+    for key in [
+        "deps-${{ hashFiles('Cargo.lock') }}",
+        "deps-${{ hashfiles('Cargo.lock') }}",
+        "${{ steps.key.outputs.key }}",
+        "${{ steps['key'].outputs['key'] }}",
+        "${{ steps[matrix.key_step].outputs.key }}",
+        "primes-${{ runner.os }}-${{ github.run_id }}",
+        "primes-${{ github.run_number }}",
+        "build-${{ needs.plan.outputs.key }}",
+        "build-${{ github.sha }}",
+        "build-${{ github.event.pull_request.head.sha || github.ref }}",
+        "llvm-${{ env.LLVM_VERSION }}-${{ env.LLVM_WIN64_SHA256 }}",
+        "tool-${{ env.TOOL_SHA }}",
+        "tool-${{ matrix.tool.digest }}",
+        "tool-${{ inputs.source-hash }}",
+    ] {
+        assert_eq!(findings(&cached_under(key), "PC017"), [], "{key}");
+    }
+}
+
+#[test]
+fn a_cache_key_that_stays_the_same_when_the_content_changes_is_still_reported() {
+    for key in [
+        "apt-packages-v2",
+        "${{ runner.os }}-build",
+        "build-${{ github.ref }}",
+        "node-sha256-${{ runner.os }}",
+        "steps.key.outputs.key",
+        "tests-${{ matrix.shard }}",
+        "tests-${{ inputs.shared }}",
+        "build-${{ env.BUILD_OUTPUTS }}",
+        "build-${{ inputs.outputs-dir }}",
+        "build-${{ vars.CACHE_HASH_SALT }}",
+        "build-${{ env.HASH_SEED }}",
+        "build-${{ inputs.hash-files }}",
+        "build-${{ github.run_attempt }}",
+        "build-${{ env.GITHUB_RUN_ID }}",
+        "build-github.run_id",
+        "tests-${{ format('sha-{0}', runner.os) }}",
+        "42",
+    ] {
+        assert_eq!(findings(&cached_under(key), "PC017").len(), 1, "{key}");
+    }
+}

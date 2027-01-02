@@ -237,7 +237,7 @@ fn provider_of(path: &Path) -> Result<Option<&'static str>, String> {
         Ok(Provider::CircleCI) => Ok(Some("CircleCI")),
         Err(PipecheckError::YamlError(e)) => {
             // several documents in one file are valid YAML (Kubernetes files are), but no pipeline PipeChecker reads
-            let several = serde_yaml::Deserializer::from_str(&text)
+            let several = serde_yaml::Deserializer::from_str(crate::lines::without_mark(&text))
                 .all(|d| serde_yaml::Value::deserialize(d).is_ok());
             if is_helm_template(path) {
                 Ok(None)
@@ -943,6 +943,18 @@ mod tests {
         assert_eq!(p["files"][0]["path"], ".github/workflows/ci.yml");
         assert_eq!(p["config"]["rules"]["missing_secrets"], true);
         assert_eq!(p["templates"].as_array().unwrap().len(), 4);
+    }
+
+    /// A Kubernetes file with several documents is valid YAML, with a byte order mark too, and is not a pipeline.
+    #[test]
+    fn a_file_with_a_mark_and_several_documents_is_not_called_invalid() {
+        let dir = project_dir("mark");
+        let file = dir.join("deploy.yml");
+        let documents = "a: 1\nb: 2\n---\na: 3\nb: 4\n";
+        for text in [documents.to_string(), format!("\u{feff}{documents}")] {
+            fs::write(&file, text).unwrap();
+            assert_eq!(provider_of(&file), Ok(None));
+        }
     }
 
     #[test]

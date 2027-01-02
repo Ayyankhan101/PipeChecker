@@ -12,14 +12,39 @@
 
 use crate::error::Result;
 use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
+use serde_yaml::Value;
+
+/// Whether a `timeout-minutes` is a number, in quotes or not, or an expression.
+fn is_a_time(value: &Value) -> bool {
+    let number = match value {
+        Value::String(text) if text.contains("${{") => return true,
+        Value::String(text) => text.trim().parse().ok(),
+        other => other.as_f64(),
+    };
+    number.is_some_and(|minutes: f64| minutes.is_finite() && minutes >= 0.0)
+}
 
 /// Audit a pipeline for missing job timeouts
 pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
+    let doc: Value = if pipeline.provider == Provider::GitHubActions {
+        serde_yaml::from_str(&pipeline.source).unwrap_or_default()
+    } else {
+        Value::Null
+    };
+    // the model holds whole numbers only; an expression or a fraction is a timeout too
+    let has_a_timeout = |job_id: &str| {
+        doc.get("jobs")
+            .and_then(|jobs| jobs.get(job_id)?.get("timeout-minutes"))
+            .is_some_and(is_a_time)
+    };
 
     for job in &pipeline.jobs {
         // `timeout-minutes` is not allowed on jobs that call a reusable workflow.
-        if job.timeout_minutes.is_none() && job.reusable_workflow.is_none() {
+        if job.timeout_minutes.is_none()
+            && job.reusable_workflow.is_none()
+            && !has_a_timeout(&job.id)
+        {
             let (line, col) = pipeline.find_job_line(&job.id, "steps");
             let keyword = match pipeline.provider {
                 Provider::GitHubActions => "timeout-minutes",

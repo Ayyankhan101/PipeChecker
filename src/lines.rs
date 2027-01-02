@@ -5,6 +5,12 @@
 //! reported on its own line and not on the line of the job it sits in. Lines are 1-based, as in a finding; a column is
 //! the 1-based position of the first character that is not a space on that line.
 
+/// `text` without the byte order mark (U+FEFF) that some Windows editors write at the start of a file. The mark is not
+/// part of the YAML, but the YAML reader counts it as a column, so the first key no longer lines up with the others.
+pub(crate) fn without_mark(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 /// The indent of `line` (the length of its leading white space) and its text after that.
 fn split_indent(line: &str) -> (usize, &str) {
     let text = line.trim_start();

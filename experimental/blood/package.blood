@@ -1,0 +1,10 @@
+Package {
+    name: "pc005"
+    version: "0.1.0"
+    entry: "pc005.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "graph", source: .Blood }
+        Dep { name: "yaml", source: .Blood }
+    ]
+}

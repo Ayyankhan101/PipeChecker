@@ -93,6 +93,12 @@ pub struct Suppression {
     pub scope: String,
 }
 
+/// The byte order mark of `source`, or nothing, and the text after it. A new first line goes between the two.
+fn split_mark(source: &str) -> (&str, &str) {
+    let text = crate::lines::without_mark(source);
+    (&source[..source.len() - text.len()], text)
+}
+
 /// `source` with `comment` as a new line before the 0-based line `at`, in the file's own line-ending style.
 fn insert_line(source: &str, at: usize, comment: &str) -> String {
     let eol = if source.contains("\r\n") {
@@ -118,6 +124,7 @@ fn insert_line(source: &str, at: usize, comment: &str) -> String {
 /// multi-line value is never touched. The result is checked by running the same matching `apply` uses, so a
 /// comment that would not work is never returned.
 pub fn add_comment(source: &str, issue: &Issue) -> Result<Suppression, String> {
+    let (mark, source) = split_mark(source);
     let code = issue
         .rule_code
         .ok_or("this finding has no rule code, so no comment can name it")?;
@@ -151,7 +158,7 @@ pub fn add_comment(source: &str, issue: &Issue) -> Result<Suppression, String> {
         apply(&text, &mut probe, false);
         if probe.is_empty() {
             return Ok(Suppression {
-                text,
+                text: format!("{mark}{text}"),
                 line: at + 1,
                 comment,
                 scope,
@@ -176,6 +183,7 @@ pub struct BatchSuppression {
 /// and inserted bottom-up, so no insertion moves another one. A file-wide comment makes the per-job ones redundant.
 /// The caller checks the result by auditing `text`; `add_comment` only vouches for each finding on its own.
 pub fn add_comments(source: &str, issues: &[Issue]) -> Result<BatchSuppression, String> {
+    let (mark, source) = split_mark(source);
     let mut at: std::collections::BTreeMap<usize, (String, String)> = Default::default();
     for issue in issues {
         let s = add_comment(source, issue)?;
@@ -198,7 +206,7 @@ pub fn add_comments(source: &str, issues: &[Issue]) -> Result<BatchSuppression, 
         .collect();
     let scopes = at.values().map(|(_, scope)| scope.clone()).collect();
     Ok(BatchSuppression {
-        text,
+        text: format!("{mark}{text}"),
         comments,
         scopes,
     })
@@ -219,6 +227,7 @@ pub(crate) fn split(source: &str, issues: &mut Vec<Issue>, by_step: bool) -> Vec
     if !source.contains("pipechecker:") {
         return Vec::new();
     }
+    let source = crate::lines::without_mark(source);
     let lines: Vec<&str> = source.lines().collect();
     let mut per_line: Vec<Vec<String>> = vec![Vec::new(); lines.len()];
     let mut whole_file: HashSet<String> = HashSet::new();

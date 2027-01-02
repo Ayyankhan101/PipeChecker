@@ -355,6 +355,8 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
         }
 
         for (step_index, step) in job.steps.iter().enumerate() {
+            // A step that reads an undeclared variable several times gets one PC008 finding for it.
+            let mut undeclared = HashSet::new();
             // Check step-level env vars for hardcoded secrets
             for env_var in &step.env {
                 if let Some(verdict) =
@@ -401,7 +403,10 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
 
                 for cap in env_pattern.captures_iter(run) {
                     let env_name = &cap[1];
-                    if !env_names_unreadable && !declared_env.contains(env_name) {
+                    if !env_names_unreadable
+                        && !declared_env.contains(env_name)
+                        && undeclared.insert(env_name.to_string())
+                    {
                         let (line, col) = pipeline.step_line(&job.id, step_index, "run");
                         issues.push(Issue::for_job_with_code(
                             Severity::Warning,
@@ -458,6 +463,7 @@ pub fn audit_with(pipeline: &Pipeline, use_ml: bool) -> Result<Vec<Issue>> {
                     secret_pattern,
                     env_pattern,
                     &declared_env,
+                    &mut undeclared,
                     !env_names_unreadable,
                     pipeline,
                     &mut issues,
@@ -536,6 +542,7 @@ fn scan_yaml_for_secrets(
     secret_pattern: &Regex,
     env_pattern: &Regex,
     declared_env: &HashSet<String>,
+    undeclared: &mut HashSet<String>,
     check_env: bool,
     pipeline: &Pipeline,
     issues: &mut Vec<Issue>,
@@ -557,7 +564,10 @@ fn scan_yaml_for_secrets(
             }
             for cap in env_pattern.captures_iter(s) {
                 let env_name = &cap[1];
-                if check_env && !declared_env.contains(env_name) {
+                if check_env
+                    && !declared_env.contains(env_name)
+                    && undeclared.insert(env_name.to_string())
+                {
                     let (line, col) = pipeline.step_line(job_id, step_index, "with");
                     issues.push(Issue::for_job_with_code(
                         Severity::Warning,
@@ -583,6 +593,7 @@ fn scan_yaml_for_secrets(
                     secret_pattern,
                     env_pattern,
                     declared_env,
+                    undeclared,
                     check_env,
                     pipeline,
                     issues,
@@ -598,6 +609,7 @@ fn scan_yaml_for_secrets(
                     secret_pattern,
                     env_pattern,
                     declared_env,
+                    undeclared,
                     check_env,
                     pipeline,
                     issues,
