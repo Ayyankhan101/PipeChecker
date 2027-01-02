@@ -11,7 +11,8 @@
 use super::expressions::steps_of;
 use crate::error::Result;
 use crate::lines;
-use crate::models::{rule_codes, Issue, Pipeline, Severity};
+use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
+use crate::parsers::{gitlab::has_include, read_with_merge_keys};
 use serde_yaml::Value;
 use std::collections::HashSet;
 
@@ -20,7 +21,11 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
 
     // Parse the source YAML
-    let yaml: Value = match serde_yaml::from_str(&pipeline.source) {
+    let read = match pipeline.provider {
+        Provider::GitHubActions => serde_yaml::from_str(&pipeline.source),
+        Provider::GitLabCI | Provider::CircleCI => read_with_merge_keys(&pipeline.source),
+    };
+    let yaml: Value = match read {
         Ok(v) => v,
         Err(e) => {
             issues.push(Issue::with_code(
@@ -288,7 +293,7 @@ fn validate_github_actions(
 }
 
 /// Validate GitLab CI structure
-fn validate_gitlab_ci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Result<Vec<Issue>> {
+fn validate_gitlab_ci(mapping: &serde_yaml::Mapping, pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
 
     // Check for stages (recommended but not required)
@@ -324,7 +329,7 @@ fn validate_gitlab_ci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Re
         })
         .count();
 
-    if job_count == 0 {
+    if job_count == 0 && !has_include(&pipeline.source) {
         issues.push(Issue::with_code(
             Severity::Error,
             "GitLab CI has no jobs defined",
@@ -401,19 +406,16 @@ fn validate_circleci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Res
             for (job_id, job_val) in jobs_map {
                 let job_name = job_id.as_str().unwrap_or("unknown");
                 if let Some(job_map) = job_val.as_mapping() {
-                    // CircleCI requires docker or machine executor
-                    let has_docker = job_map.contains_key("docker");
-                    let has_machine = job_map.contains_key("machine");
-                    let has_resource = job_map.contains_key("resource_class");
-
-                    if !has_docker && !has_machine && !has_resource {
+                    // CircleCI requires one of the first four
+                    let executors = ["docker", "machine", "macos", "executor", "resource_class"];
+                    if !executors.iter().any(|key| job_map.contains_key(key)) {
                         issues.push(Issue::for_job_with_code(
                             Severity::Info,
                             &format!("Job '{}' has no executor specified", job_name),
                             job_name,
                             0,
                             0,
-                            Some("Consider adding docker, machine, or resource_class".to_string()),
+                            Some("Consider adding docker, machine, macos or executor".to_string()),
                             rule_codes::MISSING_KEY,
                         ));
                     }

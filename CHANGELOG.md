@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.11] - 2027-01-02
+
+Many findings on CircleCI and GitLab CI files were wrong, because these rules followed what is true on GitHub. Nothing
+changes for GitHub Actions. On public files, the files with at least one warning or error:
+
+| | 0.7.10 | 0.7.11 |
+|---|---|---|
+| CircleCI, 2,021 files | 1,681 (83%) | 295 (15%) |
+| GitLab CI, 1,904 files | 1,035 (54%) | 839 (44%) |
+
+**Quieter**
+
+- PipeChecker applies YAML merge keys (`<<: *defaults`) in GitLab CI and CircleCI files, as both services do. It said
+  that a job had no steps (PC003), no executor (PC027) or no timeout (PC011) when these came from an anchor.
+- PC009 no longer asks for a version on a CircleCI step such as `save_cache`: 9,487 findings. A step has no version, and
+  that of an orb is written once, under `orbs:`.
+- PC001 accepts a GitLab CI file with an `include:`, and a CircleCI config whose workflows run only approvals and
+  jobs of orbs that it names under `orbs:`. Their jobs are defined elsewhere.
+- PC003 is Info, not a warning, for a GitLab CI job without a script in a file with an `include:`. The script can be in
+  the included file, and the advice now says so.
+- PC027 accepts `executor:` and `macos:` in a CircleCI job, and its advice names them.
+- PC010 no longer takes the name in `executor: {name: win/default}` for a Docker image. In GitLab CI and CircleCI files
+  it also leaves out an image with a variable or a parameter in the last part of its name, such as `app$TAG`, because
+  the value can hold the tag. A plain `$CI_REGISTRY_IMAGE` never holds one and is still reported.
+
+**Louder.** What a merge key brings in is now checked as well: images, variables, the `needs` of a GitLab CI job, and in
+CircleCI the entries of a workflow and the inputs of a step. No baseline has these findings yet.
+
+- A `needs` or `requires` in an anchor that names a job that does not exist is an Error (PC004), as is a circle
+  (PC005), so a run that passed can now fail without any option. None of the saved files has one.
+- The others are warnings, which fail a run with `--strict`. On the same files: 188 more on images without a fixed
+  version (PC010), and 35 on credentials (PC006). Those are in 2 files that keep them in an anchor, and each job that
+  uses it is reported.
+- The finding is on the job that uses the anchor, so a comment that silences it goes above that job.
+- A `<<` at the top level of a file brings in top-level keys, and an unknown one is listed (PC026, Info).
+
+Known limit: a key that the job has itself always wins over a merged one. GitLab lets the merge win when the key is
+written before the `<<`, which 7 of the 1,904 files do.
+
+No message changes, so a baseline stays valid, and in the Rust library no function changes its signature. The pipeline
+from `parsers::parse` now holds what the merge keys bring in, and `executor: {name: x}` gives the image `executor:x`, as
+`executor: x` already did.
+
 ## [0.7.10] - 2027-01-02
 
 Four rules reported things that were right, and a file that starts with a byte order mark could not be read. On 3,413

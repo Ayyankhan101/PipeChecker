@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 ///
 /// Converts CircleCI syntax to the common Pipeline model.
 pub fn parse(content: &str) -> Result<Pipeline> {
-    let yaml: Value = serde_yaml::from_str(content)?;
+    let yaml = super::read_with_merge_keys(content)?;
     let mapping = yaml.as_mapping().ok_or_else(|| {
         crate::error::PipecheckError::InvalidPipeline("Expected YAML mapping".to_string())
     })?;
@@ -85,6 +85,9 @@ pub(crate) struct Invocation {
     pub job: Option<String>,
     /// The job it should run when nothing defines that: it is not under `jobs:`, and not an approval or an orb job.
     pub undefined: Option<String>,
+    /// Whether the job is one of an orb that the config names under `orbs:`: `orb/job`.
+    pub from_orb: bool,
+    pub approval: bool,
     pub requires: Vec<String>,
 }
 
@@ -92,8 +95,8 @@ pub(crate) struct Invocation {
 pub(crate) struct Workflow {
     pub name: String,
     pub invocations: Vec<Invocation>,
-    /// CircleCI may know names here that this file does not spell out (a matrix, a `<< parameter >>`, a merge key,
-    /// a job used twice, a job group), so a name that is not found is no proof of a mistake.
+    /// CircleCI may know names here that this file does not spell out (a matrix, a `<< parameter >>`, a merge key
+    /// that could not be applied, a job used twice, a job group), so a name that is not found is no proof of a mistake.
     pub open_ended: bool,
 }
 
@@ -102,7 +105,7 @@ pub(crate) fn workflows(pipeline: &Pipeline) -> Vec<Workflow> {
     if pipeline.provider != Provider::CircleCI {
         return Vec::new();
     }
-    match serde_yaml::from_str(&pipeline.source) {
+    match super::read_with_merge_keys(&pipeline.source) {
         Ok(Value::Mapping(config)) => workflows_in(&config),
         _ => Vec::new(),
     }
@@ -159,11 +162,14 @@ fn workflows_in(config: &Mapping) -> Vec<Workflow> {
                     || requires.iter().any(|r| r.contains("<<"));
                 let approval = setting("type").and_then(Value::as_str) == Some("approval");
                 let defined = defines("jobs", key);
-                let undefined = lists_all_jobs && !defined && !approval && !key.contains('/');
+                let orb = key.split_once('/').map(|(orb, _)| orb);
+                let undefined = lists_all_jobs && !defined && !approval && orb.is_none();
                 invocations.push(Invocation {
                     name: name.to_string(),
                     job: (!approval && defined).then(|| key.to_string()),
                     undefined: undefined.then(|| key.to_string()),
+                    from_orb: !defined && !approval && orb.is_some_and(|orb| defines("orbs", orb)),
+                    approval,
                     requires,
                 });
             }
@@ -252,7 +258,7 @@ fn parse_job(
     if let Some(executor_val) = map.get("executor") {
         if let Value::Mapping(m) = executor_val {
             if let Some(Value::String(s)) = m.get(Value::String("name".to_string())) {
-                container_image = Some(s.clone());
+                container_image = Some(format!("executor:{}", s));
             }
         } else if let Value::String(s) = executor_val {
             // Named executor reference - check top-level executors

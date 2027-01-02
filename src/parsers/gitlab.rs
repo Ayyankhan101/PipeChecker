@@ -198,7 +198,7 @@ fn parse_rule_condition(rule_val: &Value) -> Option<RuleCondition> {
 /// Converts GitLab CI syntax to the common Pipeline model.
 /// Note: `include:` blocks are parsed for detection but external files are NOT loaded.
 pub fn parse(content: &str) -> Result<Pipeline> {
-    let yaml: Value = serde_yaml::from_str(content)?;
+    let yaml = super::read_with_merge_keys(content)?;
     let mapping = yaml.as_mapping().ok_or_else(|| {
         crate::error::PipecheckError::InvalidPipeline("Expected YAML mapping".to_string())
     })?;

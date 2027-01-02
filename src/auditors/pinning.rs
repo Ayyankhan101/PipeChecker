@@ -17,7 +17,7 @@
 //! would flag 1,147 of the 3,301 (34.7%); the rest use only full commits or branches that PC031 names.
 
 use crate::error::Result;
-use crate::models::{rule_codes, Issue, Pipeline, Severity};
+use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
 
 /// Audit a pipeline for action pinning and Docker image issues
 ///
@@ -47,7 +47,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                     Some("Pin to a specific image tag for reproducible builds".to_string()),
                     rule_codes::DOCKER_LATEST_TAG,
                 ));
-            } else if has_no_tag(image) {
+            } else if has_no_tag(image, pipeline.provider) {
                 issues.push(Issue::for_job_with_code(
                     Severity::Warning,
                     &format!(
@@ -79,7 +79,7 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                     Some("Pin to a specific image tag for reproducible builds".to_string()),
                     rule_codes::DOCKER_LATEST_TAG,
                 ));
-            } else if has_no_tag(image) {
+            } else if has_no_tag(image, pipeline.provider) {
                 issues.push(Issue::for_job_with_code(
                     Severity::Warning,
                     &format!(
@@ -114,9 +114,14 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
                     ));
                 }
 
-                // Check for missing version in action references
+                // Check for missing version in action references. A CircleCI step has none: the version of an orb
+                // is written once, under `orbs:`.
                 let is_local = in_same_repository(uses) || uses.contains("${{");
-                if !uses.contains('@') && !uses.contains(':') && !is_local {
+                if pipeline.provider != Provider::CircleCI
+                    && !uses.contains('@')
+                    && !uses.contains(':')
+                    && !is_local
+                {
                     let (line, col) = at();
                     issues.push(Issue::for_job_with_code(
                         Severity::Warning,
@@ -150,11 +155,20 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
 }
 
 /// Whether the file itself shows that an image has no tag. When the last part of its name holds a `${{ }}`, the value
-/// can bring the tag with it, and only GitHub knows that value.
-fn has_no_tag(image: &str) -> bool {
-    let unknown = image
-        .rsplit_once("}}")
-        .is_some_and(|(_, after)| !after.contains('/'));
+/// can bring the tag with it, and only GitHub knows that value. The same goes for a `$VARIABLE` in GitLab CI and
+/// CircleCI, and for a CircleCI `<< parameter >>`.
+fn has_no_tag(image: &str, provider: Provider) -> bool {
+    let unknown = match provider {
+        Provider::GitHubActions => image
+            .rsplit_once("}}")
+            .is_some_and(|(_, after)| !after.contains('/')),
+        // GitLab sets this one itself, to the address of the project's images: never with a tag
+        _ if matches!(image, "$CI_REGISTRY_IMAGE" | "${CI_REGISTRY_IMAGE}") => false,
+        _ => {
+            let last = image.rsplit('/').next().unwrap_or(image);
+            last.contains('$') || last.contains(">>")
+        }
+    };
     !image.contains(':') && !unknown
 }
 

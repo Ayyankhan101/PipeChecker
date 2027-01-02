@@ -16,7 +16,9 @@ const TABLE: &[(&str, &str, &str)] = &[
             "Pipeline has no jobs defined",
             "Every CI/CD pipeline must define at least one job. An empty pipeline \
              will fail immediately when triggered. Add a 'jobs:' block with at \
-             least one job entry.",
+             least one job entry. Not reported when the jobs can come from \
+             elsewhere: a GitLab CI file with an 'include:', or a CircleCI config \
+             whose workflows run only jobs of orbs and approvals.",
         ),
         (
             rule_codes::DUPLICATE_JOB_ID,
@@ -29,7 +31,9 @@ const TABLE: &[(&str, &str, &str)] = &[
             rule_codes::EMPTY_JOB_STEPS,
             "Job has no steps",
             "A job with no steps does no work. This is usually a mistake — either \
-             you forgot to add steps, or you should remove the job entirely.",
+             you forgot to add steps, or you should remove the job entirely. In a \
+             GitLab CI file with an 'include:' it is reported as Info, because the \
+             script can be in the included file.",
         ),
         (
             rule_codes::MISSING_DEPENDENCY,
@@ -83,7 +87,8 @@ const TABLE: &[(&str, &str, &str)] = &[
             "An action is referenced without a version tag (e.g. 'uses: actions/checkout'). \
              Without a pin, the action can change silently on the next run, breaking \
              your pipeline or introducing security issues. Add '@v4' (or a specific SHA) \
-             to pin the version.",
+             to pin the version. CircleCI steps are not checked: they have no version, \
+             and that of an orb is written under 'orbs:'.",
         ),
         (
             rule_codes::DOCKER_LATEST_TAG,
@@ -91,7 +96,10 @@ const TABLE: &[(&str, &str, &str)] = &[
             "Using ':latest' makes builds non-reproducible — the image can change on \
              any push. Pin to a specific version tag (e.g. 'node:24-alpine') to ensure \
              consistent behaviour. Run 'pipechecker --fix' to apply known pinned versions \
-             automatically.",
+             automatically. An image without a tag is reported too, because it means \
+             ':latest'. It is not when the last part of its name has a variable (GitLab CI, \
+             CircleCI) or a '${{ }}' (GitHub Actions), because the value can hold the tag. \
+             '$CI_REGISTRY_IMAGE' alone never holds one, so that is reported.",
         ),
         (
             rule_codes::MISSING_TIMEOUT,
