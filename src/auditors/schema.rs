@@ -11,8 +11,8 @@
 use super::expressions::steps_of;
 use crate::error::Result;
 use crate::lines;
-use crate::models::{rule_codes, Issue, Pipeline, Severity};
-use crate::parsers::gitlab::has_include;
+use crate::models::{rule_codes, Issue, Pipeline, Provider, Severity};
+use crate::parsers::{gitlab::has_include, read_with_merge_keys};
 use serde_yaml::Value;
 use std::collections::HashSet;
 
@@ -21,7 +21,11 @@ pub fn audit(pipeline: &Pipeline) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
 
     // Parse the source YAML
-    let yaml: Value = match serde_yaml::from_str(&pipeline.source) {
+    let read = match pipeline.provider {
+        Provider::GitHubActions => serde_yaml::from_str(&pipeline.source),
+        Provider::GitLabCI | Provider::CircleCI => read_with_merge_keys(&pipeline.source),
+    };
+    let yaml: Value = match read {
         Ok(v) => v,
         Err(e) => {
             issues.push(Issue::with_code(

@@ -238,3 +238,124 @@ fn a_dollar_sign_in_a_github_image_changes_nothing() {
         ["Job 'build' uses Docker image without explicit tag in container: $IMAGE"]
     );
 }
+
+/// `<<: *name` copies the keys of an anchor into a mapping. GitLab CI and CircleCI both apply it.
+const CIRCLECI_MERGE: &str = r#"version: 2.1
+base: &base
+  docker:
+    - image: node
+shared: &shared
+  <<: *base
+  steps:
+    - run: make
+jobs:
+  build:
+    <<: *shared
+  test:
+    <<: *shared
+    docker:
+      - image: cimg/node:24.1
+workflows:
+  main:
+    jobs: [build, test]
+"#;
+
+#[test]
+fn a_circleci_job_gets_its_steps_and_its_executor_from_a_merge_key() {
+    assert_eq!(messages(CIRCLECI_MERGE, "PC003"), NONE);
+    assert_eq!(messages(CIRCLECI_MERGE, "PC027"), NONE);
+}
+
+/// What a merge brings in is checked as well. The finding is on the job that uses it; the job's own key wins.
+#[test]
+fn an_image_from_a_merge_key_is_checked_on_the_job_that_uses_it() {
+    let found: Vec<Issue> = issues(CIRCLECI_MERGE)
+        .into_iter()
+        .filter(|i| i.rule_code == Some("PC010"))
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0].message,
+        "Job 'build' uses Docker image without explicit tag in container: node"
+    );
+    assert_eq!(found[0].location.as_ref().unwrap().line, 10);
+}
+
+/// The comment goes where the finding is, above the job. One at the anchor says nothing about the jobs.
+#[test]
+fn a_comment_above_the_job_silences_a_finding_from_a_merge_key() {
+    let comment = |above: &str| {
+        let indent = &above[..above.len() - above.trim_start().len()];
+        CIRCLECI_MERGE.replacen(
+            above,
+            &format!("{indent}# pipechecker: ignore PC010\n{above}"),
+            1,
+        )
+    };
+    assert_eq!(messages(&comment("  build:\n"), "PC010"), NONE);
+    assert_eq!(messages(&comment("    - image: node\n"), "PC010").len(), 1);
+}
+
+#[test]
+fn a_gitlab_job_gets_its_script_from_a_merge_key() {
+    let yaml = r#"stages: [test]
+.base: &base
+  image: node
+  script: [make]
+.more: &more
+  <<: *base
+  timeout: 10 minutes
+.other: &other
+  image: node:24
+  tags: [docker]
+.parent:
+  <<: *more
+one:
+  <<: *more
+two:
+  <<: [*other, *base]
+  timeout: 5 minutes
+three:
+  extends: .parent
+  image: node:24
+"#;
+    assert_eq!(messages(yaml, "PC003"), NONE);
+    assert_eq!(messages(yaml, "PC011"), NONE);
+    // the first of a list wins, and a job's own key wins over all of them
+    assert_eq!(
+        messages(yaml, "PC010"),
+        ["Job 'one' uses Docker image without explicit tag in container: node"]
+    );
+}
+
+/// GitLab itself lets a merge win over a key written before it. PipeChecker follows the YAML rule.
+#[test]
+fn a_gitlab_jobs_own_key_wins_wherever_it_is_written() {
+    let yaml = "stages: [test]\n.base: &base\n  image: node\n  script: [make]\nbuild:\n  image: node:24\n  <<: *base\n";
+    assert_eq!(messages(yaml, "PC010"), NONE);
+}
+
+/// A name that is missing is a mistake, also when another entry of the workflow has a merge key.
+#[test]
+fn a_required_name_that_no_merge_key_brings_is_reported() {
+    let yaml = |requires: &str| {
+        format!(
+            "version: 2.1\nshared: &shared\n  name: from-the-anchor\njobs:\n  build: &job\n    docker: [{{image: 'cimg/base:2026.01'}}]\n    steps: [checkout]\n  deploy:\n    <<: *job\nworkflows:\n  release:\n    jobs:\n      - build:\n          <<: *shared\n      - deploy:\n          requires: [{requires}]\n"
+        )
+    };
+    assert_eq!(messages(&yaml("from-the-anchor"), "PC004"), NONE);
+    assert_eq!(
+        messages(&yaml("ghost"), "PC004"),
+        ["Job 'deploy' depends on non-existent job 'ghost'"]
+    );
+}
+
+/// GitHub has anchors but no merge keys, so nothing is merged there.
+#[test]
+fn a_merge_key_in_a_github_workflow_is_not_applied() {
+    let yaml = "on: push\njobs:\n  build: &base\n    runs-on: ubuntu-latest\n    steps:\n      - run: make\n  test:\n    <<: *base\n";
+    assert_eq!(
+        messages(yaml, "PC013"),
+        ["Job 'test' missing 'runs-on' or 'container'"]
+    );
+}

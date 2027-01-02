@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 ///
 /// Converts CircleCI syntax to the common Pipeline model.
 pub fn parse(content: &str) -> Result<Pipeline> {
-    let yaml: Value = serde_yaml::from_str(content)?;
+    let yaml = super::read_with_merge_keys(content)?;
     let mapping = yaml.as_mapping().ok_or_else(|| {
         crate::error::PipecheckError::InvalidPipeline("Expected YAML mapping".to_string())
     })?;
@@ -94,8 +94,8 @@ pub(crate) struct Invocation {
 pub(crate) struct Workflow {
     pub name: String,
     pub invocations: Vec<Invocation>,
-    /// CircleCI may know names here that this file does not spell out (a matrix, a `<< parameter >>`, a merge key,
-    /// a job used twice, a job group), so a name that is not found is no proof of a mistake.
+    /// CircleCI may know names here that this file does not spell out (a matrix, a `<< parameter >>`, a merge key
+    /// that could not be applied, a job used twice, a job group), so a name that is not found is no proof of a mistake.
     pub open_ended: bool,
 }
 
@@ -104,7 +104,7 @@ pub(crate) fn workflows(pipeline: &Pipeline) -> Vec<Workflow> {
     if pipeline.provider != Provider::CircleCI {
         return Vec::new();
     }
-    match serde_yaml::from_str(&pipeline.source) {
+    match super::read_with_merge_keys(&pipeline.source) {
         Ok(Value::Mapping(config)) => workflows_in(&config),
         _ => Vec::new(),
     }
