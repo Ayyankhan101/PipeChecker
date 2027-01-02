@@ -18,7 +18,7 @@ const TABLE: &[(&str, &str, &str)] = &[
              will fail immediately when triggered. Add a 'jobs:' block with at \
              least one job entry. Not reported when the jobs can come from \
              elsewhere: a GitLab CI file with an 'include:', or a CircleCI config \
-             whose workflows run only jobs of orbs.",
+             whose workflows run only jobs of orbs and approvals.",
         ),
         (
             rule_codes::DUPLICATE_JOB_ID,
@@ -98,7 +98,8 @@ const TABLE: &[(&str, &str, &str)] = &[
              consistent behaviour. Run 'pipechecker --fix' to apply known pinned versions \
              automatically. An image without a tag is reported too, because it means \
              ':latest'. It is not when the last part of its name has a variable (GitLab CI, \
-             CircleCI) or a '${{ }}' (GitHub Actions), because the value can hold the tag.",
+             CircleCI) or a '${{ }}' (GitHub Actions), because the value can hold the tag. \
+             '$CI_REGISTRY_IMAGE' alone never holds one, so that is reported.",
         ),
         (
             rule_codes::MISSING_TIMEOUT,

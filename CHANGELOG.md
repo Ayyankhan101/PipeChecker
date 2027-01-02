@@ -21,8 +21,8 @@ changes for GitHub Actions. On public files, the share with at least one warning
   that a job had no steps (PC003), no executor (PC027) or no timeout (PC011) when these came from an anchor.
 - PC009 no longer asks for a version on a CircleCI step such as `save_cache`: 9,487 findings. A step has no version, and
   that of an orb is written once, under `orbs:`.
-- PC001 accepts a GitLab CI file with an `include:`, and a CircleCI config whose workflows run only jobs of orbs that
-  it names under `orbs:`. Their jobs are defined elsewhere.
+- PC001 accepts a GitLab CI file with an `include:`, and a CircleCI config whose workflows run only approvals and
+  jobs of orbs that it names under `orbs:`. Their jobs are defined elsewhere.
 - PC003 is Info, not a warning, for a GitLab CI job without a script in a file with an `include:`. The script can be in
   the included file, and the advice now says so.
 - PC027 accepts `executor:` and `macos:` in a CircleCI job, and its advice names them.
@@ -30,11 +30,16 @@ changes for GitHub Actions. On public files, the share with at least one warning
   it also leaves out an image with a variable or a parameter in the last part of its name, such as `app$TAG`, because
   the value can hold the tag. A plain `$CI_REGISTRY_IMAGE` never holds one and is still reported.
 
-**Louder.** What a merge key brings into a job is now checked as well: its images, its variables and, in CircleCI, the
-jobs of a workflow. No baseline has these findings yet, so they can fail a check with `--baseline` or `--strict`. On the
-same files that is 188 more findings on images without a fixed version (PC010), and 35 on credentials (PC006): 2 files
-keep them in an anchor, and each job that uses it is reported.
-Such a finding is on the job that uses the anchor, so a comment that silences it goes above that job.
+**Louder.** What a merge key brings in is now checked as well: images, variables, the `needs` of a GitLab CI job, and in
+CircleCI the entries of a workflow and the inputs of a step. No baseline has these findings yet.
+
+- A `needs` or `requires` in an anchor that names a job that does not exist is an Error (PC004), as is a circle
+  (PC005), so a run that passed can now fail without any option. None of the saved files has one.
+- The others are warnings, which fail a run with `--strict`. On the same files: 188 more on images without a fixed
+  version (PC010), and 35 on credentials (PC006). Those are in 2 files that keep them in an anchor, and each job that
+  uses it is reported.
+- The finding is on the job that uses the anchor, so a comment that silences it goes above that job.
+- A `<<` at the top level of a file brings in top-level keys, and an unknown one is listed (PC026, Info).
 
 Known limit: a key that the job has itself always wins over a merged one. GitLab lets the merge win when the key is
 written before the `<<`, which 7 of the 1,904 files do.

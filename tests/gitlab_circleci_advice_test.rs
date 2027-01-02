@@ -100,6 +100,7 @@ fn a_circleci_config_that_runs_only_orb_jobs_is_not_empty() {
     for jobs in [
         "      - build\n",
         "      - hold:\n          type: approval\n",
+        "      - node/hold:\n          type: approval\n",
         "      - build\n      - node/test\n",
         "      - nod/test\n",
     ] {

@@ -168,7 +168,7 @@ fn workflows_in(config: &Mapping) -> Vec<Workflow> {
                     name: name.to_string(),
                     job: (!approval && defined).then(|| key.to_string()),
                     undefined: undefined.then(|| key.to_string()),
-                    from_orb: !defined && orb.is_some_and(|orb| defines("orbs", orb)),
+                    from_orb: !defined && !approval && orb.is_some_and(|orb| defines("orbs", orb)),
                     approval,
                     requires,
                 });
