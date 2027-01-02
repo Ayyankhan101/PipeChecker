@@ -148,7 +148,7 @@ A misspelled key in the config stops the run with exit code 2 and names the key,
 
 - It reads the file; it cannot know whether a step will pass, or whether a password it finds is real. It says "looks like a secret".
 - GitHub Actions gets all 33 checks (PC007, PC030 and PC032 are off until you set them to a level). GitLab CI gets structure, job order, secrets and timeouts; CircleCI the same without timeouts.
-- On 3,412 popular public workflows, 32% have at least one warning or error, mostly missing permissions, so a first run on an old project can be long. That is what the baseline is for.
+- On 3,413 popular public workflows, 30% have at least one warning or error, mostly missing permissions, so a first run on an old project can be long. That is what the baseline is for.
 - Supported files: `.github/workflows/*.yml`, `.gitlab-ci.yml`, `.circleci/config.yml`.
 
 More: the [README](../README.md) (every rule, flag and setting; `pipechecker --help` lists all flags) · [Terminal UI](TUI_GUIDE.md) · [Secret detector](ML_SECRET_DETECTOR.md)

@@ -298,7 +298,7 @@ In a GitHub Actions file, a comment on the first line of a step, or in the comme
 
 ### Adopt it on a project that already has findings
 
-Most real projects have some (on 3,412 public workflows, 32% have at least one warning or error, mostly PC014). Record what is there now, then fail only on what is new:
+Most real projects have some (on 3,413 public workflows, 30% have at least one warning or error, mostly PC014). Record what is there now, then fail only on what is new:
 
 ```bash
 pipechecker --all --write-baseline .pipechecker-baseline.json   # commit this file
