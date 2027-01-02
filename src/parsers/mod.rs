@@ -28,49 +28,50 @@ pub(crate) fn scalar_text(v: &Value) -> String {
 /// The YAML of a GitLab CI or CircleCI file, with its merge keys (`<<: *defaults`) applied. Both services do that, and
 /// GitHub does not.
 ///
-/// serde_yaml's own `apply_merge` leaves a merge key that comes from inside the merged mapping, fails on a value that
-/// is not a mapping, and changes the order of the keys.
+/// serde_yaml's own `apply_merge` leaves a merge key that comes from inside the merged mapping, and fails on a value
+/// that is not a mapping.
 pub(crate) fn read_with_merge_keys(source: &str) -> serde_yaml::Result<Value> {
     let mut yaml = serde_yaml::from_str(source)?;
     apply_merge_keys(&mut yaml);
     Ok(yaml)
 }
 
-/// Replace each `<<` by the keys of its mapping, or of each mapping in its list. A key the mapping has itself wins over
-/// a merged one, and an earlier mapping of a list over a later one. Any other value of `<<` stays as it is.
 fn apply_merge_keys(value: &mut Value) {
     match value {
         Value::Sequence(list) => list.iter_mut().for_each(apply_merge_keys),
         Value::Mapping(map) => {
-            // first inside the values, so that what is merged below has no merge key left
+            if map.contains_key("<<") {
+                collect_keys(std::mem::take(map), map);
+            }
             map.values_mut().for_each(apply_merge_keys);
-            if !map.contains_key("<<") {
-                return;
-            }
-            for (key, value) in std::mem::take(map) {
-                let parts = match value {
-                    Value::Mapping(part) if key == "<<" => vec![part],
-                    Value::Sequence(list) if key == "<<" && list.iter().all(Value::is_mapping) => {
-                        list.into_iter().filter_map(into_mapping).collect()
-                    }
-                    own => {
-                        map.insert(key, own);
-                        continue;
-                    }
-                };
-                for (key, value) in parts.into_iter().flatten() {
-                    map.entry(key).or_insert(value);
-                }
-            }
         }
         _ => {}
     }
 }
 
-fn into_mapping(value: Value) -> Option<Mapping> {
-    match value {
-        Value::Mapping(map) => Some(map),
-        _ => None,
+/// Add the keys of `from` that `all` does not have: first its own, then those of the mapping under its `<<`, or of each
+/// mapping in the list there. So a key of the mapping itself wins over a merged one, and an earlier mapping of a list
+/// over a later one. Any other value of `<<` stays as it is.
+///
+/// This goes down through merges within merges and moves each key once. Merging from the inside out would move the keys
+/// of a long chain again at every level.
+fn collect_keys(from: Mapping, all: &mut Mapping) {
+    let mut merged = Vec::new();
+    for (key, value) in from {
+        match value {
+            Value::Mapping(_) if key == "<<" => merged.push(value),
+            Value::Sequence(list) if key == "<<" && list.iter().all(Value::is_mapping) => {
+                merged = list;
+            }
+            own => {
+                all.entry(key).or_insert(own);
+            }
+        }
+    }
+    for part in merged {
+        if let Value::Mapping(part) = part {
+            collect_keys(part, all);
+        }
     }
 }
 
@@ -175,7 +176,7 @@ mod merge_key_tests {
     }
 
     #[test]
-    fn a_merge_is_applied_inside_lists_and_keeps_the_order_of_the_keys() {
+    fn a_merge_is_applied_inside_lists_and_the_own_keys_come_first() {
         let yaml = "a: &a {b: 1, c: 2}\nto:\n  - first: 0\n    <<: *a\n    last: 3\n";
         let keys: Vec<String> = merged(yaml)[0]
             .as_mapping()
@@ -183,7 +184,7 @@ mod merge_key_tests {
             .keys()
             .map(scalar_text)
             .collect();
-        assert_eq!(keys, ["first", "b", "c", "last"]);
+        assert_eq!(keys, ["first", "last", "b", "c"]);
     }
 
     /// There is nothing to merge, so it stays, and the file can still be read.
@@ -194,6 +195,7 @@ mod merge_key_tests {
             "{<<: [1, 2], x: 1}",
             "{<<: , x: 1}",
             "{<<: [{y: 1}, text], x: 1}",
+            "{<<: !reference [.a, b], x: 1}",
         ] {
             assert_eq!(merged(&format!("to: {to}\n")), plain(to), "{to}");
         }

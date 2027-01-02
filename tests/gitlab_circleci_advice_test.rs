@@ -96,10 +96,12 @@ fn a_circleci_config_that_runs_only_orb_jobs_is_not_empty() {
     ] {
         assert_eq!(messages(&yaml(jobs), "PC001"), NONE, "{jobs}");
     }
-    // nothing defines these
+    // nothing defines one of these: `nod` is not an orb of this config
     for jobs in [
         "      - build\n",
         "      - hold:\n          type: approval\n",
+        "      - build\n      - node/test\n",
+        "      - nod/test\n",
     ] {
         assert_eq!(
             messages(&yaml(jobs), "PC001"),
@@ -138,29 +140,35 @@ fn a_gitlab_file_that_includes_its_jobs_is_not_empty() {
 /// A job can get its script from a job of the same name, or from a parent, in an included file.
 #[test]
 fn a_gitlab_job_without_a_script_is_a_note_when_a_file_is_included() {
-    let levels = |yaml: &str| -> Vec<(Severity, String)> {
+    let found = |yaml: &str| -> Vec<(Severity, String, String)> {
         issues(yaml)
             .into_iter()
             .filter(|i| i.rule_code == Some("PC003"))
-            .map(|i| (i.severity, i.message))
+            .map(|i| (i.severity, i.message, i.suggestion.unwrap()))
             .collect()
     };
     let jobs = "sast:\n  stage: test\ndeploy:\n  extends: .deploy-template\n";
-    let said = |severity: Severity| {
-        vec![
-            (severity.clone(), "Job 'sast' has no steps".to_string()),
-            (severity, "Job 'deploy' has no steps".to_string()),
-        ]
+    let expected = |severity: Severity, advice: &str| {
+        ["sast", "deploy"].map(|job| {
+            (
+                severity.clone(),
+                format!("Job '{job}' has no steps"),
+                advice.to_string(),
+            )
+        })
     };
     assert_eq!(
-        levels(&format!(
+        found(&format!(
             "stages: [test]\ninclude:\n  - template: Security/SAST.gitlab-ci.yml\n{jobs}"
         )),
-        said(Severity::Info)
+        expected(
+            Severity::Info,
+            "Check that an included file gives this job its script"
+        )
     );
     assert_eq!(
-        levels(&format!("stages: [test]\n{jobs}")),
-        said(Severity::Warning)
+        found(&format!("stages: [test]\n{jobs}")),
+        expected(Severity::Warning, "Add steps to perform work in this job")
     );
 }
 
@@ -279,6 +287,24 @@ fn an_image_from_a_merge_key_is_checked_on_the_job_that_uses_it() {
         "Job 'build' uses Docker image without explicit tag in container: node"
     );
     assert_eq!(found[0].location.as_ref().unwrap().line, 10);
+}
+
+/// A credential in the variables of an anchor is in every job that uses it.
+#[test]
+fn a_credential_from_a_merge_key_is_reported() {
+    let token = ["9f8e7d6c5b4a39281706", "f5e4d3c2b1a098765432"].concat();
+    let circleci = CIRCLECI_MERGE.replace(
+        "    - image: node\n",
+        &format!("    - image: node:24\n  environment:\n    API_TOKEN: {token}\n"),
+    );
+    let gitlab = format!(
+        "stages: [test]\n.shared: &shared\n  API_TOKEN: {token}\nbuild:\n  variables:\n    <<: *shared\n    MODE: fast\n  script: [make]\n"
+    );
+    for (yaml, jobs) in [(circleci, 2), (gitlab, 1)] {
+        let found = messages(&yaml, "PC006");
+        assert_eq!(found.len(), jobs, "{yaml}: {found:?}");
+        assert!(found[0].contains("'API_TOKEN'"), "{found:?}");
+    }
 }
 
 /// The comment goes where the finding is, above the job. One at the anchor says nothing about the jobs.

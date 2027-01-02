@@ -415,7 +415,7 @@ fn validate_circleci(mapping: &serde_yaml::Mapping, _pipeline: &Pipeline) -> Res
                             job_name,
                             0,
                             0,
-                            Some("Consider adding docker, machine, or resource_class".to_string()),
+                            Some("Consider adding docker, machine, macos or executor".to_string()),
                             rule_codes::MISSING_KEY,
                         ));
                     }

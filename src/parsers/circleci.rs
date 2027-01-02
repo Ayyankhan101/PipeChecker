@@ -85,8 +85,9 @@ pub(crate) struct Invocation {
     pub job: Option<String>,
     /// The job it should run when nothing defines that: it is not under `jobs:`, and not an approval or an orb job.
     pub undefined: Option<String>,
-    /// Whether an orb brings the job: `orb/job`.
+    /// Whether the job is one of an orb that the config names under `orbs:`: `orb/job`.
     pub from_orb: bool,
+    pub approval: bool,
     pub requires: Vec<String>,
 }
 
@@ -161,13 +162,14 @@ fn workflows_in(config: &Mapping) -> Vec<Workflow> {
                     || requires.iter().any(|r| r.contains("<<"));
                 let approval = setting("type").and_then(Value::as_str) == Some("approval");
                 let defined = defines("jobs", key);
-                let from_orb = !defined && !approval && key.contains('/');
-                let undefined = lists_all_jobs && !defined && !approval && !from_orb;
+                let orb = key.split_once('/').map(|(orb, _)| orb);
+                let undefined = lists_all_jobs && !defined && !approval && orb.is_none();
                 invocations.push(Invocation {
                     name: name.to_string(),
                     job: (!approval && defined).then(|| key.to_string()),
                     undefined: undefined.then(|| key.to_string()),
-                    from_orb,
+                    from_orb: !defined && orb.is_some_and(|orb| defines("orbs", orb)),
+                    approval,
                     requires,
                 });
             }
