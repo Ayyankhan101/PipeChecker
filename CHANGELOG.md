@@ -5,12 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.11] - 2027-01-02
 
 Many findings on CircleCI and GitLab CI files were wrong, because these rules followed what is true on GitHub. Nothing
-changes for GitHub Actions. On public files, the share with at least one warning or error is now:
+changes for GitHub Actions. On public files, the files with at least one warning or error:
 
-| | 0.7.10 | Now |
+| | 0.7.10 | 0.7.11 |
 |---|---|---|
 | CircleCI, 2,021 files | 1,681 (83%) | 295 (15%) |
 | GitLab CI, 1,904 files | 1,035 (54%) | 839 (44%) |
