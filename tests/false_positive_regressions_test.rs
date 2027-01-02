@@ -328,6 +328,8 @@ fn a_cache_key_that_holds_a_hash_or_a_computed_value_is_not_static() {
         "${{ steps.key.outputs.key }}",
         "${{ steps['key'].outputs['key'] }}",
         "${{ steps[matrix.key_step].outputs.key }}",
+        "primes-${{ runner.os }}-${{ github.run_id }}",
+        "primes-${{ github.run_number }}",
         "build-${{ needs.plan.outputs.key }}",
         "build-${{ github.sha }}",
         "build-${{ github.event.pull_request.head.sha || github.ref }}",
@@ -355,6 +357,9 @@ fn a_cache_key_that_stays_the_same_when_the_content_changes_is_still_reported() 
         "build-${{ vars.CACHE_HASH_SALT }}",
         "build-${{ env.HASH_SEED }}",
         "build-${{ inputs.hash-files }}",
+        "build-${{ github.run_attempt }}",
+        "build-${{ env.GITHUB_RUN_ID }}",
+        "build-github.run_id",
         "tests-${{ format('sha-{0}', runner.os) }}",
         "42",
     ] {
