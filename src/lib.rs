@@ -14,7 +14,7 @@
 //! off, and then builds only serde, serde_yaml_ng, serde_json, petgraph, thiserror and regex:
 //!
 //! ```toml
-//! pipechecker = { version = "0.7.9", default-features = false }
+//! pipechecker = { version = "0.7.10", default-features = false }
 //! ```
 //!
 //! # Example

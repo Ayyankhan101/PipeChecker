@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.10] - 2027-01-02
 
 Four rules reported things that were right, and a file that starts with a byte order mark could not be read. On 3,413
 public GitHub workflows, the findings go from 12,025 to 11,280, and the files with at least one warning or error from
@@ -13,7 +13,7 @@ public GitHub workflows, the findings go from 12,025 to 11,280, and the files wi
 
 **Quieter**
 
-- PC017 accepts a cache key with an expression that reads one of these: the output of a step or a job, `github.run_id` or
+- PC017 accepts a cache key with an expression that reads one of these: the output of a step or a job, `github.run_id`,
   `github.run_number`, or a name whose last part, after a dot, `_` or `-`, is a word for a hash, such as `github.sha` or
   `env.TOOL_SHA256`. It also accepts `hashfiles` in lower case, as GitHub does. That was 421 of its 587 findings. A key
   with only a version or the name of the runner is still reported.
@@ -31,8 +31,9 @@ PipeChecker writes the file (`--fix`, or a comment that silences a finding), the
 - PC033 was slow on a workflow with many jobs that need each other: a chain of 1,000 jobs took 10 seconds and now takes
   0.3.
 
-No message changes, so a baseline stays valid. In the Rust library no function changes its signature; the `source` of a
-pipeline from `parsers::parse` no longer holds the mark.
+Results on 3,925 saved GitLab CI and CircleCI files are the same as with 0.7.9. No message changes, so a baseline stays
+valid. In the Rust library no function changes its signature; the `source` of a pipeline from `parsers::parse` no longer
+holds the mark.
 
 ## [0.7.9] - 2027-01-01
 

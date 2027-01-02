@@ -515,5 +515,188 @@
     ]
    }
   }
+ },
+ "0.7.10": {
+  "audited": 3413,
+  "failed": 0,
+  "files_with_a_warning_or_error": 1008,
+  "rules": {
+   "PC001 Error": {
+    "files": 1,
+    "findings": 1,
+    "most_common": [
+     1,
+     "Pipeline has no jobs defined"
+    ]
+   },
+   "PC004 Error": {
+    "files": 1,
+    "findings": 2,
+    "most_common": [
+     1,
+     "Job 'upload-libasyncProfiler-files' depends on non-existent job 'build-alpine-linux-x64'"
+    ]
+   },
+   "PC006 Warning": {
+    "files": 10,
+    "findings": 12,
+    "most_common": [
+     2,
+     "Job 'build' step env 'MINIO_KMS_SECRET_KEY' may contain a hardcoded secret (learned detector score 1.00)"
+    ]
+   },
+   "PC008 Warning": {
+    "files": 38,
+    "findings": 125,
+    "most_common": [
+     6,
+     "Job 'build-windows' references undeclared env var: CARGO_TARGET_DIR"
+    ]
+   },
+   "PC009 Warning": {
+    "files": 2,
+    "findings": 10,
+    "most_common": [
+     2,
+     "Job 'publish-apt' uses :latest tag: docker://docker.io/rclone/rclone:latest"
+    ]
+   },
+   "PC010 Warning": {
+    "files": 35,
+    "findings": 76,
+    "most_common": [
+     2,
+     "Job 'test' uses Docker service image without explicit tag: redis"
+    ]
+   },
+   "PC011 Info": {
+    "files": 2438,
+    "findings": 5269,
+    "most_common": [
+     207,
+     "Job 'build' has no 'timeout-minutes' \u2014 may run indefinitely if something hangs"
+    ]
+   },
+   "PC014 Warning": {
+    "files": 558,
+    "findings": 1329,
+    "most_common": [
+     80,
+     "Job 'build' has no 'permissions:' block \u2014 inherits repo-level token permissions"
+    ]
+   },
+   "PC016 Info": {
+    "files": 73,
+    "findings": 74,
+    "most_common": [
+     68,
+     "Workflow-level concurrency group does not set 'cancel-in-progress'"
+    ]
+   },
+   "PC017 Warning": {
+    "files": 65,
+    "findings": 166,
+    "most_common": [
+     166,
+     "Cache action uses a static key without 'hashFiles'"
+    ]
+   },
+   "PC018 Info": {
+    "files": 412,
+    "findings": 1294,
+    "most_common": [
+     1294,
+     "Upload-artifact action is missing 'retention-days'"
+    ]
+   },
+   "PC019 Warning": {
+    "files": 34,
+    "findings": 82,
+    "most_common": [
+     8,
+     "Job 'build' uses actions/upload-artifact@v3, which GitHub shut down: on github.com a run that uses it fails"
+    ]
+   },
+   "PC020 Warning": {
+    "files": 187,
+    "findings": 337,
+    "most_common": [
+     5,
+     "Job 'build' has an excessive timeout of 90 minutes"
+    ]
+   },
+   "PC021 Info": {
+    "files": 1834,
+    "findings": 1834,
+    "most_common": [
+     1834,
+     "Workflow is missing a 'concurrency' group \u2014 multiple runs may execute simultaneously"
+    ]
+   },
+   "PC022 Warning": {
+    "files": 21,
+    "findings": 27,
+    "most_common": [
+     7,
+     "Job 'build' has a matrix with 12 combinations but no 'fail-fast: false'"
+    ]
+   },
+   "PC023 Warning": {
+    "files": 168,
+    "findings": 174,
+    "most_common": [
+     163,
+     "Workflow uses 'pull_request_target' trigger \u2014 ensure secrets are not exposed to untrusted code"
+    ]
+   },
+   "PC026 Info": {
+    "files": 3,
+    "findings": 3,
+    "most_common": [
+     3,
+     "Unknown top-level key in GitHub Actions: 'description'"
+    ]
+   },
+   "PC029 Info": {
+    "files": 67,
+    "findings": 115,
+    "most_common": [
+     6,
+     "Job 'trigger-docs-build' puts '${{ github.ref_name }}' straight into a shell script: only someone with push, dispatch or write access can set it, but it is past"
+    ]
+   },
+   "PC029 Warning": {
+    "files": 2,
+    "findings": 2,
+    "most_common": [
+     1,
+     "Job 'update-version' puts '${{ github.head_ref }}' straight into a shell script: whoever controls that text can run commands"
+    ]
+   },
+   "PC031 Info": {
+    "files": 172,
+    "findings": 336,
+    "most_common": [
+     6,
+     "Job 'build' uses an action that follows a branch: JC5/firefly-iii-dev@main"
+    ]
+   },
+   "PC033 Warning": {
+    "files": 10,
+    "findings": 11,
+    "most_common": [
+     1,
+     "Job 'prepare-release' reads 'inputs.bump', but the workflow declares no input with that name"
+    ]
+   },
+   "PC034 Warning": {
+    "files": 1,
+    "findings": 1,
+    "most_common": [
+     1,
+     "Job 'Ubuntu2004-x64-CUDA' has an 'if:' that is always true: there is text outside '${{ }}'"
+    ]
+   }
+  }
  }
 }
